@@ -1,5 +1,5 @@
-# Deploy sul Raspberry tramite runner self-hosted (da installare sul Raspberry).
-# Scheletro: resta spento finché non si imposta la variabile di repository DEPLOY_ENABLED=true
+# Deploy sul Raspberry tramite runner self-hosted (vedi README, "Deploy automatico").
+# Resta spento finché non si imposta la variabile di repository DEPLOY_ENABLED=true
 # (Settings → Secrets and variables → Actions → Variables).
 name: Deploy
 

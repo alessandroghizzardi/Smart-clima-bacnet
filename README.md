@@ -124,6 +124,20 @@ journalctl --user -u smart-clima -f      # log dell'app
 
 Un solo server alla volta verso lo stesso impianto: due istanze attive eseguirebbero gli scenari due volte.
 
+### Copie del database
+
+L'app salva una copia al giorno in `data/backup/` (ultime 7) e una prima di ogni aggiornamento dello schema. Per tornare a una copia:
+
+```bash
+systemctl --user stop smart-clima
+cd ~/Smart-clima-bacnet/data
+mv smart-clima.db smart-clima.db.prima && rm -f smart-clima.db-wal smart-clima.db-shm
+cp backup/giornaliero-AAAA-MM-GG.db smart-clima.db
+systemctl --user start smart-clima
+```
+
+Le copie stanno sulla stessa scheda: ogni tanto portane una anche fuori dal Raspberry (es. `scp`).
+
 ## Aggiornare
 
 ```bash

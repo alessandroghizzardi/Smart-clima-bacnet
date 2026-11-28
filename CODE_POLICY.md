@@ -34,6 +34,14 @@ c'è *come si scrive*. In caso di dubbio vince la sicurezza dell'impianto.
 - Statement **preparati una volta** al caricamento del modulo, non a ogni chiamata.
 - Più scritture che vanno insieme → **una transazione** (`BEGIN … COMMIT`, `ROLLBACK` in errore).
 - Ogni tabella che cresce nel tempo ha una **potatura** (registro e letture: 3 mesi, `CONSERVA_GIORNI`).
+- **Schema: solo migrazioni.** Lo schema di base in `db.js` (gli `CREATE TABLE`) non si modifica più. Ogni cambio
+  (tabella, colonna, indice, dati da convertire) è una nuova funzione **in fondo** a `MIGRAZIONI`:
+  - una migrazione rilasciata non si modifica, non si toglie e non si riordina (il database ricorda il numero, `PRAGMA user_version`);
+  - deve funzionare sia su un database nuovo sia su uno con dati veri: colonne nuove con `DEFAULT`,
+    niente `DROP`/rinomina di colonne usate dal codice ancora in giro;
+  - ha un test in `test/migrazioni.test.js` o nel test del dominio;
+  - all'avvio l'app fa una copia in `data/backup/` prima di applicarla; se fallisce non cambia nulla e l'app non parte.
+- Copie: una al giorno in `data/backup/` (ultime 7, `BACKUP_GIORNALIERI`). Mai cancellarle a mano durante un intervento.
 
 ## 4. Client (`public/`)
 
@@ -75,3 +83,12 @@ c'è *come si scrive*. In caso di dubbio vince la sicurezza dell'impianto.
 - Si lavora su branch (`feature/…`, `fix/…`, `chore/…`) e si entra in `main` solo con PR.
 - Commit e PR in italiano, al presente, che dicono cosa cambia per l'utente.
 - Mai committare `.env`, `data/`, `config/bacnet-map.json`.
+- Il repository è pubblico: nessun dato dell'impianto o di chi lo usa (IP, nomi host, utenti, nomi delle stanze) in codice, documenti, commit o PR.
+
+## 9. Rilascio
+
+- Si prova in locale **solo in mock**; l'impianto vero lo comanda solo il server sul Raspberry.
+- Il deploy (`scripts/deploy.sh` via `deploy.yml`) parte con un tag `v*` da `main` o a mano da *Actions → Deploy*:
+  copia il codice, `npm ci --omit=dev`, riavvia il servizio utente e controlla che sia ripartito. Non tocca `.env`, `data/`, `config/bacnet-map.json`.
+- Si lancia quando qualcuno può controllare subito l'app; se il job fallisce si legge il log del job prima di riprovare.
+- Mai approvare workflow di PR esterne: il runner è nella rete dell'impianto.

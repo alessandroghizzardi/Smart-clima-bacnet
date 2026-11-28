@@ -91,4 +91,8 @@ c'è *come si scrive*. In caso di dubbio vince la sicurezza dell'impianto.
 - Il deploy (`scripts/deploy.sh` via `deploy.yml`) parte con un tag `v*` da `main` o a mano da *Actions → Deploy*:
   copia il codice, `npm ci --omit=dev`, riavvia il servizio utente e controlla che sia ripartito. Non tocca `.env`, `data/`, `config/bacnet-map.json`.
 - Si lancia quando qualcuno può controllare subito l'app; se il job fallisce si legge il log del job prima di riprovare.
-- Mai approvare workflow di PR esterne: il runner è nella rete dell'impianto.
+- Il deploy non rilancia i test: parte solo da `main` o da un tag `v*`, già verificati dalla CI. Mai deploy da altri branch.
+- Non c'è ritorno automatico alla versione precedente. Per tornare indietro: *Actions → Deploy → Run workflow* scegliendo
+  il tag precedente. Se la nuova versione aveva una migrazione, il codice vecchio parte lo stesso (avviso nel log);
+  se serve anche il database di prima, si ripristina la copia `prima-della-migrazione-…` (README, «Copie del database»).
+  Per questo le migrazioni restano additive: il codice della versione precedente deve funzionare sullo schema nuovo.- Mai approvare workflow di PR esterne: il runner è nella rete dell'impianto.

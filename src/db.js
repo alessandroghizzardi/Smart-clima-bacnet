@@ -62,6 +62,16 @@ const MIGRAZIONI = [
   // es.: (d) => d.exec('ALTER TABLE unita ADD COLUMN nascosta INTEGER NOT NULL DEFAULT 0'),
   // 1 · niente più modalità sola lettura / scrittura: si toglie la chiave che la ricordava
   (d) => d.prepare("DELETE FROM kv WHERE k = 'scrittura'").run(),
+  // 2 · accesso con PIN: PIN (principale e ospiti, solo hash e sale), sessioni dei dispositivi (solo l'hash del token),
+  //     errori per indirizzo (il blocco regge anche a un riavvio). Tempi in millisecondi.
+  (d) => d.exec(`
+    CREATE TABLE pin (id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL CHECK (tipo IN ('principale','ospite')), nome TEXT,
+      hash TEXT NOT NULL, sale TEXT NOT NULL, scade_il INTEGER, creato_il INTEGER NOT NULL, revocato_il INTEGER);
+    CREATE TABLE sessioni (id INTEGER PRIMARY KEY AUTOINCREMENT, pin_id INTEGER NOT NULL, hash_token TEXT NOT NULL UNIQUE, dispositivo TEXT,
+      creata_il INTEGER NOT NULL, ultimo_accesso INTEGER NOT NULL, scade_il INTEGER NOT NULL);
+    CREATE INDEX idx_sessioni_pin ON sessioni(pin_id);
+    CREATE TABLE tentativi (indirizzo TEXT PRIMARY KEY, errori INTEGER NOT NULL DEFAULT 0, ultimo INTEGER NOT NULL DEFAULT 0, bloccato_fino INTEGER NOT NULL DEFAULT 0);
+  `),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;

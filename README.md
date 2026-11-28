@@ -82,7 +82,9 @@ Poi avvia l'app e prova i comandi con calma, uno alla volta. Ogni comando passa 
 ## Notifiche push e accesso da fuori casa
 
 - Le notifiche push richiedono **HTTPS** (con l'eccezione di `localhost`). Per usarle dal telefono serve un indirizzo HTTPS, per esempio tramite un reverse proxy o un tunnel con dominio fisso.
-- **L'app non ha un login.** Chiunque raggiunga l'indirizzo può comandare l'impianto: non esporla su internet senza un'autenticazione davanti (autenticazione del proxy/tunnel, OAuth, basic auth) o una VPN.
+- **Accesso con PIN.** Al primo avvio l'app chiede di creare un PIN di 8 cifre: chi apre l'app per primo lo sceglie, quindi aprila subito dopo l'installazione. Ogni dispositivo resta collegato 30 giorni; dopo 5 PIN errati dallo stesso indirizzo i nuovi accessi si bloccano per 15 minuti. Il PIN si salva solo come hash (scrypt con sale).
+- **PIN dimenticato**: sul server dell'app `npm run reset-pin` toglie il PIN e scollega tutti i dispositivi; alla prossima apertura l'app ne chiede uno nuovo.
+- Il PIN non sostituisce una VPN o un tunnel con autenticazione se esponi l'app su internet.
 - Le chiavi VAPID vengono generate al primo avvio e salvate nel database. Se perdi il database, i telefoni dovranno riattivare le notifiche.
 
 ## Installazione su Raspberry Pi
@@ -158,7 +160,7 @@ Cose non ancora fatte, in ordine sparso. Contributi benvenuti.
 
 - **Gestione delle unità dall'app**: rinomina e ordine delle unità (oggi nel database, con nomi provvisori al primo avvio).
 - **Setpoint su più unità scelte** in un solo comando (oggi: una unità alla volta, un ambiente o "Applica a tutte").
-- **Accesso da fuori casa protetto**: l'app non ha login. Prima di esporla serve un tunnel con autenticazione (es. ngrok con OAuth o basic auth) e/o un PIN nell'app per i comandi.
+- **Accesso da fuori casa protetto**: l'app ha un PIN; per esporla fuori casa resta consigliato un tunnel con autenticazione o una VPN.
 - **Gruppi di AC Smart**: non sono esposti via BACnet; si potrebbero importare dall'interfaccia web di AC Smart o da un file.
 - **Prese smart** (es. Shelly) per carichi elettrici collegati al riscaldamento, come gli scaldasalviette.
 - **Notifiche via email** in aggiunta alle push.

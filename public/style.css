@@ -1,6 +1,6 @@
-:root{--c1:var(--m1);--c5:var(--m2);--c3:var(--m3);--c2:var(--m4);--c4:var(--m5);--ac:#d8dee6;--acT:#14181c;--bg:#0f1a13;--card:#18281e;--card2:#223729;--line:rgba(220,235,210,.1);--text:#eef3e3;--muted:#8fa387;--warm:#6f7e94;--warm2:#4a586d;--ok:#1fd35c;--bad:#ff3b2f;--tab:rgba(15,26,19,.94);--m1:#5aa9d6;--m2:#e0824f;--m3:#7fc27a;--m4:#a597e0;--m5:#f0dc7a;--h1:#23452e;--h2:#13271b;--h3:#1e2735;color-scheme:dark}
-@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}}
-:root[data-theme=light]{--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}
+:root{--c1:var(--m1);--c5:var(--m2);--c3:var(--m3);--c2:var(--m4);--c4:var(--m5);--ac:#d8dee6;--acT:#14181c;--bg:#0f1a13;--card:#18281e;--card2:#223729;--line:rgba(220,235,210,.1);--text:#eef3e3;--muted:#8fa387;--warm:#6f7e94;--warm2:#4a586d;--ok:#1fd35c;--pillB:rgba(255,59,47,.2);--pillT:#ff8a80;--wB:rgba(240,180,60,.16);--wT:#f0c060;--pinD:#8fa387;--bad:#ff3b2f;--tab:rgba(15,26,19,.94);--m1:#5aa9d6;--m2:#e0824f;--m3:#7fc27a;--m4:#a597e0;--m5:#f0dc7a;--h1:#23452e;--h2:#13271b;--h3:#1e2735;color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--pillB:rgba(255,59,47,.14);--pillT:#b3231b;--wB:rgba(214,140,20,.18);--wT:#8a5800;--pinD:#7f8f74;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}}
+:root[data-theme=light]{--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--pillB:rgba(255,59,47,.14);--pillT:#b3231b;--wB:rgba(214,140,20,.18);--wT:#8a5800;--pinD:#7f8f74;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}
 *{box-sizing:border-box;margin:0}
 body{font-family:'Inter',-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
@@ -180,3 +180,36 @@ nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-si
 .spro{margin-top:9px;font-size:12.5px;color:var(--muted);font-weight:600}
 #toast .ti svg{width:19px;height:19px;stroke-width:2.6}#toast .tclose svg{width:18px;height:18px;stroke-width:2.2}
 .hero.attesa{text-align:center;padding-top:34px;padding-bottom:34px}.hero.attesa h2{margin:0 0 6px}.ld{display:block;width:34px;height:34px;margin:0 auto 16px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;opacity:.55;animation:gira .8s linear infinite}
+/* schermata PIN (accesso): sopra l'app, sotto i toast */
+body.pinv main,body.pinv #nav{display:none}
+#pin{position:fixed;inset:0;z-index:39;background:var(--bg);overflow-y:auto}
+.pin{display:flex;flex-direction:column;align-items:center;min-height:100%;max-width:440px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 76px) 28px calc(env(safe-area-inset-bottom,0px) + 34px)}.pin.primo{padding-top:calc(env(safe-area-inset-top,0px) + 64px)}
+@media(max-height:700px){.pin{padding-top:calc(env(safe-area-inset-top,0px) + 36px)}.pin.primo{padding-top:calc(env(safe-area-inset-top,0px) + 30px)}}
+.pin .logo{width:76px;height:76px;border-radius:20px;box-shadow:0 10px 26px rgba(31,46,31,.2);display:block}.pin .logo.sm{width:56px;height:56px;border-radius:15px}
+.pin .app{font-size:23px;font-weight:700;letter-spacing:-.4px;margin-top:16px}
+.pin .sub{font-size:14.5px;color:var(--muted);margin-top:6px;font-weight:500;text-align:center;line-height:1.4}
+.pin .passo{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-top:22px}
+.pin .dots{display:flex;gap:20px;margin-top:34px}.pin .dots .g{display:flex;gap:11px}
+.pin .dots i{width:15px;height:15px;border-radius:50%;border:2px solid var(--pinD);display:block}.pin .dots i.f{background:var(--text);border-color:var(--text)}
+.pin .dots.err i{border-color:var(--pillT)}.pin .dots.scuoti{animation:scuoti .4s}
+@keyframes scuoti{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.pin .msg{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--muted);text-align:center;margin-top:10px;line-height:1.35}
+.pin .msg[role=status]{flex-direction:row;gap:8px}.pin .msg.err{color:var(--pillT)}.pin .msg small{font-size:13px;font-weight:500;color:var(--muted);max-width:290px}
+.pin .spin{width:18px;height:18px;animation:gira .8s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
+.pin .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;max-width:316px;margin-top:auto;padding-top:20px}
+.pin .pad button{height:66px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-size:27px;font-weight:600;color:var(--text);display:grid;place-items:center}
+.pin .pad button:active{background:var(--card2)}.pin .pad .x{background:transparent;border:0}.pin .pad .x:active{background:var(--card)}.pin .pad .canc{width:30px;height:30px}
+.pin .pad.off button,.pin .pad button:disabled{opacity:.38;pointer-events:none}
+.pin .forgot{font-size:12.5px;color:var(--muted);margin-top:20px;text-align:center}.pin .forgot b{color:var(--text);font-weight:600}
+.pin .back{font-size:13.5px;font-weight:700;color:var(--warm);margin-top:20px}
+.pin .lock{width:100%;margin-top:28px;border-radius:24px;padding:18px 18px 16px;background:var(--pillB);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent);display:flex;flex-direction:column;align-items:center;text-align:center}
+.pin .lock .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--pillT)}
+.pin .lock b{font-size:17px;margin-top:10px;color:var(--pillT)}.pin .lock .cd{font-size:46px;font-weight:700;letter-spacing:-1.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+.pin .lock span{font-size:13.5px;font-weight:600;color:var(--text)}.pin .lock p{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.4}
+.pin .avv{width:100%;border-radius:20px;display:flex;gap:12px;align-items:flex-start;text-align:left}.pin .avv .ic{flex:none;margin-top:1px;width:22px;height:22px}
+.pin .avv p{font-size:12.5px;margin-top:3px;line-height:1.4}.pin .avv b{display:block}.pin .avv b.in{display:inline;font-size:inherit}
+.pin .avv.of{margin-top:22px;padding:14px;background:var(--wB)}.pin .avv.of .ic,.pin .avv.of b{color:var(--wT)}.pin .avv.of b{font-size:14.5px}.pin .avv.of p{color:var(--text)}
+.pin .avv.of .rt{margin-top:10px;min-height:38px;padding:0 16px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:13.5px;color:var(--text)}
+.pin .avv.sc{margin-top:24px;padding:13px 14px;background:var(--card);border:1px solid var(--line)}.pin .avv.sc .ic{color:var(--warm)}.pin .avv.sc>div>b{font-size:14px}.pin .avv.sc p{color:var(--muted)}
+.pin .avv.sc+.dots,.pin .avv.of~.dots{margin-top:26px}
+@media(prefers-reduced-motion:reduce){.pin .dots.scuoti,.pin .spin{animation:none}}

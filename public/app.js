@@ -6,7 +6,8 @@ let MODI_LUNGO = {}, MODI = {}, ORDINE_MODI = [], VENT = {}, NO_T = {}, TIPO_MOD
 const usaNomi = (n) => { MODI_LUNGO = n.modi; MODI = n.modiBrevi; ORDINE_MODI = n.ordineModi; VENT = n.ventolaBrevi; NO_T = n.senzaTemp; TIPO_MODO = n.TIPO_MODO; };
 const GG = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'], GG_ORD = [1, 2, 3, 4, 5, 6, 0], GG_L = ['D', 'L', 'M', 'M', 'G', 'V', 'S'];
 const MES = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-const COL = ['#e0824f', '#5aa9d6', '#7fc27a', '#a597e0', '#f0dc7a', '#4fc3b5', '#d4604a', '#9aa7b4'];
+// Lista «Singole unità» del grafico: quante se ne vedono a lista chiusa.
+const UNITA_CHIUSE = 4;
 
 let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { attivo: false }, SC = [], LOG = [];
 let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
@@ -202,6 +203,8 @@ function applicaRotta() {
   }
   scrollTo(0, 0); caricaTab();
 }
+// Tema del telefono cambiato (chiaro / scuro): si ridisegna, così grafico e legenda prendono i colori nuovi.
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => render());
 addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return; } if (!ROTTE_OK) return; applicaRotta(); render(); });
 
 function render() {
@@ -351,24 +354,48 @@ function vGrafico() {
   const v = inP.map(x => x[1]);
   h += `<div class="panel"><div class="gh"><div><small>${esc(nomeSerie(prim))} · ora</small><b>${ult ? fmt(ult[1]) + '°' : '–'}</b></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div></div>
   <div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
-  <div class="lb">Singole unità</div><div class="lgd">${CFG.unita.slice(0, g.altre ? 99 : 6).map(u => chipSerie('u:' + u.id, u.nome)).join('')}${g.altre ? '' : `<button data-a="altre">+ altre</button>`}</div>
+  <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>
   <div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>
   <div class="cap">${v.length ? `${v.length} letture · una ogni ${CFG.pollMinutes} min` : 'Nessun dato nel periodo (la prima lettura può richiedere qualche minuto).'}</div>`;
   if (g.range === 'c') h += `<div class="cap">Periodo: ${dm(S.dt.f)}${S.dt.t && S.dt.t !== S.dt.f ? ' – ' + dm(S.dt.t) : ''}</div>`;
   return h;
 }
-function chipSerie(k, l) { const i = S.g.sel.indexOf(k), c = COL[(i < 0 ? 0 : i) % COL.length]; return `<button class="${i >= 0 ? 'on' : ''}" style="--c:${c}" data-a="serie" data-k="${k}"><i></i>${esc(l)}</button>`; }
+// Lista chiusa: le prime unità più quelle selezionate (una serie sul grafico resta sempre visibile anche qui).
+function chipUnita() {
+  const tutte = CFG.unita, aperta = S.g.altre, viste = aperta ? tutte : tutte.filter((u, i) => i < UNITA_CHIUSE || S.g.sel.includes('u:' + u.id));
+  const nascoste = tutte.length - viste.length;
+  const extra = aperta && tutte.length > UNITA_CHIUSE ? '<button class="alt" data-a="altre">Mostra meno</button>' : nascoste ? `<button class="alt" data-a="altre">+ altre ${nascoste}</button>` : '';
+  return viste.map(u => chipSerie('u:' + u.id, u.nome)).join('') + extra;
+}
+// Colore di una serie: fisso per ambiente o unità (public/colori.js), non dipende da cosa è selezionato.
+// La palette si ricalcola quando cambiano i colori del tema (chiaro / scuro).
+let PAL = null;
+function palette() {
+  const st = getComputedStyle(document.documentElement), v = (n) => st.getPropertyValue(n).trim();
+  const base = ['--m3', '--m1', '--m5', '--m4', '--m2'].map(v), evita = ['--ok', '--bad', '--warm'].map(v), bg = v('--bg');
+  const key = [...base, ...evita, bg].join();
+  if (PAL?.key !== key) PAL = { key, base, evita, tutto: v('--warm'), scuro: Colori.luce(bg) < 50, seq: [] };
+  return PAL;
+}
+function colore(k) {
+  const P = palette(); if (k === 'all') return P.tutto;
+  const [t, id] = k.split(':'), ids = (t === 'g' ? CFG.gruppi : CFG.unita).map(x => String(x.id)).sort((a, b) => a - b);
+  const p = Colori.posto(t, Math.max(0, ids.indexOf(id)));
+  if (P.seq.length <= p) P.seq = Colori.sequenza(Math.max(p + 1, 2 * P.seq.length, 32), P);
+  return P.seq[p];
+}
+function chipSerie(k, l) { const i = S.g.sel.indexOf(k), c = colore(k); return `<button class="${i >= 0 ? 'on' : ''}" style="--c:${c}" data-a="serie" data-k="${k}"><i></i>${esc(l)}</button>`; }
 // Il grafico si ricrea solo se cambiano periodo, serie o canvas; altrimenti si aggiornano i dati (niente lavoro a ogni poll).
 let CHART_KEY = '';
 function disegna() {
   const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
-  const p = S.g.hist.p, key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range;
+  const p = S.g.hist.p, key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
   const dati = () => S.g.sel.map(k => calcola(k).filter(x => x[0] >= p[0]).map(x => ({ x: x[0], y: x[1] })));
   if (chart && chart.canvas === cv && key === CHART_KEY) { dati().forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
   if (chart) { chart.destroy(); chart = null; }
   CHART_KEY = key;
   const mu = getComputedStyle(document.body).getPropertyValue('--muted').trim(), ln = getComputedStyle(document.body).getPropertyValue('--line').trim();
-  const dd = dati(), ds = S.g.sel.map((k, i) => ({ label: nomeSerie(k), data: dd[i], borderColor: COL[i % COL.length], borderWidth: 2.5, pointRadius: 0, tension: .3, fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? COL[0] + '30' : undefined }));
+  const dd = dati(), ds = S.g.sel.map((k, i) => ({ label: nomeSerie(k), data: dd[i], borderColor: colore(k), borderWidth: 2.5, pointRadius: 0, tension: .3, fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? colore(k) + '30' : undefined }));
   chart = new Chart(cv, { type: 'line', data: { datasets: ds }, options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'nearest', intersect: false },
     scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { color: ln }, ticks: { color: mu, maxTicksLimit: 5, callback: v => new Date(v).toLocaleString('it-IT', S.g.range === '1' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }) } }, y: { grid: { color: ln }, ticks: { color: mu, callback: v => fmt(v) } } },
     plugins: { legend: { display: false }, tooltip: { callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT'), label: c => `${c.dataset.label}: ${fmt(c.parsed.y)} °C` } } } } });
@@ -838,7 +865,7 @@ const ACT = {
   // grafico
   range(d) { S.g.range = d.v; S.g.applied = false; if (d.v !== 'c') caricaStorico(); render(); },
   serie(d) { const s = S.g.sel, i = s.indexOf(d.k); if (i >= 0) { if (s.length > 1) s.splice(i, 1); } else s.push(d.k); render(); },
-  altre() { S.g.altre = true; render(); },
+  altre() { S.g.altre = !S.g.altre; render(); },
   giorno(d) { const dt = S.dt; if (!dt.f || dt.t) { dt.f = d.d; dt.t = null; } else if (d.d < dt.f) { dt.t = dt.f; dt.f = d.d; } else dt.t = d.d; render(); },
   mese(d) { const m = S.dt.m; S.dt.m = new Date(m.getFullYear(), m.getMonth() + Number(d.d), 1); render(); },
   scorc(d) { scorciatoia(d.k); render(); },

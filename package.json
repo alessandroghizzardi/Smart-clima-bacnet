@@ -1,6 +1,6 @@
 {
   "name": "smart-clima-bacnet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "App web (PWA) per controllare unità LG VRF via BACnet: stato, grafici, scenari a fasi, notifiche push",
   "main": "src/server.js",
   "scripts": {

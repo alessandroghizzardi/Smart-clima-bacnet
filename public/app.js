@@ -419,7 +419,7 @@ function schedaRun(estesa) {
   const stato = r.inPausa ? (estesa ? 'In pausa · sola lettura' : 'In pausa') : r.inAttesa ? 'In attesa' : 'In corso', fino = !r.inAttesa && r.fineFase ? r.fineFase : '';
   const card = `<div class="ban${estesa ? '' : ' tap'}" style="--c:var(--c${sc.modo})"${estesa ? '' : ` data-a="scd" data-id="${sc.id}" role="button"`}><div class="bt"><span>${I(IC.cal)} Scenario attivo</span><span class="live"><i></i>${stato}</span></div>
     <div class="bn"><div><b>${esc(sc.nome)}</b><span>${rigaFase(r)}${!estesa && fino ? ' · fino alle ' + fino : ''}</span></div>${estesa ? '' : `<div class="go">${I(IC.chev)}</div>`}</div>
-    <div class="chs">${estesa ? `<span class="chp c">${giorniTxt(sc)}</span>` : temp ? `<span class="chp c">${temp}</span>` : ''}<span class="chp">${sc.unita.length} unità</span>${r.inMant ? `<span class="chp c" style="--c:var(--m1)">${r.inMant} in mantenimento</span>` : ''}</div>
+    <div class="chs">${estesa ? `<span class="chp c">${giorniTxt(sc)}</span>` : temp ? `<span class="chp c">${temp}</span>` : ''}<span class="chp">${sc.unita.length} unità</span>${r.inMant ? `<span class="chp c" style="--c:var(--warm)">${r.inMant} in mantenimento</span>` : ''}</div>
     ${r.inAttesa ? '' : `<div class="bar"><i style="width:${Math.round((r.progresso || 0) * 100)}%"></i></div>`}${estesa ? `<div class="bl"><span>${fino ? 'Fino alle ' + fino : ''}</span>${temp ? `<b>${temp}</b>` : ''}</div>` : ''}</div>`;
   if (!estesa) return card;
   return `<div class="lb" style="margin-top:0">In esecuzione</div>${card}

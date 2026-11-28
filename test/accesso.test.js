@@ -109,6 +109,99 @@ test('uscita: la sessione non vale più', async () => {
   assert.equal(r.json.accesso, 'pin');
 });
 
+const UA_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0 Safari/537.36';
+const entraCome = async (pin, ip, ua) => { const r = await fetch(base + '/api/accesso/entra', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...(ua ? { 'User-Agent': ua } : {}) }, body: JSON.stringify({ pin }) }); return (r.headers.get('set-cookie') || '').split(';')[0]; };
+
+test('dispositivi: elenco, «questo», scollega gli altri senza cambiare il PIN', async () => {
+  db.prepare('DELETE FROM sessioni').run();
+  const io = await entraCome(PIN, '10.1.0.1'), altro = await entraCome(PIN, '10.1.0.2', UA_MAC);
+  const r = (await chiama('/api/accesso', { cookie: io })).json;
+  assert.equal(r.dispositivi.length, 2);
+  assert.equal(r.dispositivi.filter(d => d.questo).length, 1);
+  assert.ok(r.dispositivi.some(d => d.dispositivo === 'Mac · Chrome'));
+  assert.equal((await chiama('/api/accesso/scollega', { metodo: 'POST', cookie: io })).json.scollegati, 1);
+  assert.equal((await chiama('/api/config', { cookie: altro })).stato, 401);
+  assert.equal((await chiama('/api/config', { cookie: io })).stato, 200);
+  assert.equal((await entra(PIN, '10.1.0.3')).stato, 200);             // il PIN è lo stesso
+});
+
+test('cambio PIN: serve quello attuale, rifiuta il semplice, scollega gli altri', async () => {
+  db.prepare('DELETE FROM sessioni').run();
+  const io = await entraCome(PIN, '10.2.0.1'), altro = await entraCome(PIN, '10.2.0.2');
+  const cambia = (attuale, pin, ip = '10.2.0.1') => chiama('/api/accesso/cambia', { metodo: 'POST', cookie: io, body: { attuale, pin }, ip });
+  const sbagliato = await cambia('11223344', '58203917');
+  assert.equal(sbagliato.stato, 401);
+  assert.equal(sbagliato.json.restano, 4);                               // conta come un PIN errato
+  assert.equal((await cambia(PIN, '12345678')).json.semplice, true);
+  assert.equal((await cambia(PIN, PIN)).stato, 400);
+  const ok = await cambia(PIN, '58203917');
+  assert.equal(ok.stato, 200);
+  assert.equal(ok.json.scollegati, 1);
+  assert.equal((await chiama('/api/config', { cookie: altro })).stato, 401);
+  assert.equal((await chiama('/api/config', { cookie: io })).stato, 200);
+  assert.equal((await entra(PIN, '10.2.0.3')).stato, 401);              // il vecchio non vale più
+  assert.equal((await entra('58203917', '10.2.0.4')).stato, 200);
+  assert.equal((await cambia('58203917', PIN)).stato, 200);             // si torna al PIN dei test
+});
+
+test('PIN ospiti: crea, entra, non gestisce l\'accesso, revoca e scade', async () => {
+  const io = await entraCome(PIN, '10.3.0.1');
+  const crea = (body) => chiama('/api/accesso/ospiti', { metodo: 'POST', cookie: io, body });
+  const tra = (ms) => Date.now() + ms;
+  assert.equal((await crea({ nome: 'Marco', pin: PIN, scade: tra(86400e3) })).json.usato, true);    // uguale al principale
+  assert.equal((await crea({ nome: 'Marco', pin: '00000000', scade: tra(86400e3) })).json.semplice, true);
+  assert.equal((await crea({ nome: '', pin: '61827394', scade: tra(86400e3) })).stato, 400);
+  assert.equal((await crea({ nome: 'Marco', pin: '61827394', scade: tra(-1) })).stato, 400);
+  assert.equal((await crea({ nome: 'Marco', pin: '61827394', scade: tra(400 * 86400e3) })).stato, 400);
+  const { id } = (await crea({ nome: 'Marco', pin: '61827394', scade: tra(86400e3) })).json;
+  assert.equal((await crea({ nome: 'Pulizie', pin: '61827394', scade: tra(86400e3) })).json.usato, true);   // già di Marco
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM pin').all()).includes('61827394'));
+
+  const ospite = await entraCome('61827394', '10.3.0.2');
+  const st = (await chiama('/api/accesso/stato', { cookie: ospite })).json;
+  assert.equal(st.tipo, 'ospite');
+  assert.ok(st.scade <= tra(86400e3));                                          // collegato al massimo fino alla scadenza del PIN
+  assert.equal((await chiama('/api/impostazioni', { metodo: 'PUT', cookie: ospite, body: { pericolo: true, valori: {} } })).stato, 403);
+  assert.equal((await chiama('/api/state', { cookie: ospite })).stato, 200);
+  assert.equal((await chiama('/api/accesso', { cookie: ospite })).stato, 403);
+  assert.equal((await chiama('/api/accesso/ospiti', { cookie: ospite })).stato, 403);
+  assert.equal((await chiama('/api/accesso/cambia', { metodo: 'POST', cookie: ospite, body: { attuale: '61827394', pin: '58203917' } })).stato, 403);
+  let el = (await chiama('/api/accesso/ospiti', { cookie: io })).json;
+  assert.deepEqual(el.map(o => [o.nome, o.stato, o.dispositivi]), [['Marco', 'attivo', 1]]);
+  assert.equal((await chiama('/api/accesso', { cookie: io })).json.ospiti.attivi, 1);
+
+  assert.equal((await chiama(`/api/accesso/ospiti/${id}/revoca`, { metodo: 'POST', cookie: io })).stato, 200);
+  assert.equal((await chiama('/api/state', { cookie: ospite })).stato, 401);
+  assert.equal((await entra('61827394', '10.3.0.3')).stato, 401);
+  el = (await chiama('/api/accesso/ospiti', { cookie: io })).json;
+  assert.equal(el[0].stato, 'revocato');
+  assert.equal((await chiama(`/api/accesso/ospiti/${id}`, { metodo: 'DELETE', cookie: io })).stato, 200);
+  assert.equal((await chiama(`/api/accesso/ospiti/${id}`, { metodo: 'DELETE', cookie: io })).stato, 404);
+
+  // scadenza: il PIN non entra più e la potatura scollega i suoi dispositivi
+  const b = (await crea({ nome: 'Weekend', pin: '61827394', scade: tra(86400e3) })).json;
+  const o2 = await entraCome('61827394', '10.3.0.4');
+  db.prepare('UPDATE pin SET scade_il = ? WHERE id = ?').run(Date.now() - 1, b.id);
+  assert.equal((await chiama('/api/state', { cookie: o2 })).stato, 401);
+  assert.equal((await chiama('/api/accesso/ospiti', { cookie: io })).json[0].stato, 'scaduto');
+  assert.ok(accesso.pota().sessioni >= 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sessioni WHERE pin_id = ?').get(b.id).n, 0);
+});
+
+test('registro: accessi riusciti ed errati, filtro per tipo', async () => {
+  const io = await entraCome(PIN, '10.4.0.1');
+  await entra('11223344', '10.4.0.2');
+  const acc = (await chiama('/api/log?tipi=accesso,accesso-errore', { cookie: io })).json;
+  assert.ok(acc.length && acc.every(l => l.tipo.startsWith('accesso')));
+  assert.ok(acc.some(l => l.testo.startsWith('PIN errato')));
+  assert.ok(acc.some(l => l.testo.startsWith('Nuovo dispositivo collegato')));
+  assert.ok(!JSON.stringify(db.prepare('SELECT testo FROM log').all()).includes(PIN));
+});
+
+test('accessi riusciti non contano nel tetto di tutti gli indirizzi', async () => {
+  for (let i = 0; i < 25; i++) assert.equal((await entra(PIN, `10.5.0.${i}`)).stato, 200);
+});
+
 test('reset dal server: niente più PIN né sessioni, l\'app chiede di crearne uno nuovo', async () => {
   const { cookie } = await entra(PIN, '10.0.0.10');
   accesso.reset();

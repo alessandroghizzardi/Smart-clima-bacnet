@@ -16,8 +16,9 @@ const clock = require('./clock');
 const impostazioni = require('./impostazioni');
 const nomi = require('./engine/nomi');
 const accesso = require('./accesso');
+const VERSIONE_APP = require('../package.json').version;
 const { dispositivo, cookie } = require('./engine/pin');
-const { HTTP, nonValido, nonTrovato, conflitto } = require('./errori');
+const { HTTP, nonValido, nonTrovato, conflitto, vietato } = require('./errori');
 
 const app = express();
 app.use(express.json());
@@ -52,10 +53,20 @@ app.use('/api', (req, res, next) => {
   res.status(401).json({ errore: primo ? 'Crea il PIN per usare l\'app' : 'Accesso scaduto: inserisci il PIN per continuare', accesso: primo ? 'primo' : 'pin' });
 });
 
+// Gestione dell'accesso: solo con il PIN principale (gli ospiti non vedono la sezione Accesso).
+const soloPrincipale = (req, res, next) => (req.sessione.tipo === 'principale' ? next() : rispondiErrore(vietato('Solo chi ha il PIN principale può gestire l\'accesso'), req, res));
+app.get('/api/accesso', soloPrincipale, (req, res) => res.json(accesso.riepilogo(req.sessione)));
+app.post('/api/accesso/cambia', soloPrincipale, wrap(async (req, res) => res.json(await accesso.cambia(req.sessione, req.ip, String(req.body?.attuale ?? ''), pinDi(req)))));
+app.post('/api/accesso/scollega', soloPrincipale, (req, res) => res.json(accesso.scollegaAltri(req.sessione)));
+app.get('/api/accesso/ospiti', soloPrincipale, (req, res) => res.json(accesso.ospiti()));
+app.post('/api/accesso/ospiti', soloPrincipale, wrap(async (req, res) => res.json(await accesso.creaOspite(req.body))));
+app.post('/api/accesso/ospiti/:id/revoca', soloPrincipale, wrap((req, res) => { accesso.revocaOspite(req.params.id); res.json({ ok: true }); }));
+app.delete('/api/accesso/ospiti/:id', soloPrincipale, wrap((req, res) => { accesso.eliminaOspite(req.params.id); res.json({ ok: true }); }));
+
 // ---- configurazione e stato
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
-  setpoint: cfg.setpoint, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi,
+  setpoint: cfg.setpoint, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore`, storico della connessione e ultimi
 // avvisi/errori del registro, per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
@@ -147,7 +158,7 @@ app.post('/api/push/test', wrap(async (req, res) => res.json({ inviate: await pu
 
 // ---- impostazioni di sistema (tabella `impostazioni`); la modifica richiede la conferma esplicita "zona pericolo"
 app.get('/api/impostazioni', (req, res) => res.json(impostazioni.elenco()));
-app.put('/api/impostazioni', wrap((req, res) => {
+app.put('/api/impostazioni', soloPrincipale, wrap((req, res) => {
   if (req.body.pericolo !== true) throw nonValido('Sblocca la zona pericolo per modificare le impostazioni');
   const cambi = impostazioni.salva(db, req.body.valori);
   if (cambi.length) addLog('impostazioni', 'Impostazioni modificate — ' + cambi.join('; '));
@@ -155,11 +166,13 @@ app.put('/api/impostazioni', wrap((req, res) => {
 }));
 
 // ---- registro
-// Paginato a cursore: ?before=<id> per proseguire, ?q=<testo> per filtrare, 30 voci per pagina.
-const qLog = db.prepare('SELECT rowid AS id, ts, tipo, testo FROM log WHERE rowid < ? AND testo LIKE ? ESCAPE \'\\\' ORDER BY rowid DESC LIMIT ?');
+// Paginato a cursore: ?before=<id> per proseguire, ?q=<testo> per filtrare, 30 voci per pagina,
+// ?tipi=comando,avvio per mostrare solo alcuni tipi (i filtri del Registro).
+const qLog = db.prepare('SELECT rowid AS id, ts, tipo, testo FROM log WHERE rowid < ?1 AND testo LIKE ?2 ESCAPE \'\\\' AND (?4 IS NULL OR tipo IN (SELECT value FROM json_each(?4))) ORDER BY rowid DESC LIMIT ?3');
 app.get('/api/log', (req, res) => {
   const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER, n = Math.min(Number(req.query.limit) || 30, 100), q = String(req.query.q || '');
-  res.json(qLog.all(before, '%' + q.replace(/[\\%_]/g, '\\$&') + '%', n));
+  const tipi = req.query.tipi ? JSON.stringify(String(req.query.tipi).split(',').slice(0, 10)) : null;
+  res.json(qLog.all(before, '%' + q.replace(/[\\%_]/g, '\\$&') + '%', n, tipi));
 });
 
 // index.html e manifest.json portano il nome configurato (SITE_NAME)

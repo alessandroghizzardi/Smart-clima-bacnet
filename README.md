@@ -83,6 +83,7 @@ Poi avvia l'app e prova i comandi con calma, uno alla volta. Ogni comando passa 
 
 - Le notifiche push richiedono **HTTPS** (con l'eccezione di `localhost`). Per usarle dal telefono serve un indirizzo HTTPS, per esempio tramite un reverse proxy o un tunnel con dominio fisso.
 - **Accesso con PIN.** Al primo avvio l'app chiede di creare un PIN di 8 cifre: chi apre l'app per primo lo sceglie, quindi aprila subito dopo l'installazione. Ogni dispositivo resta collegato 30 giorni; dopo 5 PIN errati dallo stesso indirizzo i nuovi accessi si bloccano per 15 minuti. Il PIN si salva solo come hash (scrypt con sale).
+- **Altro → Accesso** (solo col PIN principale): dispositivi collegati, «Scollega tutti gli altri», cambio PIN (gli altri dispositivi dovranno reinserirlo) e **PIN ospiti** con nome e scadenza: alla scadenza o alla revoca i dispositivi dell'ospite vengono scollegati. Gli ospiti usano l'app ma non vedono la sezione Accesso e non cambiano le impostazioni di sistema.
 - **PIN dimenticato**: sul server dell'app `npm run reset-pin` toglie il PIN e scollega tutti i dispositivi; alla prossima apertura l'app ne chiede uno nuovo.
 - Il PIN non sostituisce una VPN o un tunnel con autenticazione se esponi l'app su internet.
 - Le chiavi VAPID vengono generate al primo avvio e salvate nel database. Se perdi il database, i telefoni dovranno riattivare le notifiche.

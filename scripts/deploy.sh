@@ -15,7 +15,7 @@ command -v npm >/dev/null || { echo "npm non trovato: installa Node 24 (per esem
 
 rsync -a --delete \
   --exclude='.git/' --exclude='.github/' --exclude='node_modules/' \
-  --exclude='.env' --exclude='data/' --exclude='config/bacnet-map.json' \
+  --exclude='.env' --exclude='.env.*' --exclude='data/' --exclude='config/bacnet-map.json' \
   ./ "$DEPLOY_DIR/"
 
 cd "$DEPLOY_DIR"

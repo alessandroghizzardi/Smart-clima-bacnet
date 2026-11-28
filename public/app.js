@@ -26,7 +26,6 @@ const IC = {
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
-  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
   warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>', err: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.8v.01"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', right: '<path d="M9 5l7 7-7 7"/>', left: '<path d="M15 5l-7 7 7 7"/>',
   osc: '<path d="M7 5l-4 4 4 4M17 11l4 4-4 4M3 9h13M21 15H8"/>', fermo: '<path d="M5 12h14"/>',
   tStato: '<path d="M4 11l8-7 8 7v9H4z"/>', tGraf: '<path d="M3 17l5-6 4 3 8-9"/>', tScen: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', tAmb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', tAltro: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
@@ -44,7 +43,6 @@ const api = async (url, method = 'GET', body) => {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (n, d = 1) => n == null || Number.isNaN(n) ? '–' : Number(n).toFixed(d).replace('.', ',');
 const hm = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-const W = () => CFG.scrittura ? '' : ' dis';
 const LIM = () => [CFG.setpoint?.min ?? 16, CFG.setpoint?.max ?? 26];
 const clamp = (v) => Math.min(LIM()[1], Math.max(LIM()[0], v));
 const unita = (id) => CFG.unita.find(u => u.id === id) || { id, nome: id };
@@ -121,7 +119,7 @@ let VERIFICA = false;   // server appena riavviato: primo tentativo di lettura i
 async function caricaStato(live) {
   try {
     const s = await api('/api/state' + (live === true ? '?live=1' : ''));
-    STATO = applicaAttese(s.stato || {}); ORA = s.ora; TS = s.ts; ERR = s.errore || null; CFG.scrittura = s.scrittura; VERIFICA = !!s.inVerifica;
+    STATO = applicaAttese(s.stato || {}); ORA = s.ora; TS = s.ts; ERR = s.errore || null; VERIFICA = !!s.inVerifica;
     CONN = s.connessione || null; ERRORI = s.erroriRecenti || []; if (!ERR) ERR_TUTTI = false;
   } catch (e) { ERR = e.message; CONN = null; }   // server irraggiungibile: restano gli ultimi valori ricevuti
   rerender();
@@ -208,7 +206,6 @@ addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return;
 
 function render() {
   if (!CFG || DRAG) return;   // durante il trascinamento il DOM non va ricostruito
-  document.body.classList.toggle('ro', !CFG.scrittura);
   sincronizzaRotta();
   hdr(); navBar();
   let h;
@@ -258,7 +255,6 @@ function vStatoOffline() {
   return `<div class="hero ko"><div class="l"><span>${saluto()}</span><span class="badge"><i></i>Offline</span></div>
     <h2>Nessuna comunicazione</h2><div class="big"><div>${bigTemp(avg)}</div><small>${TS ? `ultimo valore noto<br>${hm(TS)} · ${giornoTxt(TS)}` : 'nessun valore<br>ricevuto'}</small></div>
     <div class="stat"><div><b>${ko ? durata(ora - ko) : '–'}</b><span>senza risposta</span></div><div><b>${c ? c.fallite : '–'}</b><span>tentativi falliti</span></div></div></div>
-  <div class="quick"><button class="q graf" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
   ${conn}
   ${ERRORI.length ? `<div class="lb lbr"><span>Ultimi errori</span><button data-a="tab" data-t="altro">Registro</button></div>
   <div class="panel" style="padding:6px 14px">${errori.map(l => `<div class="lg"><time>${hm(l.ts)}</time>${tag(l)}<p>${esc(l.testo)}</p></div>`).join('')}
@@ -276,18 +272,17 @@ function vStato() {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro(), nome = FILTRO === 'tutti' ? 'Tutte' : grp(FILTRO).nome, PT = S.pt;
-  return `<div class="hero"><div class="l"><span>${saluto()}</span><button class="badge ${CFG.scrittura ? '' : 'w'}" data-a="sheetModo"><i></i>${CFG.scrittura ? 'Scrittura attiva' : 'Sola lettura'}</button></div>
+  return `<div class="hero"><div class="l"><span>${saluto()}</span><button class="badge act" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
     <h2>${titolo}</h2><div class="big"><div>${bigTemp(avg)}</div><small>media interna<br>${TS ? 'aggiornato ' + hm(TS) : 'in attesa lettura'}</small></div>
     <div class="stat"><div><b>${on} / ${CFG.unita.length}</b><span>unità accese</span></div><div><b>${all.filter(s => s.allarme).length}</b><span>allarmi</span></div></div></div>
   ${schedaRun(false)}
-  <div class="quick"><button class="q" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
   ${segFiltro()}
-  ${!CFG.scrittura ? '' : `<div class="panel"><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
-    <div class="prow${W()}"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${k === 'on' ? I(IC.power) : ''}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
-    <div class="lbl">Modalità</div><div class="${W()}">${modiGrid(PT.modo, 'ptmodo')}</div>
-    <div class="lbl">Ventilatore</div><div class="${W()}">${seg(Object.entries(VENT), PT.vent, 'ptvent')}</div>
-    <div class="lbl">Oscillazione</div><div class="${W()}">${oscSeg(PT.osc, 'ptosc')}</div>
-    <button class="cta${W()}" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>`}
+  <div class="panel"><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
+    <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${k === 'on' ? I(IC.power) : ''}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
+    <div class="lbl">Modalità</div><div class="">${modiGrid(PT.modo, 'ptmodo')}</div>
+    <div class="lbl">Ventilatore</div><div class="">${seg(Object.entries(VENT), PT.vent, 'ptvent')}</div>
+    <div class="lbl">Oscillazione</div><div class="">${oscSeg(PT.osc, 'ptosc')}</div>
+    <button class="cta" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>
   <div class="list">${ids.map(id => cardUnita(unita(id), STATO[id] || {})).join('')}</div>`;
 }
 // Anello: quanto manca al setpoint (solo unità accese in Raff./Risc.; negli altri modi resta vuoto)
@@ -299,7 +294,7 @@ const ringP = (s) => {
 };
 // ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
 function cardUnita(u, s, ro = false) {
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', p = ringP(s), cmd = CFG.scrittura && !ro;
+  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', p = ringP(s), cmd = !ro;
   return `<div class="u ${s.acceso ? 'on' : ''}${ro ? ' ro' : ''}" style="--c:${c}"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
     <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ⚠ allarme' : ''}</span>
       <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>
@@ -319,13 +314,13 @@ function vUnit() {
   return `${wh(u.nome, 'Gruppo ' + u.id)}
   <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
     <div class="m" style="cursor:default"><b>${MODI[d.modo]}</b><span>Temperatura attuale · aggiornato ${TS ? hm(TS) : '–'}</span></div></div></div>
-  <div class="panel${W()}"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
+  <div class="panel"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
     <div class="lbl">Modalità</div>${modiGrid(d.modo, 'udmodo')}
     <div class="lbl">Temperatura impostata</div>${bst(d.sp, 'udsp')}
     <div class="lbl">Ventilatore</div>${seg(Object.entries(VENT), d.vent, 'udvent')}
     <div class="lbl">Oscillazione</div>${oscSeg(d.osc, 'udosc')}</div>
   <div class="panel"><div class="t"><b>Limiti temperatura</b><span>${fmt(LIM()[0])} – ${fmt(LIM()[1])} °C</span></div><div class="cap" style="margin:0">Gestiti da AC Smart · sola lettura</div></div>
-  <button class="cta${W()}${mod ? '' : ' off'}" style="--c:var(--c${d.modo})" data-a="udapplica">Applica</button><div style="height:20px"></div>`;
+  <button class="cta${mod ? '' : ' off'}" style="--c:var(--c${d.modo})" data-a="udapplica">Applica</button><div style="height:20px"></div>`;
 }
 
 // ===== GRAFICO
@@ -416,22 +411,22 @@ const rigaFase = (r) => r.inAttesa ? `In attesa del prossimo avvio${r.prossimoAv
 function schedaRun(estesa) {
   const r = RUN, sc = SC.find(s => s.id === r.scenario_id); if (!r.attivo || !sc) return '';
   const f = r.fase >= 0 ? sc.fasi[r.fase] : null, temp = !r.inAttesa && f && f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(f.target)}°` : '';
-  const stato = r.inPausa ? (estesa ? 'In pausa · sola lettura' : 'In pausa') : r.inAttesa ? 'In attesa' : 'In corso', fino = !r.inAttesa && r.fineFase ? r.fineFase : '';
+  const stato = r.inAttesa ? 'In attesa' : 'In corso', fino = !r.inAttesa && r.fineFase ? r.fineFase : '';
   const card = `<div class="ban${estesa ? '' : ' tap'}" style="--c:var(--c${sc.modo})"${estesa ? '' : ` data-a="scd" data-id="${sc.id}" role="button"`}><div class="bt"><span>${I(IC.cal)} Scenario attivo</span><span class="live"><i></i>${stato}</span></div>
     <div class="bn"><div><b>${esc(sc.nome)}</b><span>${rigaFase(r)}${!estesa && fino ? ' · fino alle ' + fino : ''}</span></div>${estesa ? '' : `<div class="go">${I(IC.chev)}</div>`}</div>
     <div class="chs">${estesa ? `<span class="chp c">${giorniTxt(sc)}</span>` : temp ? `<span class="chp c">${temp}</span>` : ''}<span class="chp">${sc.unita.length} unità</span>${r.inMant ? `<span class="chp c" style="--c:var(--warm)">${r.inMant} in mantenimento</span>` : ''}</div>
     ${r.inAttesa ? '' : `<div class="bar"><i style="width:${Math.round((r.progresso || 0) * 100)}%"></i></div>`}${estesa ? `<div class="bl"><span>${fino ? 'Fino alle ' + fino : ''}</span>${temp ? `<b>${temp}</b>` : ''}</div>` : ''}</div>`;
   if (!estesa) return card;
   return `<div class="lb" style="margin-top:0">In esecuzione</div>${card}
-  <div class="two"><button class="cta g" style="margin:0" data-a="scd" data-id="${sc.id}">Dettaglio</button><button class="cta bad${W()}" style="margin:0" data-a="sheetStop">${I(IC.stop)}Interrompi</button></div>`;
+  <div class="two"><button class="cta g" style="margin:0" data-a="scd" data-id="${sc.id}">Dettaglio</button><button class="cta bad" style="margin:0" data-a="sheetStop">${I(IC.stop)}Interrompi</button></div>`;
 }
 function vScenari() {
   const altri = SC.filter(s => !(RUN.attivo && RUN.scenario_id === s.id));
   return `<div class="h1">Scenari</div>${schedaRun(true)}
   <div class="lb">${RUN.attivo ? 'Altri scenari' : 'Scenari'}</div>
-  ${altri.map(s => `<div class="sc2" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${giorniTxt(s)} · ${s.fasi.length} fasi<br>${esc(nomeGruppoDi(s.unita))} · ${s.unita.length} unità</span></div><button class="go${W()}" data-a="avvia" data-id="${s.id}" aria-label="Avvia ${esc(s.nome)}">${I(IC.play)}</button></div>`).join('') || '<div class="note">Nessun altro scenario.</div>'}
-  <div class="note">Uno scenario parte solo quando lo avvii: da lì si ripete da solo nei suoi giorni finché non lo interrompi. Un solo scenario è attivo alla volta: se ne avvii un altro, quello in corso viene interrotto.${CFG.scrittura ? '' : ' Con la scrittura disattivata gli scenari sono solo da consultare.'}</div>
-  <button class="cta${W()}" data-a="nuovo" style="--c:var(--warm)">${I(IC.plus)}Nuovo scenario</button>`;
+  ${altri.map(s => `<div class="sc2" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${giorniTxt(s)} · ${s.fasi.length} fasi<br>${esc(nomeGruppoDi(s.unita))} · ${s.unita.length} unità</span></div><button class="go" data-a="avvia" data-id="${s.id}" aria-label="Avvia ${esc(s.nome)}">${I(IC.play)}</button></div>`).join('') || '<div class="note">Nessun altro scenario.</div>'}
+  <div class="note">Uno scenario parte solo quando lo avvii: da lì si ripete da solo nei suoi giorni finché non lo interrompi. Un solo scenario è attivo alla volta: se ne avvii un altro, quello in corso viene interrotto.</div>
+  <button class="cta" data-a="nuovo" style="--c:var(--warm)">${I(IC.plus)}Nuovo scenario</button>`;
 }
 function vScd() {
   const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '') ;
@@ -445,8 +440,8 @@ function vScd() {
   }).join('');
   const dal = RUN.avviato ? `${GG[new Date(RUN.avviato).getDay()].toLowerCase()} ${hm(RUN.avviato)}` : '';
   const m = f?.mant && f.mant.target != null ? f.mant : null, sopra = sc.modo === 5 ? 'sotto' : 'sopra';
-  const ban = !run ? '' : RUN.inAttesa || !f ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} ${RUN.inPausa ? 'In pausa · sola lettura' : 'In attesa'}</span></div><div class="bn"><div><span>${rigaFase(RUN)}</span></div></div></div>`
-    : `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} ${RUN.inPausa ? 'In pausa · sola lettura' : 'Fase in corso'}</span><span class="live"><i></i>${dal ? 'Dal ' + dal : 'In corso'}</span></div>
+  const ban = !run ? '' : RUN.inAttesa || !f ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} In attesa</span></div><div class="bn"><div><span>${rigaFase(RUN)}</span></div></div></div>`
+    : `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>${dal ? 'Dal ' + dal : 'In corso'}</span></div>
       <div class="bn"><div><b>${RUN.fase + 1} · ${esc(RUN.faseNome || '')}</b><span>${etichettaFase(sc.modo, f)}${RUN.fineFase ? ' · fino alle ' + RUN.fineFase : ''}</span></div></div>
       <div class="bar"><i style="width:${Math.round((RUN.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${RUN.fineFase || '–'}</b></span></div></div>`;
   const adesso = !run || RUN.inAttesa || !f ? '' : `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px"><div class="lg"${m ? '' : ' style="border:0"'}><time>${(RUN.unita || []).filter(u => u.stato !== 'mant').length}</time><span class="k">Principale</span><span>${f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''}</span></div>${m ? `<div class="lg" style="border:0"><time>${RUN.inMant}</time><span class="k">Mantenim.</span><span>${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°</span></div>` : ''}</div>`;
@@ -455,9 +450,9 @@ function vScd() {
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>
   <div class="lb">Impianti</div><div class="panel" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><div class="cap" style="margin:2px 0 0">${sc.unita.length} unità</div></div><span class="chp c">${sc.unita.length}</span></div>
   ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
-  ${run ? `<div class="two" style="margin-top:14px">${RUN.fase < nTemp.length && !RUN.inAttesa ? `<button class="cta g${W()}" data-a="salta" data-i="${RUN.fase + 1}">${I(IC.right)}Salta alla fase ${RUN.fase + 2}</button>` : ''}<button class="cta g${W()}" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>
-    <button class="cta bad${W()}" data-a="sheetStop">${I(IC.stop)}Interrompi scenario</button>`
-    : `<button class="cta${W()}" style="--c:var(--c${sc.modo})" data-a="avvia" data-id="${sc.id}">Avvia ora</button><div class="two"><button class="cta g${W()}" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g${W()}" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div><button class="cta bad${W()}" data-a="elimina" data-id="${sc.id}">Elimina</button>`}<div style="height:20px"></div>`;
+  ${run ? `<div class="two" style="margin-top:14px">${RUN.fase < nTemp.length && !RUN.inAttesa ? `<button class="cta g" data-a="salta" data-i="${RUN.fase + 1}">${I(IC.right)}Salta alla fase ${RUN.fase + 2}</button>` : ''}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>
+    <button class="cta bad" data-a="sheetStop">${I(IC.stop)}Interrompi scenario</button>`
+    : `<button class="cta" style="--c:var(--c${sc.modo})" data-a="avvia" data-id="${sc.id}">Avvia ora</button><div class="two"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div><button class="cta bad" data-a="elimina" data-id="${sc.id}">Elimina</button>`}<div style="height:20px"></div>`;
 }
 
 // ===== AMBIENTI (gruppi di unità: elenco, nuovo, modifica)
@@ -610,7 +605,7 @@ function vWiz() {
     <div class="lb" style="margin:16px 0 6px">Impianti</div><div style="font-size:14px;font-weight:600">${esc(nomeGruppoDi(w.unita))} · ${w.unita.length} unità</div>
     <div class="lb" style="margin:14px 0 6px">Fasi</div>
     <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${ventFase(f) ? ` · vent. ${ventFase(f)}` : ''}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
-    ${CFG.scrittura ? '' : '<div class="note">Con la scrittura disattivata lo scenario si salva ma non invia comandi: per farlo partire attiva prima la scrittura.</div>'}`;
+`;
   }
   const foot = w.step < 4 ? `${w.step > 1 ? '<button class="cta g" data-a="wzprev">Indietro</button>' : ''}<button class="cta" style="--c:${c}" data-a="wznext">Avanti${w.step === 2 ? ` · ${w.unita.length} unità` : ''}</button>`
     : `<button class="cta g back" data-a="wzprev" aria-label="Indietro">${I(IC.back)}</button><button class="cta t" style="--c:${c}" data-a="wzsalva">Salva</button><button class="cta" style="--c:${c}" data-a="wzsalva" data-avvia="1">Salva e avvia</button>`;
@@ -734,13 +729,6 @@ function vSheet() {
     <div class="sp">${vals.map(x => `<button class="${cur != null && Math.abs(x - cur) < .01 ? 'on' : ''}" data-a="spval" data-v="${x}">${fmt(x)}°</button>`).join('')}</div>
     <div class="shint">Tocca un valore per applicarlo subito</div></div>`;
   }
-  if (SHEET.k === 'modo') {
-    const sel = SHEET.sel;
-    return `<div class="dim" data-a="close"></div><div class="sheet"><div class="grab"></div><div class="sh"><b>Modalità di controllo</b><button data-a="close">Annulla</button></div>
-    <div class="opt ${sel ? '' : 'sel'}" data-a="modosel" data-v="0"><div class="ic">${I(IC.eye)}</div><div><b>Sola lettura</b><span>Vedi stato e grafici. Nessun comando parte verso l'impianto.</span></div><span class="rd"></span></div>
-    <div class="opt ${sel ? 'sel' : ''}" data-a="modosel" data-v="1"><div class="ic">${I(IC.pen)}</div><div><b>Scrittura attiva</b><span>Puoi accendere, spegnere e cambiare temperatura, modalità e ventola.</span></div><span class="rd"></span></div>
-    <button class="cta keep${sel === CFG.scrittura ? ' off' : ''}" style="--c:var(--warm)" data-a="modoapplica">${sel ? 'Attiva scrittura' : 'Passa a sola lettura'}</button></div>`;
-  }
   if (SHEET.k === 'cambio') {
     const vec = SC.find(x => x.id === RUN.scenario_id), nuovo = SC.find(x => x.id === SHEET.id); if (!nuovo) return '';
     const comuni = vec ? vec.unita.filter(u => nuovo.unita.includes(u)).length : 0, spente = vec ? vec.unita.length - comuni : 0;
@@ -752,7 +740,7 @@ function vSheet() {
     <p>Attualmente è attivo lo scenario <b class="hi">“${esc(RUN.nome || '')}”</b>. Vuoi spegnerlo e attivare <b class="hi">“${esc(nuovo.nome)}”</b>?</p>
     ${vec ? riga(vec, `${sotto} · ${vec.unita.length} unità`, 'Viene interrotto', 'bad') : ''}<div class="cbs-ar">${I('<path d="M12 5v14M6 13l6 6 6-6"/>')}</div>${riga(nuovo, `${MODI[nuovo.modo]} · ${giorniTxt(nuovo)} · ${nuovo.unita.length} unità`, 'Parte subito', 'c')}
     ${nota ? `<p style="margin-top:12px">${nota}</p>` : ''}
-    <button class="cta col${W()}" style="--c:var(--c${nuovo.modo});margin-top:14px" data-a="avviaOra" data-id="${nuovo.id}" data-sost="1">Spegni “${esc(RUN.nome || '')}” e avvia</button></div>`;
+    <button class="cta col" style="--c:var(--c${nuovo.modo});margin-top:14px" data-a="avviaOra" data-id="${nuovo.id}" data-sost="1">Spegni “${esc(RUN.nome || '')}” e avvia</button></div>`;
   }
   const sc = SC.find(x => x.id === RUN.scenario_id), spegni = SHEET.v !== '0', n = sc ? sc.unita.length : 0;
   const opt = (v, ic, t, d) => `<div class="opt ${(spegni ? '1' : '0') === v ? 'sel' : ''}" data-a="stopsel" data-v="${v}"><div class="ic">${I(ic)}</div><div><b>${t}</b><span>${d}</span></div></div>`;
@@ -788,7 +776,7 @@ const ACT = {
   back() { if (SUB?.k === 'ph') SUB = { k: 'wiz' }; else SUB = null; scrollTo(0, 0); render(); },
   close() { SHEET = null; render(); },
   spsheet(d) {
-    const k = SPK[d.k]; if (!k && !CFG.scrittura && d.k !== 'udsp') return;      // i campi della fase si modificano anche in sola lettura
+    const k = SPK[d.k];
     const v = k ? k.get() : d.k === 'ptsp' ? S.pt.sp : d.k === 'usp' ? (STATO[d.id] || {}).setpoint : S.ud.sp;
     SHEET = { k: 'sp', t: d.k, id: d.id, v }; render();
   },
@@ -797,10 +785,7 @@ const ACT = {
     if (SPK[t]) SPK[t].set(x); else if (t === 'ptsp') S.pt.sp = x; else if (t === 'usp') ctl('unit:' + id, { setpoint: x }); else S.ud.sp = x;
     render();
   },
-  sheetModo() { SHEET = { k: 'modo', sel: CFG.scrittura }; render(); },
   stopsel(d) { SHEET.v = d.v; render(); },
-  modosel(d) { SHEET.sel = d.v === '1'; render(); },
-  async modoapplica() { if (SHEET.sel === CFG.scrittura) return; try { const r = await api('/api/scrittura', 'POST', { attiva: SHEET.sel }); CFG.scrittura = r.scrittura; SHEET = null; toast(r.scrittura ? 'Scrittura attiva' : 'Sola lettura'); aggiorna(); } catch (e) { toast(e.message, 'err'); } },
   // Se nessuna unità dello scenario è accesa non c'è nulla da spegnere: si interrompe senza chiedere.
   sheetStop() {
     const sc = SC.find(x => x.id === RUN.scenario_id), accese = sc && sc.unita.some(id => STATO[id] && STATO[id].acceso);

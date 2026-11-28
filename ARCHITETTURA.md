@@ -6,7 +6,7 @@ PWA per controllare un impianto di climatizzazione LG VRF via BACnet/IP (testata
 | Principio | Come è applicato |
 |---|---|
 | Divisione delle competenze | Ogni strato fa una cosa sola (vedi §2); la logica di decisione è pura e non conosce rete, database o orologio. |
-| Stabilità | L'impianto è l'unica risorsa "pericolosa": scrive solo con la *scrittura attiva* (si cambia dall'interfaccia, di default sola lettura, e viene ricordata al riavvio), solo i comandi *necessari* (diff con lo stato letto), con limiti 16–26 °C. Un solo ciclo di controllo alla volta. Lo stato dello scenario è su disco e sopravvive ai riavvii. |
+| Stabilità | L'impianto è l'unica risorsa "pericolosa": scrive solo i comandi *necessari* (diff con lo stato letto), con limiti 16–26 °C. Un solo ciclo di controllo alla volta. Lo stato dello scenario è su disco e sopravvive ai riavvii. |
 | Velocità | SQLite locale (WAL, `synchronous=NORMAL`, `busy_timeout`), query preparate, nessuna chiamata di rete nelle letture dell'app: la pagina legge l'ultima fotografia in memoria. |
 | Scalabilità | Strati sostituibili: un altro impianto = un altro adapter con la stessa interfaccia; più scenari = solo righe nel DB. Non serve altro: è un'app personale a 13 unità. |
 | Codice pulito | JS semplice senza framework né build, moduli piccoli, nomi in italiano coerenti col dominio, test sulla logica pura. |
@@ -15,8 +15,8 @@ PWA per controllare un impianto di climatizzazione LG VRF via BACnet/IP (testata
 ```
 public/ (PWA: HTML+CSS+JS)  ──HTTP/JSON──>  src/server.js (route Express, validazione input)
                                               │
-        ┌─────────────────────────────────────┼──────────────────────────────┐
-  engine/runner.js (ciclo 5 min)       scenes.js (pianifica + esegue)   mode.js (sola lettura/scrittura)
+        ┌─────────────────────────────────────┤
+  engine/runner.js (ciclo 5 min)       scenes.js (pianifica + esegue)
         │  usa                               │ usa
   engine/logic.js (PURA)               plant.js ──> bacnet.js (reale)  |  mock-plant.js (simulato, MOCK=on)
         │                                     
@@ -26,9 +26,9 @@ public/ (PWA: HTML+CSS+JS)  ──HTTP/JSON──>  src/server.js (route Express
 - **plant.js** sceglie l'adapter: l'intero resto del codice parla con la stessa interfaccia (`leggiStato, accendi, imposta, modo, ventola`). Con `MOCK=on` non apre alcun socket: è la rete di sicurezza per provare tutto senza toccare l'impianto.
 - **engine/logic.js** — funzioni pure: fasi a orario, "mantieni temperatura" con isteresi, lista minima di comandi, validazione. Testabile senza impianto (`npm test`).
 - **engine/runner.js** — orchestrazione: legge, decide, esegue, salva lo stato (`kv.run`). Un solo scenario attivo, ciclo ogni `CONTROL_MINUTES` (5). **Un'operazione alla volta**: timer, avvio, salto di fase e stop passano da `esclusivo()` (coda di promesse): il timer salta il giro se c'è già qualcosa in corso, le azioni dall'app aspettano il loro turno. **Nessun avvio automatico**: uno scenario parte solo con `avvia()` ("Avvia ora"); da lì resta attivo e, finito il ciclo, attende (`inAttesa`) e riparte da solo nei suoi giorni all'ora della prima fase, finché non lo si interrompe. `avvia(id, {sostituisci:true})` interrompe lo scenario in corso, spegne le sue unità che il nuovo non usa e avvia il nuovo. Con la sola lettura il ciclo è in pausa; l'orario di riferimento è quello del server.
-- **errori.js** — errori con codice (`VALIDAZIONE` 400, `WRITES_OFF` 403, `NON_TROVATO` 404, `CONFLITTO` 409, `IMPIANTO` 503): `server.js` li traduce in risposta `{ errore }` con un solo `rispondiErrore`.
+- **errori.js** — errori con codice (`VALIDAZIONE` 400, `NON_TROVATO` 404, `CONFLITTO` 409, `IMPIANTO` 503): `server.js` li traduce in risposta `{ errore }` con un solo `rispondiErrore`.
 - **engine/nomi.js** — nomi di modalità, ventola e tipi di fase: unica fonte, il client li riceve da `/api/config` (`nomi`).
-- **scenes.js** — traduce "voluto" in comandi minimi e li invia (`mode.richiedi()` blocca ogni comando in sola lettura, HTTP 403), scrivendo nel registro.
+- **scenes.js** — traduce "voluto" in comandi minimi e li invia uno alla volta, scrivendo nel registro.
 - **clock.js** — data/ora nel fuso dell'impianto (Europe/Rome); unica fonte di "adesso".
 - **poller.js** — lettura periodica per lo storico (grafico) e avvisi (gelo, allarmi) con notifiche push. Salva in `kv` l'esito dei tentativi delle ultime 2 ore (`connessione()`: tentativi falliti di fila, da quando, 30 slot da 4 min) e l'ultima lettura riuscita (`ultimaLettura`, al più una volta al minuto; se manca si usa l'ultima riga di `readings`): dopo un riavvio con l'impianto fermo la schermata offline mostra ancora l'ultimo valore noto e i tentativi di prima, e non si ripete la notifica "non raggiungibile". Un timeout di lettura si ritenta una volta, ma non se anche la lettura precedente era fallita (impianto giù: l'esito arriva in un solo timeout). Una lettura alla volta: le letture "vive" dell'app si agganciano a quella in corso (anche al poll periodico). Finché il primo tentativo dopo l'avvio non si conclude, `/api/state` risponde `inVerifica: true` e l'app mostra «Collegamento all'impianto…» invece dei valori salvati.
 - **Avvio e chiusura** — su SIGTERM/SIGINT il server smette di accettare richieste, aspetta il ciclo dello scenario in corso (`fermaTimer()`), chiude BACnet e il database. Porta occupata → messaggio chiaro ed uscita; `unhandledRejection` finisce nel registro invece di far cadere il processo.
@@ -45,10 +45,8 @@ Tabelle: `readings` (storico), `scenari` (nome, modo, giorni, unità, fasi come 
 - **Avvio (opzione A)**: lo scenario si salva come attivo solo dopo il primo comando riuscito. Se l'impianto non risponde o rifiuta tutti i comandi, l'app lo dice subito (HTTP 503) e non resta attivato nulla; se solo alcuni comandi falliscono parte comunque con un avviso.
 - "Interrompi": chiede se spegnere (le unità dello scenario) o lasciare così. Lo scenario si chiude **sempre** (`finally`), anche se l'impianto non risponde: in quel caso la risposta contiene un avviso ("le unità potrebbero essere ancora accese").
 - Avviare uno scenario mentre un altro è attivo apre il pannello "Cambiare scenario?": un solo tocco interrompe il vecchio, spegne le unità che il nuovo non usa e avvia il nuovo.
-- **In sola lettura gli scenari sono solo consultabili**: non si creano, avviano o fermano e il motore resta in pausa. Nessuna simulazione.
 
 ## 5. Sicurezza
-- Nessun comando in sola lettura (default all'avvio; modalità scelta dall'interfaccia, salvata in SQLite, controllata lato server in `src/mode.js`).
 - L'app **non ha login**: prima di esporla con un tunnel o un reverse proxy va protetta (autenticazione del proxy, OAuth o basic auth).
 - Input validati lato server (target, modalità 1–5, ventola 1–4, setpoint 16–26 passi 0,5, struttura scenari).
 

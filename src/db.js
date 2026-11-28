@@ -60,6 +60,8 @@ function backupGiornaliero(giorno = oggi()) {
 // - prima di applicarle a un database esistente se ne fa una copia in data/backup/.
 const MIGRAZIONI = [
   // es.: (d) => d.exec('ALTER TABLE unita ADD COLUMN nascosta INTEGER NOT NULL DEFAULT 0'),
+  // 1 · niente più modalità sola lettura / scrittura: si toglie la chiave che la ricordava
+  (d) => d.prepare("DELETE FROM kv WHERE k = 'scrittura'").run(),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;

@@ -4,7 +4,6 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clima-test-'));
 Object.assign(process.env, { MOCK: 'on', CONFIG_ESEMPIO: 'on', DB_PATH: path.join(dir, 'test.db'), MOCK_OFFLINE: 'off' });
 
 const test = require('node:test'), assert = require('node:assert/strict');
-const mode = require('../src/mode');
 const plant = require('../src/mock-plant');
 const repo = require('../src/repo/scenari');
 const runner = require('../src/engine/runner');
@@ -17,7 +16,6 @@ const scenario = (fasi = [{ tipo: 'temp', inizio: '00:00', fino: '23:59', target
   repo.crea({ nome: 'Prova', modo: 5, giorni: [0, 1, 2, 3, 4, 5, 6], gruppo: null, unita: ['11', '12'], fasi });
 const pulito = () => { kvSet('run', null); plant._offline(false); };
 
-test.before(() => mode.imposta(true));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 test.beforeEach(pulito);
 
@@ -55,6 +53,15 @@ test('situazione con fase salvata fuori intervallo: solo la parte base', async (
   kvSet('run', { ...runner.run(), fase: 7 });
   const s = runner.situazione();
   assert.equal(s.attivo, true); assert.equal(s.fase, undefined);
+});
+
+test('il motore lavora senza modalità: il ciclo invia i comandi, nessuna pausa', async () => {
+  const id = scenario(); await runner.avvia(id);
+  const voluto = plant._stato()['11'].setpoint;
+  await plant.imposta('11', voluto + 3);   // qualcuno ha cambiato il setpoint a mano
+  await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, voluto);   // il ciclo lo riporta a quello dello scenario
+  assert.equal('inPausa' in runner.situazione(), false);
 });
 
 test('azioni in parallelo passano in coda, una alla volta', async () => {

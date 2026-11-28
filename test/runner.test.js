@@ -39,6 +39,15 @@ test('stop con impianto offline: lo scenario si chiude comunque e avvisa', async
   assert.equal(runner.situazione().attivo, false);
 });
 
+test('notifiche del motore: nessuna all\'avvio a mano, fine del ciclo con il link allo scenario', async (t) => {
+  const push = require('../src/push'), inviate = [];
+  t.mock.method(push, 'invia', async (...a) => { inviate.push(a); return 0; });
+  const id = scenario(); await runner.avvia(id);
+  assert.deepEqual(inviate, []);
+  await runner.salta(1);
+  assert.deepEqual(inviate, [['«Prova» · ciclo terminato', 'Unità spente · In attesa del prossimo avvio', `#/scenari/${id}`]]);
+});
+
 test('salto di fase: fase fuori intervallo e scenario eliminato', async () => {
   const id = scenario(); await runner.avvia(id);
   await assert.rejects(runner.salta(9), e => e.code === 'VALIDAZIONE');

@@ -1,6 +1,6 @@
 # Smart Clima
 
-App web (PWA) per controllare un impianto di climatizzazione **LG VRF via BACnet/IP** dal telefono: stato delle unità, comandi, grafico delle temperature, scenari a fasi con orari, notifiche push (gelo, allarmi, impianto non raggiungibile).
+App web (PWA) per controllare un impianto di climatizzazione **LG VRF via BACnet/IP** dal telefono: stato delle unità, comandi, grafico delle temperature, scenari a fasi con orari, notifiche push (gelo, allarmi, impianto non raggiungibile, eventi degli scenari).
 
 - Backend Node.js (Express 5, `node:sqlite`, `node-bacnet`, `web-push`), frontend HTML/CSS/JS senza build, Chart.js.
 - Tutto in locale: nessun servizio esterno, database SQLite in un solo file.

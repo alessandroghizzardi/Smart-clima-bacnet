@@ -875,6 +875,7 @@ function vNot() {
     <button class="sw ${PUSH === true ? 'on' : ''}${nd ? ' dis' : ''}" data-a="pushSw" role="switch" aria-checked="${PUSH === true}" aria-label="Notifiche su questo dispositivo"></button></div></div>
   <div class="lb">Quando avvisare</div>
   <div class="panel ls"><div class="li"><span class="m"><b>Allarme di un'unità</b><span>Errore o guasto segnalato dall'impianto</span></span></div>
+    <div class="li"><span class="m"><b>Scenari</b><span>Cambio fase, unità in mantenimento o di nuovo a regime, fine del ciclo e ripartenza</span></span></div>
     <div class="li"><span class="m"><b>Allerta gelo</b><span>Temperatura sotto ${String(CFG.frostAlertC ?? 4).replace(".", ",")} °C · la soglia è in Impianto e sistema</span></span></div></div>
   <button class="cta g" data-a="pushtest">Invia notifica di prova</button>
   <p class="note">Richiede l'app installata nella schermata Home e HTTPS.${CFG.push.iscritti ? ` Dispositivi iscritti: ${CFG.push.iscritti}.` : ''}</p>`;

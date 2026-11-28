@@ -9,13 +9,17 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = { titolo: '{{NOME}}', testo: '' }; try { d = e.data.json(); } catch { /* notifica senza dati */ }
-  e.waitUntil(self.registration.showNotification(d.titolo, { body: d.testo, icon: '/icon-192.png', badge: '/icon-192.png' }));
+  // `vai`: pagina da aprire toccando la notifica (solo un percorso dell'app, es. «#/scenari/3»)
+  const vai = typeof d.vai === 'string' && /^#\/[a-z0-9/]*$/.test(d.vai) ? d.vai : '';
+  e.waitUntil(self.registration.showNotification(d.titolo, { body: d.testo, icon: '/icon-192.png', badge: '/icon-192.png', data: { vai } }));
 });
-// Toccando la notifica: se l'app è già aperta la si porta in primo piano, altrimenti la si apre.
+// Toccando la notifica: se l'app è già aperta la si porta in primo piano (sulla pagina della notifica), altrimenti la si apre.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     const w = ws.find(x => new URL(x.url).origin === self.location.origin);
-    return w ? w.focus() : clients.openWindow('/');
+    const vai = e.notification.data?.vai || '';
+    if (!w) return clients.openWindow('/' + vai);
+    return (vai ? w.navigate('/' + vai).catch(() => w) : Promise.resolve(w)).then(x => (x || w).focus());
   }));
 });

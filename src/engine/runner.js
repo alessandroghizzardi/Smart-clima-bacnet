@@ -8,6 +8,9 @@ const { nonTrovato, conflitto, nonValido, impianto } = require('../errori');
 const L = require('./logic');
 const repo = require('../repo/scenari');
 const { eseguiPiano } = require('../scenes');
+const push = require('../push');
+const { byId } = require('../units');
+const A = require('./avvisi');
 
 const attivo = (r) => r && !r.concluso;
 const run = () => kvGet('run');
@@ -33,9 +36,21 @@ function concludi(r, motivo) { r.concluso = true; r.motivo = motivo; kvSet('run'
 // Fine ciclo: lo scenario resta attivo e aspetta il prossimo giorno previsto (non salva: lo fa chi chiama).
 function attendi(r, motivo, esito = { comandi: [] }) { r.inAttesa = true; r.unita = {}; addLog('comando', `scenario "${r.nome}" ${motivo}`); return esito; }
 
-// Un passo del motore sul run `r` (modificato sul posto, non salvato): legge l'impianto, sceglie la fase e invia i comandi.
-// Ritorna l'esito dei comandi; se l'impianto non risponde l'errore sale a chi chiama.
+// Notifiche a tutti i telefoni iscritti: non si aspetta l'invio (il ciclo non deve rallentare) e un errore finisce nel registro.
+const notifica = (ev, sc) => { for (const e of ev) push.invia(e.titolo, e.testo, `#/scenari/${sc.id}`).catch(err => addLog('errore', 'push: ' + err.message)); };
+const nomeUnita = (id) => byId[id]?.nome || id;
+
+// Un passo del motore sul run `r` (modificato sul posto, non salvato) e le notifiche di ciò che è cambiato
+// (fase, unità in mantenimento o di nuovo a regime, fine del ciclo). Senza risposta dall'impianto non notifica nulla.
 async function passo(r, sc) {
+  const prima = { fase: r.fase, unita: r.unita, inAttesa: !!r.inAttesa };
+  const esito = await passoImpianto(r, sc);
+  notifica(A.eventi(sc, prima, r, nomeUnita), sc);
+  return esito;
+}
+
+// Legge l'impianto, sceglie la fase e invia i comandi. Ritorna l'esito dei comandi; se l'impianto non risponde l'errore sale.
+async function passoImpianto(r, sc) {
   const stato = await bac.leggiStato();
   let i = L.faseCorrente(sc, minutiDa(r), r.minFase); if (i === -1) i = 0;       // avvio a mano prima dell'ora: parte subito
   if (i >= sc.fasi.length) return attendi(r, 'ciclo terminato: in attesa del prossimo avvio');
@@ -118,12 +133,14 @@ async function controlla() {
   const r = run(); if (!attivo(r)) return null;
   const sc = repo.trova(r.scenario_id);
   if (!sc) { concludi(r, 'interrotto: scenario eliminato'); return null; }
+  let ripartito = false;
   if (r.inAttesa) {
     const n = adesso(); if (!riparte(sc, n)) return r;
+    ripartito = true;
     Object.assign(r, { giorno: n.data, minFase: 0, fase: -1, unita: {}, inAttesa: false }); kvSet('auto:' + sc.id, n.data);
     addLog('comando', `scenario "${sc.nome}" riparte`);
   }
-  try { await passo(r, sc); }
+  try { await passo(r, sc); if (ripartito && !r.inAttesa) notifica([A.ripartenza(sc)], sc); }
   catch (e) { addLog('errore', `scenario "${sc.nome}": ${e.message}`); }
   finally { kvSet('run', r); }                      // anche se l'impianto non risponde: la ripartenza di oggi non si perde
   return r;

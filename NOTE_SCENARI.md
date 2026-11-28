@@ -25,6 +25,13 @@ Un solo flag nell'editor della fase, con tre soglie. Esempio riscaldamento, prog
 Raffreddamento: stessa logica con segni invertiti (programma 24 → target 23,5 · mantenimento 26,0 · ritorno 25,5).
 Coerenza (validata da app e server): riscaldamento mantenimento ≤ ritorno < target e target ≥ temperatura della fase; raffreddamento specchiato. Solo per Raffreddamento e Riscaldamento. Gli scenari salvati col vecchio formato (Spinta iniziale / Mantenimento con soglia) vanno riaperti e salvati di nuovo: il vecchio mantenimento viene ignorato.
 
+## Notifiche
+Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvisi.js`, invio in `runner.js`); toccandole si apre lo scenario.
+- **Cambio fase** (anche con «Salta alla fase»): «Inverno · fase 2 di 3» / «Notte · ventilazione fino alle 06:30».
+- **Mantenimento**: unità entrate in mantenimento («Camera 1 e Cucina in mantenimento a 18 °C», oppure «spente fino al ritorno») e unità **di nuovo a regime** («Bagno tornata a regime a 20,5 °C»). Una notifica per tipo e per ciclo, con le unità raggruppate; nel ciclo del cambio fase vale solo la notifica della fase.
+- **Fine del ciclo** (fase «Spegni impianto» o ultima fase finita) e **ripartenza** nel giorno previsto.
+- Nessuna notifica per avvio e interruzione a mano (li fa chi usa l'app) né se l'impianto non risponde (lo segnala già il controllo delle letture).
+
 ## Impianti dello scenario
 Scelta per ambiente (lista a scorrimento) oppure per singole unità; salvata come elenco di unità (id) più nome gruppo. Il conteggio unità nelle card è calcolato, non salvato.
 

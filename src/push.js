@@ -28,10 +28,11 @@ const salva = (sub) => { const s = pulisci(sub); q.salva.run(s.endpoint, JSON.st
 const rimuovi = (endpoint) => q.rimuovi.run(String(endpoint ?? ''));
 const quanti = () => q.quanti.get().n;
 
-async function invia(titolo, testo) {
+// `vai` (facoltativo): pagina dell'app da aprire toccando la notifica, es. «#/scenari/3».
+async function invia(titolo, testo, vai) {
   const subs = q.tutte.all();
   for (const s of subs) {
-    try { await webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ titolo, testo })); }
+    try { await webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ titolo, testo, ...(vai ? { vai } : {}) })); }
     catch (e) { if (e.statusCode === 404 || e.statusCode === 410) rimuovi(s.endpoint); else addLog('errore', 'push: ' + e.message); }
   }
   return subs.length;

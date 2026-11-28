@@ -92,23 +92,37 @@ Ogni comando (setpoint, accensione, modo, scenari) passa dal server, che lo bloc
 
 ## Installazione su Raspberry Pi
 
-Installa Node 24 (per esempio con `nvm`, senza `sudo`), poi ripeti i passi di installazione. Per l'avvio automatico, un servizio systemd di esempio:
+Consigliato un utente dedicato senza `sudo` (qui `clima`): app e runner del deploy girano con lui, come servizi utente systemd.
+
+```bash
+# con un utente amministratore
+sudo adduser --disabled-password --gecos "" clima
+sudo loginctl enable-linger clima      # i servizi di clima partono all'accensione, senza login
+```
+
+Poi, come `clima`: installa Node 24 con [nvm](https://github.com/nvm-sh/nvm), ripeti i passi di installazione (`npm ci --omit=dev` al posto di `npm install`) e crea il servizio in `~/.config/systemd/user/smart-clima.service`:
 
 ```ini
 [Unit]
 Description=Smart Clima
-After=network-online.target
 
 [Service]
-WorkingDirectory=/home/pi/Smart-clima-bacnet
-ExecStart=/home/pi/.nvm/versions/node/v24.0.0/bin/node --env-file-if-exists=.env src/server.js
-Restart=on-failure
+WorkingDirectory=%h/Smart-clima-bacnet
+ExecStart=/bin/bash -c '. %h/.nvm/nvm.sh >/dev/null && exec node --env-file-if-exists=.env src/server.js'
+Restart=always
+RestartSec=10
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
 ```
 
-Adatta percorsi, utente e versione di Node al tuo sistema.
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now smart-clima
+journalctl --user -u smart-clima -f      # log dell'app
+```
+
+Un solo server alla volta verso lo stesso impianto: due istanze attive eseguirebbero gli scenari due volte.
 
 ## Aggiornare
 
@@ -121,7 +135,11 @@ Poi riavvia il server. Se l'app sembra non aggiornarsi, ricarica la pagina senza
 
 ## Deploy automatico (Raspberry)
 
-Scheletro in `.github/workflows/`: `ci.yml` esegue i test su ogni PR; il deploy parte **solo quando si pubblica un tag `v*`** (es. `git tag v1.0.0 && git push origin v1.0.0`, da `main`): `deploy.sh` (via `deploy.yml`) copia il codice sul Raspberry e riavvia il servizio, tramite un runner GitHub self-hosted con label `smart-clima`. Il deploy resta spento finché non imposti le variabili di repository `DEPLOY_ENABLED=true` e `DEPLOY_DIR`. Configurazione, dati e `.env` sul Raspberry non vengono mai sovrascritti.
+`ci.yml` esegue i test su ogni PR. Il deploy parte **solo quando si pubblica un tag `v*`** da `main` (es. `git tag v1.0.0 && git push origin v1.0.0`) o a mano da *Actions → Deploy*: `deploy.yml` lancia `scripts/deploy.sh` su un runner GitHub self-hosted con label `smart-clima`, che copia il codice, esegue `npm ci --omit=dev`, riavvia il servizio con `systemctl --user` e controlla che sia ripartito. `.env`, `data/` e `config/bacnet-map.json` non vengono mai toccati.
+
+1. **Prima del runner**, se il repository è pubblico: *Settings → Actions → General* → richiedi l'approvazione per i workflow delle PR esterne e non approvarli mai. Il runner gira sulla rete dell'impianto con un utente che può comandarlo.
+2. Installa il runner come l'utente dell'app (es. in `~/actions-runner`) seguendo *Settings → Actions → Runners → New self-hosted runner*, aggiungendo a `./config.sh` `--labels smart-clima`. Invece di `./run.sh`, avvialo come servizio utente (`~/.config/systemd/user/actions-runner.service` con `ExecStart=%h/actions-runner/run.sh`, `Restart=always`, `KillMode=process`).
+3. Variabili di repository (*Settings → Secrets and variables → Actions → Variables*): `DEPLOY_ENABLED=true`, `DEPLOY_DIR` (cartella dell'app sul Raspberry), `DEPLOY_SERVICE` (default `smart-clima`).
 
 ## Idee e roadmap
 
@@ -130,7 +148,6 @@ Cose non ancora fatte, in ordine sparso. Contributi benvenuti.
 - **Gestione delle unità dall'app**: rinomina e ordine delle unità (oggi nel database, con nomi provvisori al primo avvio).
 - **Setpoint su più unità scelte** in un solo comando (oggi: una unità alla volta, un ambiente o "Applica a tutte").
 - **Accesso da fuori casa protetto**: l'app non ha login. Prima di esporla serve un tunnel con autenticazione (es. ngrok con OAuth o basic auth) e/o un PIN nell'app per i comandi.
-- **Rilasci automatici** sul Raspberry con un runner GitHub self-hosted (scheletro in `.github/workflows/deploy.yml`), limitato ai push su `main`.
 - **Gruppi di AC Smart**: non sono esposti via BACnet; si potrebbero importare dall'interfaccia web di AC Smart o da un file.
 - **Prese smart** (es. Shelly) per carichi elettrici collegati al riscaldamento, come gli scaldasalviette.
 - **Notifiche via email** in aggiunta alle push.

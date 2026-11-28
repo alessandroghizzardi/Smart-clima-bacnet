@@ -136,6 +136,8 @@ cp backup/giornaliero-AAAA-MM-GG.db smart-clima.db
 systemctl --user start smart-clima
 ```
 
+Per tornare a una versione precedente dell'app: *Actions → Deploy → Run workflow* scegliendo il tag precedente (es. `v1.0.0`); se quella versione aveva aggiornato lo schema, il ripristino della copia `prima-della-migrazione-…` riporta anche il database a prima.
+
 Le copie stanno sulla stessa scheda: ogni tanto portane una anche fuori dal Raspberry (es. `scp`).
 
 ## Aggiornare

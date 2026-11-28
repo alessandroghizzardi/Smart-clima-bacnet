@@ -34,7 +34,6 @@ function pulisci(d, raw) {
 let tx;                                   // transazione del database, passata da db.js (evita il require circolare)
 function applica(db, transazione) {
   tx = transazione;
-  db.exec('CREATE TABLE IF NOT EXISTS impostazioni (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL, aggiornato INTEGER NOT NULL)');
   for (const r of db.prepare('SELECT chiave, valore FROM impostazioni').all()) {
     const d = DEF.find(x => x.k === r.chiave); if (!d) continue;
     try { metti(d.path, pulisci(d, JSON.parse(r.valore))); } catch { /* valore non valido: resta il default */ }

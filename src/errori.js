@@ -1,6 +1,6 @@
 // Errori con un codice che `wrap` (server.js) traduce nello stato HTTP giusto. Un Error senza codice è un imprevisto (500).
 // Il messaggio è per l'utente: frase completa in italiano che dice cosa fare (CODE_POLICY §5).
-const HTTP = { VALIDAZIONE: 400, WRITES_OFF: 403, NON_TROVATO: 404, CONFLITTO: 409, IMPIANTO: 503 };
+const HTTP = { VALIDAZIONE: 400, NON_TROVATO: 404, CONFLITTO: 409, IMPIANTO: 503 };
 const crea = (code) => (msg) => Object.assign(new Error(msg), { code });
 
 module.exports = {

@@ -4,7 +4,6 @@ App web (PWA) per controllare un impianto di climatizzazione **LG VRF via BACnet
 
 - Backend Node.js (Express 5, `node:sqlite`, `node-bacnet`, `web-push`), frontend HTML/CSS/JS senza build, Chart.js.
 - Tutto in locale: nessun servizio esterno, database SQLite in un solo file.
-- Parte in **sola lettura**: i comandi all'impianto vanno abilitati esplicitamente dall'app.
 - Pensata per un impianto con più unità interne collegate a un gateway BACnet LG (testata con 13 unità).
 
 Come funziona nel dettaglio: [ARCHITETTURA.md](ARCHITETTURA.md). Scenari e fasi: [NOTE_SCENARI.md](NOTE_SCENARI.md).
@@ -72,22 +71,18 @@ MOCK_OFFLINE=on npm run mock
 
 ### Prima prova sull'impianto reale
 
-L'app parte in sola lettura. Per controllare che la connessione funzioni senza inviare comandi:
+Per controllare che la connessione funzioni senza inviare comandi, prima di avviare l'app:
 
 ```bash
 node --env-file-if-exists=.env scripts/prova-lettura.js
 ```
 
-Per inviare comandi all'impianto occorre attivare la scrittura dall'app (*Altro → modalità*). Fallo con calma, un comando alla volta.
-
-## Modalità sola lettura / scrittura
-
-Ogni comando (setpoint, accensione, modo, scenari) passa dal server, che lo blocca con errore 403 finché la scrittura non è attiva. In sola lettura il motore degli scenari è in pausa.
+Poi avvia l'app e prova i comandi con calma, uno alla volta. Ogni comando passa dal server, che lo valida e invia solo ciò che cambia rispetto allo stato letto.
 
 ## Notifiche push e accesso da fuori casa
 
 - Le notifiche push richiedono **HTTPS** (con l'eccezione di `localhost`). Per usarle dal telefono serve un indirizzo HTTPS, per esempio tramite un reverse proxy o un tunnel con dominio fisso.
-- **L'app non ha un login.** Con la scrittura attiva chiunque raggiunga l'indirizzo può comandare l'impianto: non esporla su internet senza un'autenticazione davanti (autenticazione del proxy/tunnel, OAuth, basic auth) o una VPN.
+- **L'app non ha un login.** Chiunque raggiunga l'indirizzo può comandare l'impianto: non esporla su internet senza un'autenticazione davanti (autenticazione del proxy/tunnel, OAuth, basic auth) o una VPN.
 - Le chiavi VAPID vengono generate al primo avvio e salvate nel database. Se perdi il database, i telefoni dovranno riattivare le notifiche.
 
 ## Installazione su Raspberry Pi

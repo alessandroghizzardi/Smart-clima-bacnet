@@ -1,7 +1,6 @@
 // Motore degli scenari: un solo scenario attivo; ogni CONTROL_MINUTES legge l'impianto, decide per unità e scrive solo il necessario.
 // Lo stato del run sta in SQLite (kv 'run') e sopravvive al riavvio.
 const cfg = require('../config');
-const mode = require('../mode');
 const bac = require('../plant');
 const { addLog, kvGet, kvSet } = require('../db');
 const { adesso, giorniDa } = require('../clock');
@@ -71,7 +70,6 @@ async function passo(r, sc) {
 // e spegne le sue unità che il nuovo scenario non usa.
 const avvia = (scenarioId, { sostituisci = false } = {}) => esclusivo(async () => {
   const sc = repo.trova(scenarioId); if (!sc) throw scenarioSparito();
-  mode.richiedi();
   const r = run();
   if (attivo(r)) {
     if (r.scenario_id === sc.id) throw conflitto(`«${sc.nome}» è già avviato`);
@@ -117,7 +115,7 @@ function prossimoAvvio(sc, n = adesso()) {
 
 // Un ciclo di controllo sullo scenario attivo. Da chiamare solo dentro `esclusivo`.
 async function controlla() {
-  const r = run(); if (!attivo(r) || !mode.attiva()) return null;   // in sola lettura il motore è in pausa
+  const r = run(); if (!attivo(r)) return null;
   const sc = repo.trova(r.scenario_id);
   if (!sc) { concludi(r, 'interrotto: scenario eliminato'); return null; }
   if (r.inAttesa) {
@@ -137,7 +135,6 @@ const tick = () => occupato ? Promise.resolve(null) : esclusivo(() => attivo(run
 // Interrompe lo scenario. Con `spegni` prova a spegnere le sue unità; lo scenario si chiude comunque (finally),
 // e se lo spegnimento non riesce lo dice nel registro e nella risposta.
 const ferma = ({ spegni = false } = {}) => esclusivo(async () => {
-  mode.richiedi();
   const r = run(); if (!attivo(r)) throw conflitto('Nessuno scenario attivo da interrompere');
   const sc = repo.trova(r.scenario_id);
   let avviso = null;
@@ -157,7 +154,6 @@ const ferma = ({ spegni = false } = {}) => esclusivo(async () => {
 });
 
 const salta = (fase) => esclusivo(async () => {
-  mode.richiedi();
   const r = run(); if (!attivo(r)) throw conflitto('Nessuno scenario attivo');
   const sc = repo.trova(r.scenario_id);
   if (!sc) { concludi(r, 'interrotto: scenario eliminato'); throw scenarioSparito(); }
@@ -170,7 +166,7 @@ const salta = (fase) => esclusivo(async () => {
 function situazione() {
   const r = run(); if (!r) return { attivo: false };
   const sc = repo.trova(r.scenario_id);
-  const base = { attivo: attivo(r), concluso: !!r.concluso, motivo: r.motivo, scenario_id: r.scenario_id, nome: r.nome, inPausa: attivo(r) && !mode.attiva(), inAttesa: !!r.inAttesa, prossimoAvvio: r.inAttesa && sc ? prossimoAvvio(sc) : null, ultimo_controllo: r.ultimo_controllo, avviato: r.avviato };
+  const base = { attivo: attivo(r), concluso: !!r.concluso, motivo: r.motivo, scenario_id: r.scenario_id, nome: r.nome, inAttesa: !!r.inAttesa, prossimoAvvio: r.inAttesa && sc ? prossimoAvvio(sc) : null, ultimo_controllo: r.ultimo_controllo, avviato: r.avviato };
   if (!sc || !(r.fase >= 0 && r.fase < sc.fasi.length)) return base;
   const c = L.confini(sc)[r.fase], nowMin = minutiDa(r), f = sc.fasi[r.fase];
   const prog = Number.isFinite(c.fine) ? Math.min(1, Math.max(0, (nowMin - c.inizio) / (c.fine - c.inizio))) : 1;

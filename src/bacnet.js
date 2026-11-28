@@ -1,6 +1,5 @@
 const Bacnet = require('node-bacnet');
 const cfg = require('./config');
-const mode = require('./mode');
 const { limita } = require('./engine/logic');
 const mappa = cfg.leggiFile('bacnet-map');
 
@@ -72,7 +71,6 @@ async function leggiStato() {
 }
 
 async function scrivi(unita, voce, tag, valore) {
-  mode.richiedi();
   const o = mappa[unita] && mappa[unita][voce];
   if (!o) throw new Error(`unità o voce sconosciuta: ${unita}/${voce}`);
   if (!Number.isFinite(valore)) throw new Error(`valore non valido per ${unita}/${voce}: ${valore}`);   // mai NaN verso l'impianto

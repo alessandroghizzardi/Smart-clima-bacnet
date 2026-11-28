@@ -1,6 +1,5 @@
 const bac = require('./plant');
 const cfg = require('./config');
-const mode = require('./mode');
 const { risolvi, byId } = require('./units');
 const { addLog } = require('./db');
 const { impianto } = require('./errori');
@@ -52,9 +51,8 @@ function frase(c) {
   return `${u}: ${f}`;
 }
 
-// Invia i comandi uno alla volta (o li simula se la scrittura è disattivata).
+// Invia i comandi uno alla volta.
 async function invia(comandi, etichetta) {
-  mode.richiedi();
   const esiti = [];
   for (const c of comandi) {
     try {
@@ -78,7 +76,6 @@ async function invia(comandi, etichetta) {
 
 async function esegui(azioni, etichetta = 'comando') {
   const piano = pianifica(azioni);
-  mode.richiedi();
   let stato;
   try { stato = await bac.leggiStato(); }
   catch (e) { addLog('errore', `${etichetta}: impianto non raggiungibile — ${e.message}`); throw impianto('L\'impianto non risponde: comando non inviato. Riprova tra poco'); }

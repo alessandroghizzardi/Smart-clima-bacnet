@@ -11,7 +11,6 @@ const repoScenari = require('./repo/scenari');
 const repoAmbienti = require('./repo/ambienti');
 const vAmbiente = require('./engine/ambienti').valida;
 const logic = require('./engine/logic');
-const mode = require('./mode');
 const push = require('./push');
 const clock = require('./clock');
 const impostazioni = require('./impostazioni');
@@ -34,10 +33,9 @@ const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).ca
 
 // ---- configurazione e stato
 app.get('/api/config', (req, res) => res.json({
-  nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), scrittura: mode.attiva(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
+  nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   setpoint: cfg.setpoint, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi,
 }));
-app.post('/api/scrittura', wrap((req, res) => res.json({ scrittura: mode.imposta(!!req.body.attiva) })));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore`, storico della connessione e ultimi
 // avvisi/errori del registro, per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
 // tentativo di lettura non ancora concluso (i valori sono quelli salvati prima del riavvio).
@@ -45,7 +43,7 @@ const qErrori = db.prepare("SELECT rowid AS id, ts, tipo, testo FROM log WHERE t
 app.get('/api/state', wrap(async (req, res) => {
   const u = req.query.live === '1' ? await poller.leggiViva().catch(() => poller.ultimo()) : poller.ultimo();
   const offline = u.errore ? { connessione: poller.connessione(), erroriRecenti: qErrori.all(9) } : {};
-  res.json({ ...u, ...offline, inVerifica: poller.inVerifica(), ora: clock.adesso(), tz: cfg.timezone, scrittura: mode.attiva() });
+  res.json({ ...u, ...offline, inVerifica: poller.inVerifica(), ora: clock.adesso(), tz: cfg.timezone });
 }));
 
 // ---- storico temperature
@@ -174,7 +172,7 @@ const backup = () => { try { if (backupGiornaliero().fatto) console.log('[backup
 
 function avviaServer() {
   const server = app.listen(cfg.port, cfg.host, () => {
-    addLog('avvio', `app clima su http://${cfg.host}:${cfg.port} — scrittura ${mode.attiva() ? 'ATTIVA' : 'disattivata (sola lettura)'} — impianto ${cfg.mock ? 'simulato' : cfg.bacnet.ip || 'IP non configurato'}`);
+    addLog('avvio', `app clima su http://${cfg.host}:${cfg.port} — impianto ${cfg.mock ? 'simulato' : cfg.bacnet.ip || 'IP non configurato'}`);
     potatura(); setInterval(potatura, 6 * 3600e3).unref();
     backup(); setInterval(backup, 3600e3).unref();
     poller.avvia(); runner.avviaTimer();

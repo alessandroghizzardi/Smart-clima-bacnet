@@ -11,7 +11,6 @@ c'è *come si scrive*. In caso di dubbio vince la sicurezza dell'impianto.
 - **Mai scrivere un valore non validato.** Prima di qualsiasi scrittura: numero finito,
   dentro i limiti di `cfg.setpoint`, arrotondato a 0,5 °C. Il limite si calcola con
   **una sola funzione condivisa**, mai riscritta a mano.
-- **Rispettare la sola lettura**: ogni scrittura passa da `mode.richiedi()`.
 - **Un solo ciclo di controllo alla volta**: tutto ciò che chiama `runner.controlla()`
   (timer, avvio, salto di fase, stop) passa dallo stesso blocco esclusivo: `runner.esclusivo()`.
 - Le letture possono mancare o arrivare incomplete: il codice tratta `null`/`undefined`
@@ -21,7 +20,7 @@ c'è *come si scrive*. In caso di dubbio vince la sicurezza dell'impianto.
 
 - **Validare l'input al bordo** (`server.js` o il modulo `valida` del dominio): tipi,
   intervalli, campi ammessi. Mai salvare un body così com'è.
-- **Codici HTTP**: 400 dati non validi · 403 scrittura disattivata · 404 non trovato ·
+- **Codici HTTP**: 400 dati non validi · 404 non trovato ·
   409 conflitto (es. scenario già attivo) · 503 impianto non raggiungibile · 500 solo per gli
   imprevisti. Gli errori si creano con gli helper di `src/errori.js`, che `wrap` riconosce.
 - **Stato coerente anche se qualcosa fallisce**: si salva lo stato *dopo* che

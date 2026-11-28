@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS ambienti_unita (ambiente INTEGER NOT NULL, unita TEXT
 -- unità interne dell'impianto: id = indirizzo sul gateway BACnet (chiave di bacnet-map), nome e ordine scelti dall'utente
 CREATE TABLE IF NOT EXISTS unita (id TEXT PRIMARY KEY, nome TEXT NOT NULL, ordine INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+-- impostazioni modificabili dall'app (valori JSON, vedi impostazioni.js)
+CREATE TABLE IF NOT EXISTS impostazioni (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL, aggiornato INTEGER NOT NULL);
 `);
 
 // Più scritture che vanno insieme: tutte o nessuna.

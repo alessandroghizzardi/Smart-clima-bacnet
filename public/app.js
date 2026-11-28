@@ -38,6 +38,7 @@ const api = async (url, method = 'GET', body) => {
   try { r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); }
   catch { throw Object.assign(new Error(NO_SERVER), { rete: true }); }            // «Failed to fetch» non va a schermo
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.accesso) { await chiediPin(j.accesso); return api(url, method, body); }   // PIN, poi la stessa richiesta
   if (!r.ok) throw new Error(j.errore || `Il server ha risposto con un errore (${r.status}): riprova`);
   return j;
 };
@@ -168,7 +169,7 @@ function hdr() {
   const h = $('#hd'); h.classList.toggle('off', offline); document.body.classList.toggle('offl', offline);
   h.innerHTML = offline
     ? `<span class="oi">${I(IC.warn)}</span><div class="ot"><b>Impianto non raggiungibile</b><span>${esc(CFG?.nome)} · ultima lettura ${TS ? hm(TS) : 'mai'}${giorno && ' · ' + giorno}</span></div><button class="ob" data-a="live">Riprova</button>`
-    : `<span class="lv"><i class="${cls}"></i>Impianto · ${esc(CFG?.nome)}</span><span>·</span><span>${ORA ? `<b>${giorno}</b> · ${ORA.ora}` : ''}</span>`;
+    : `<span class="lv"><i class="${cls}"></i>${eta == null ? 'In attesa della prima lettura' : cls ? `Ultima lettura ${hm(TS)}` : 'Impianto collegato'}</span>${ORA ? `<span>·</span><span><b>${giorno}</b> · ${ORA.ora}</span>` : ''}`;
 }
 function navBar() {
   const t = [['stato', 'Stato', 'tStato'], ['grafico', 'Grafico', 'tGraf'], ['scenari', 'Scenari', 'tScen'], ['ambienti', 'Ambienti', 'tAmb'], ['altro', 'Altro', 'tAltro']];
@@ -996,6 +997,132 @@ const ACT = {
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a && !a.classList.contains('dis') && !a.closest('.dis') && ACT[a.dataset.a]) ACT[a.dataset.a](a.dataset, a); });
 document.addEventListener('input', (e) => { if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; });
 
+// ---- accesso con PIN (server: src/accesso.js). Una risposta 401 con `accesso` apre la schermata PIN; dopo l'accesso
+// la richiesta riparte da sola e si resta nella vista di prima (lo stato dell'app non si tocca).
+const PIN_SVG = {
+  logo: (cls) => `<svg class="logo${cls}" viewBox="0 0 120 120" role="img" aria-label="Icona dell'app"><rect width="120" height="120" rx="27" fill="#0f1a13"/><path d="M60 26 26 56v40h34z" fill="#e0824f"/><path d="M60 26 94 56v40H60z" fill="#5aa9d6"/><rect x="57" y="22" width="6" height="78" fill="#0f1a13"/><rect x="50" y="72" width="20" height="24" rx="3" fill="#0f1a13"/></svg>`,
+  canc: '<svg class="canc" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>',
+  spin: '<svg class="spin" viewBox="0 0 24 24" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9"/></svg>',
+  lucchetto: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  rete: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg>',
+  info: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
+};
+const NOMI_VISTE = { stato: 'Stato', grafico: 'Grafico', scenari: 'Scenari', ambienti: 'Ambienti', altro: 'Altro' };
+const SEMPLICE = ['PIN troppo semplice', 'Evita cifre tutte uguali o in sequenza, come 12345678 o 00000000'];
+// PIN: schermata aperta, { modo: 'pin'|'crea'|'conferma', cifre, primo, busy, err, scuoti, offline, fino, scaduto }.
+let PIN = null, PIN_ATTESA = null;
+
+// Tutte le richieste fermate da una 401 aspettano la stessa promessa: si chiude quando il dispositivo è di nuovo collegato.
+function chiediPin(tipo) {
+  if (!PIN_ATTESA) PIN_ATTESA = new Promise(ok => {
+    PIN = { modo: tipo === 'primo' ? 'crea' : 'pin', cifre: '', primo: '', scaduto: !!CFG && tipo !== 'primo', fatto: ok };
+    document.body.classList.add('pinv'); chiudiToast(); disegnaPin(); statoPin();
+  });
+  return PIN_ATTESA;
+}
+// Blocco in corso o PIN già creato altrove: si chiede al server appena si apre la schermata.
+async function statoPin() {
+  try {
+    const s = await (await fetch('/api/accesso/stato')).json();
+    if (!PIN) return;
+    if (s.collegato) return pinFatto();                   // collegato in un'altra scheda
+    if (s.primo !== (PIN.modo !== 'pin')) Object.assign(PIN, { modo: s.primo ? 'crea' : 'pin', cifre: '', primo: '' });
+    if (s.bloccatoFino) return blocco(s.bloccatoFino);
+    disegnaPin();
+  } catch {}                                             // rete giù: lo dirà il primo tentativo
+}
+function pinFatto() {
+  const fatto = PIN.fatto; clearInterval(PIN.t);
+  PIN = null; PIN_ATTESA = null;
+  $('#pin').hidden = true; $('#pin').innerHTML = ''; document.body.classList.remove('pinv');
+  fatto();
+}
+function pinErrore(t, d = '') { Object.assign(PIN, { cifre: '', err: { t, d }, scuoti: true }); disegnaPin(); }
+function blocco(fino) {
+  Object.assign(PIN, { fino, cifre: '', err: null, offline: false }); clearInterval(PIN.t);
+  PIN.t = setInterval(() => { if (Date.now() >= PIN.fino) { clearInterval(PIN.t); PIN.fino = null; } disegnaPin(); }, 1000);
+  disegnaPin();
+}
+async function pinInvia() {
+  const p = PIN, entra = p.modo === 'pin';
+  Object.assign(p, { busy: true, offline: false }); disegnaPin();
+  let r, j;
+  try {
+    r = await fetch(entra ? '/api/accesso/entra' : '/api/accesso/primo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: entra ? p.cifre : p.primo }) });
+    j = await r.json().catch(() => ({}));
+  } catch { Object.assign(p, { busy: false, offline: true }); return disegnaPin(); }   // il PIN resta inserito
+  p.busy = false;
+  if (r.ok) return pinFatto();
+  if (r.status === 429) return blocco(j.bloccatoFino);
+  if (r.status === 409) { Object.assign(p, { modo: j.primo ? 'crea' : 'pin', primo: '' }); return pinErrore(j.errore); }   // PIN creato da un altro dispositivo, o tolto dal server
+  if (r.status === 401) return pinErrore('PIN errato', `Restano ${j.restano} tentativ${j.restano === 1 ? 'o' : 'i'}`);
+  if (j.semplice) { Object.assign(p, { modo: 'crea', primo: '' }); return pinErrore(...SEMPLICE); }
+  pinErrore(j.errore || `Il server ha risposto con un errore (${r.status})`, 'Riprova tra poco');
+}
+function pinCifra(c) {
+  const p = PIN;
+  if (!p || p.busy || p.fino || p.offline || p.cifre.length >= PinRegole.CIFRE) return;
+  Object.assign(p, { cifre: p.cifre + c, err: null, scuoti: false });
+  if (p.cifre.length < PinRegole.CIFRE) return disegnaPin();
+  if (p.modo === 'crea') {
+    if (PinRegole.semplice(p.cifre)) return pinErrore(...SEMPLICE);
+    Object.assign(p, { modo: 'conferma', primo: p.cifre, cifre: '' }); return disegnaPin();
+  }
+  if (p.modo === 'conferma' && p.cifre !== p.primo) return pinErrore('I due PIN non coincidono', 'Riprova la conferma oppure torna indietro per sceglierne un altro');
+  pinInvia();
+}
+const PIN_AZ = {
+  cancella() { if (PIN.busy || PIN.fino) return; Object.assign(PIN, { cifre: PIN.cifre.slice(0, -1), err: null, scuoti: false, offline: false }); disegnaPin(); },
+  indietro() { Object.assign(PIN, { modo: 'crea', primo: '', cifre: '', err: null, scuoti: false }); disegnaPin(); },
+  riprova() { pinInvia(); },
+  dimenticato() { toast('Reimposta il PIN dal server', 'warn', 'Sul server dell\'app lancia «npm run reset-pin», poi riapri l\'app e crea un PIN nuovo.'); },
+};
+function disegnaPin() {
+  const p = PIN; if (!p) return;
+  const crea = p.modo !== 'pin', n = p.cifre.length, fermo = p.busy || !!p.fino;
+  const gruppo = (g) => `<div class="g">${[0, 1, 2, 3].map(i => `<i${g * 4 + i < n ? ' class="f"' : ''}></i>`).join('')}</div>`;
+  const testa = crea
+    ? `${PIN_SVG.logo(' sm')}<div class="passo">Primo accesso · ${p.modo === 'crea' ? 1 : 2} di 2</div><div class="app" style="margin-top:8px">${p.modo === 'crea' ? 'Crea il PIN' : 'Conferma il PIN'}</div>
+       <div class="sub">${p.modo === 'crea' ? 'Scegli 8 cifre per proteggere Smart Clima.<br>Annotale: non si possono rileggere.' : 'Inserisci di nuovo le stesse 8 cifre'}</div>`
+    : `${PIN_SVG.logo('')}<div class="app">Smart Clima</div>${p.fino ? '' : p.scaduto
+      ? `<div class="avv sc" role="status">${PIN_SVG.info}<div><b>Accesso scaduto</b><p>Inserisci il PIN per continuare: tornerai a <b class="in">${esc(NOMI_VISTE[TAB] || 'Stato')}</b>.</p></div></div>`
+      : '<div class="sub">Inserisci il PIN</div>'}`;
+  let mezzo;
+  if (p.fino) {
+    const s = Math.max(0, Math.ceil((p.fino - Date.now()) / 1000));
+    mezzo = `<div class="lock" role="alert"><div class="ic">${PIN_SVG.lucchetto}</div><b>Troppi tentativi</b><div class="cd">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</div>
+      <span>Riprova tra ${Math.ceil(s / 60)} min</span><p>Il blocco vale per tutti i nuovi accessi. I dispositivi già collegati continuano a funzionare.</p></div>`;
+  } else {
+    const dots = `<div class="dots${p.err ? ' err' : ''}${p.scuoti ? ' scuoti' : ''}" aria-label="${n} cifre su 8 inserite">${gruppo(0)}${gruppo(1)}</div>`;
+    const msg = p.offline
+      ? `<div class="avv of" role="alert">${PIN_SVG.rete}<div><b>Impossibile raggiungere l'app</b><p>Controlla la connessione. Il PIN resta inserito e il tentativo non viene contato.</p><button class="rt" data-p="riprova">Riprova</button></div></div>`
+      : p.busy ? `<div class="msg" role="status">${PIN_SVG.spin}Verifica in corso…</div>`
+        : p.err ? `<div class="msg err" role="alert">${esc(p.err.t)}${p.err.d ? `<small>${esc(p.err.d)}</small>` : ''}</div>`
+          : `<div class="msg">${p.modo === 'crea' ? 'Evita cifre tutte uguali o in sequenza' : p.modo === 'conferma' ? '' : '8 cifre · l\'accesso parte da solo all\'ultima'}</div>`;
+    mezzo = dots + msg;
+  }
+  const tasto = (c) => `<button data-p="cifra" data-c="${c}"${fermo ? ' disabled' : ''}>${c}</button>`;
+  const pad = `<div class="pad${fermo ? ' off' : ''}"${p.fino ? ' aria-disabled="true"' : ''}>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(tasto).join('')}<span></span>${tasto(0)}
+    <button class="x" data-p="cancella" aria-label="Cancella l'ultima cifra"${fermo ? ' disabled' : ''}>${PIN_SVG.canc}</button></div>`;
+  const piede = p.modo === 'crea' ? '<p class="forgot">Il PIN protegge l\'app su tutti i dispositivi</p>'
+    : p.modo === 'conferma' ? '<button class="back" data-p="indietro">‹ Indietro</button>'
+      : '<button class="forgot" data-p="dimenticato">PIN dimenticato? <b>Reimpostalo dal server</b></button>';
+  const e = $('#pin'); e.hidden = false;
+  e.innerHTML = `<div class="pin${crea ? ' primo' : ''}">${testa}${mezzo}${pad}${piede}</div>`;
+}
+$('#pin').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]'); if (!b || b.disabled || !PIN) return;
+  if (b.dataset.p === 'cifra') pinCifra(b.dataset.c); else PIN_AZ[b.dataset.p]();
+});
+document.addEventListener('keydown', (e) => {             // anche da tastiera, sul computer
+  if (!PIN || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^\d$/.test(e.key)) pinCifra(e.key);
+  else if (e.key === 'Backspace') PIN_AZ.cancella();
+  else if (e.key === 'Enter' && PIN.offline) PIN_AZ.riprova();
+  else return;
+  e.preventDefault();
+});
+
 // Senza la configurazione l'app non può disegnare nulla: invece della pagina bianca, un avviso con «Riprova».
 async function caricaConfig() {
   for (;;) {
@@ -1016,9 +1143,9 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden) { caricaStato(true); if (TAB === 'altro') caricaLog(); } }, POLL_S * 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { caricaStato(true); caricaRun(); } });
-  setInterval(caricaRun, 30000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro') caricaLog(); } }, POLL_S * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !PIN) { caricaStato(true); caricaRun(); } });
+  setInterval(() => { if (!PIN) caricaRun(); }, 30000);
 })();
 
 // registro: carica le 30 voci successive quando si arriva in fondo alla finestra

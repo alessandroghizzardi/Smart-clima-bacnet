@@ -11,10 +11,10 @@ module.exports = [
   },
   {
     files: ['public/**/*.js'],
-    languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser, ...globals.serviceworker, Chart: 'readonly', Colori: 'readonly' } },
+    languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser, ...globals.serviceworker, Chart: 'readonly', Colori: 'readonly', PinRegole: 'readonly' } },
   },
   {
-    files: ['public/colori.js'],   // condiviso con i test in Node
+    files: ['public/colori.js', 'public/pin-regole.js'],   // condivisi con server e test in Node
     languageOptions: { globals: { module: 'readonly' } },
   },
   {

@@ -15,21 +15,42 @@ const push = require('./push');
 const clock = require('./clock');
 const impostazioni = require('./impostazioni');
 const nomi = require('./engine/nomi');
+const accesso = require('./accesso');
+const { dispositivo, cookie } = require('./engine/pin');
 const { HTTP, nonValido, nonTrovato, conflitto } = require('./errori');
 
 const app = express();
 app.use(express.json());
+// Dietro un proxy sulla stessa macchina (es. Tailscale Funnel): indirizzo del client e HTTPS dalle intestazioni X-Forwarded-*.
+// Da qualsiasi altro indirizzo le intestazioni si ignorano, così nessuno può fingere un indirizzo per aggirare il blocco.
+app.set('trust proxy', 'loopback');
 // Errori con codice (errori.js) → 400/403/404/409/503 con il loro messaggio, già scritto per l'utente.
 // Tutto il resto è un imprevisto: dettaglio nel registro, a schermo un messaggio generico (CODE_POLICY §2 e §5).
 const IMPREVISTO = 'Errore imprevisto del server: riprova. Se si ripete, guarda il registro in Altro';
 function rispondiErrore(e, req, res) {
   const stato = HTTP[e.code];
-  if (stato) return res.status(stato).json({ errore: e.message });
+  if (stato) return res.status(stato).json({ ...e.dati, errore: e.message });
   console.error(e);
   addLog('errore', `${req.method} ${req.path}: ${e.message}`);
   res.status(500).json({ errore: IMPREVISTO });
 }
 const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch(e => rispondiErrore(e, req, res));
+
+// ---- accesso con PIN (src/accesso.js). Libere solo queste rotte; tutte le altre /api/* chiedono una sessione valida.
+const token = (req) => cookie(req.headers.cookie, accesso.COOKIE);
+// Cookie della sessione: HttpOnly (JavaScript non lo legge), SameSite=Strict, Secure solo se la richiesta arriva in HTTPS.
+const metticookie = (req, res, s) => res.cookie(accesso.COOKIE, s.token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: accesso.SESSIONE_MS, path: '/' });
+const pinDi = (req) => typeof req.body?.pin === 'string' ? req.body.pin : '';
+app.get('/api/accesso/stato', (req, res) => res.json(accesso.stato(token(req), req.ip)));
+app.post('/api/accesso/primo', wrap(async (req, res) => { const s = await accesso.primo(pinDi(req), dispositivo(req.get('user-agent'))); metticookie(req, res, s); res.json({ scade: s.scade }); }));
+app.post('/api/accesso/entra', wrap(async (req, res) => { const s = await accesso.entra(pinDi(req), req.ip, dispositivo(req.get('user-agent'))); metticookie(req, res, s); res.json({ scade: s.scade }); }));
+app.post('/api/accesso/esci', (req, res) => { accesso.esci(token(req)); res.clearCookie(accesso.COOKIE, { path: '/' }); res.json({ ok: true }); });
+app.use('/api', (req, res, next) => {
+  const s = accesso.sessione(token(req));
+  if (s) { req.sessione = s; return next(); }
+  const primo = !accesso.haPrincipale();
+  res.status(401).json({ errore: primo ? 'Crea il PIN per usare l\'app' : 'Accesso scaduto: inserisci il PIN per continuare', accesso: primo ? 'primo' : 'pin' });
+});
 
 // ---- configurazione e stato
 app.get('/api/config', (req, res) => res.json({
@@ -165,8 +186,11 @@ app.use((err, req, res, next) => {
   rispondiErrore(err, req, res);
 });
 
-// Potatura di registro e letture storiche (ultimi 3 mesi), all'avvio e ogni 6 ore.
-const potatura = () => { const n = pota(); if (n.log || n.letture) console.log(`[pulizia] tolte ${n.log} voci di registro e ${n.letture} letture oltre i 3 mesi`); };
+// Potatura di registro e letture storiche (ultimi 3 mesi), sessioni scadute e tentativi vecchi: all'avvio e ogni 6 ore.
+const potatura = () => {
+  const n = pota(); if (n.log || n.letture) console.log(`[pulizia] tolte ${n.log} voci di registro e ${n.letture} letture oltre i 3 mesi`);
+  const a = accesso.pota(); if (a.sessioni) console.log(`[pulizia] tolte ${a.sessioni} sessioni scadute`);
+};
 // Copia giornaliera del database (data/backup/, ultime 7). Un errore finisce nel registro, non ferma il server.
 const backup = () => { try { if (backupGiornaliero().fatto) console.log('[backup] copia giornaliera del database salvata'); } catch (e) { addLog('avviso', 'Copia giornaliera del database non riuscita: ' + e.message); } };
 

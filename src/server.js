@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const express = require('express');
 const cfg = require('./config');
-const { db, addLog, pota } = require('./db');
+const { db, addLog, pota, backupGiornaliero } = require('./db');
 const units = require('./units');
 const bac = require('./plant');
 const poller = require('./poller');
@@ -169,11 +169,14 @@ app.use((err, req, res, next) => {
 
 // Potatura di registro e letture storiche (ultimi 3 mesi), all'avvio e ogni 6 ore.
 const potatura = () => { const n = pota(); if (n.log || n.letture) console.log(`[pulizia] tolte ${n.log} voci di registro e ${n.letture} letture oltre i 3 mesi`); };
+// Copia giornaliera del database (data/backup/, ultime 7). Un errore finisce nel registro, non ferma il server.
+const backup = () => { try { if (backupGiornaliero().fatto) console.log('[backup] copia giornaliera del database salvata'); } catch (e) { addLog('avviso', 'Copia giornaliera del database non riuscita: ' + e.message); } };
 
 function avviaServer() {
   const server = app.listen(cfg.port, cfg.host, () => {
     addLog('avvio', `app clima su http://${cfg.host}:${cfg.port} — scrittura ${mode.attiva() ? 'ATTIVA' : 'disattivata (sola lettura)'} — impianto ${cfg.mock ? 'simulato' : cfg.bacnet.ip || 'IP non configurato'}`);
     potatura(); setInterval(potatura, 6 * 3600e3).unref();
+    backup(); setInterval(backup, 3600e3).unref();
     poller.avvia(); runner.avviaTimer();
   });
   server.on('error', e => {

@@ -3,7 +3,9 @@ const { DatabaseSync } = require('node:sqlite');
 const cfg = require('./config');
 
 fs.mkdirSync(path.dirname(cfg.dbPath), { recursive: true });
+const nuovo = !fs.existsSync(cfg.dbPath);
 const db = new DatabaseSync(cfg.dbPath);
+// Schema di base (versione 0): NON si modifica più. Ogni cambio di schema è una migrazione in MIGRAZIONI, qui sotto.
 db.exec(`
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
@@ -25,7 +27,54 @@ CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 `);
 
 // Più scritture che vanno insieme: tutte o nessuna.
-const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+const transazione = (d, fn) => { d.exec('BEGIN'); try { const r = fn(); d.exec('COMMIT'); return r; } catch (e) { d.exec('ROLLBACK'); throw e; } };
+const tx = (fn) => transazione(db, fn);
+
+// Copie del database in data/backup/ (VACUUM INTO: copia completa e coerente anche col server acceso).
+const CARTELLA_BACKUP = path.join(path.dirname(cfg.dbPath), 'backup');
+const BACKUP_GIORNALIERI = 7;
+function copia(nome) {
+  fs.mkdirSync(CARTELLA_BACKUP, { recursive: true });
+  const file = path.join(CARTELLA_BACKUP, nome);
+  fs.rmSync(file, { force: true });
+  db.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
+  return file;
+}
+const oggi = () => new Date().toLocaleDateString('sv-SE', { timeZone: cfg.timezone });   // AAAA-MM-GG
+// Una copia al giorno (se manca), tenendo le ultime BACKUP_GIORNALIERI.
+function backupGiornaliero(giorno = oggi()) {
+  const nome = `giornaliero-${giorno}.db`;
+  const fatto = !fs.existsSync(path.join(CARTELLA_BACKUP, nome));
+  if (fatto) copia(nome);
+  const vecchi = fs.readdirSync(CARTELLA_BACKUP).filter(f => /^giornaliero-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -BACKUP_GIORNALIERI);
+  for (const f of vecchi) fs.rmSync(path.join(CARTELLA_BACKUP, f), { force: true });
+  return { fatto, tolti: vecchi.length };
+}
+
+// Migrazioni dello schema, applicate all'avvio. Regole (vedi CODE_POLICY §3):
+// - si aggiungono SOLO in fondo; una migrazione già rilasciata non si modifica, non si toglie, non si riordina;
+// - il database ricorda quante ne ha applicate (PRAGMA user_version) e riceve solo quelle che mancano;
+// - ognuna gira in una transazione: se fallisce non cambia nulla e l'app non parte;
+// - prima di applicarle a un database esistente se ne fa una copia in data/backup/.
+const MIGRAZIONI = [
+  // es.: (d) => d.exec('ALTER TABLE unita ADD COLUMN nascosta INTEGER NOT NULL DEFAULT 0'),
+];
+function migra(d, migrazioni, primaDi = () => {}) {
+  const versione = d.prepare('PRAGMA user_version').get().user_version;
+  if (versione > migrazioni.length) {
+    console.warn(`[avvio] database alla versione ${versione}, più recente del codice (${migrazioni.length}): nessuna migrazione`);
+    return 0;
+  }
+  if (versione === migrazioni.length) return 0;
+  primaDi(versione);
+  for (let i = versione; i < migrazioni.length; i++) {
+    try { transazione(d, () => { migrazioni[i](d); d.exec(`PRAGMA user_version = ${i + 1}`); }); }
+    catch (e) { throw new Error(`migrazione ${i + 1} non riuscita, database lasciato alla versione ${i}: ${e.message}`); }
+  }
+  return migrazioni.length - versione;
+}
+const applicate = migra(db, MIGRAZIONI, (v) => { if (!nuovo) console.log(`[avvio] copia prima delle migrazioni: ${copia(`prima-della-migrazione-${v + 1}-${oggi()}.db`)}`); });
+if (applicate) console.log(`[avvio] database aggiornato alla versione ${MIGRAZIONI.length} (${applicate} migrazioni)`);
 
 const impostazioni = require('./impostazioni');
 impostazioni.applica(db, tx); impostazioni.ricordaAvvio();
@@ -49,4 +98,4 @@ const pota = (ora = Date.now()) => {
   return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes) };
 };
 
-module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI };
+module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI, migra, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI };

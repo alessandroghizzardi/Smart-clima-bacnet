@@ -29,6 +29,12 @@ const IC = {
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
   warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>', err: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.8v.01"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', right: '<path d="M9 5l7 7-7 7"/>', left: '<path d="M15 5l-7 7 7 7"/>',
   osc: '<path d="M7 5l-4 4 4 4M17 11l4 4-4 4M3 9h13M21 15H8"/>', fermo: '<path d="M5 12h14"/>',
+  chiave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  elenco: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  tel: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>', pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  ospiti: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>', esci: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>',
+  occhio: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', occhioNo: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  dado: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="3"/>',
   tStato: '<path d="M4 11l8-7 8 7v9H4z"/>', tGraf: '<path d="M3 17l5-6 4 3 8-9"/>', tScen: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', tAmb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', tAltro: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
 };
 // ---- utilità
@@ -39,7 +45,7 @@ const api = async (url, method = 'GET', body) => {
   catch { throw Object.assign(new Error(NO_SERVER), { rete: true }); }            // «Failed to fetch» non va a schermo
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.accesso) { await chiediPin(j.accesso); return api(url, method, body); }   // PIN, poi la stessa richiesta
-  if (!r.ok) throw new Error(j.errore || `Il server ha risposto con un errore (${r.status}): riprova`);
+  if (!r.ok) throw Object.assign(new Error(j.errore || `Il server ha risposto con un errore (${r.status}): riprova`), { stato: r.status, dati: j });
   return j;
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -132,32 +138,29 @@ async function caricaRun() {
   if (TAB === 'scenari' || SUB?.k === 'scd') { try { SC = await api('/api/scenari'); } catch {} }
   rerender();
 }
-let LOGFINE = false, LOGBUSY = false, LOGSC = [];
+let LOGFINE = false, LOGBUSY = false, LOGSC = [], LOGF = 'tutto';
 let IMP = [], IMPD = {}, PERIC = false;
-async function caricaImp() { try { IMP = await api('/api/impostazioni'); } catch {} rerender(); }
-function vImp() {
-  const gr = [...new Set(IMP.map(i => i.gruppo))], riav = IMP.some(i => i.daRiavviare);
-  return `<div class="lb">Impostazioni di sistema</div>
-  <div class="panel danger"><div class="row"><div><b>Zona pericolo</b><span>Sblocca per modificare server, porta e impianto. Un valore errato può far perdere il collegamento.</span></div><button class="sw ${PERIC ? 'on' : ''}" data-a="peric"></button></div>
-  ${riav ? '<div class="note" style="color:var(--bad)">Modifiche salvate: riavvia il server per applicarle.</div>' : ''}
-  ${IMP.length ? gr.map(g => `<div class="lbl">${esc(g)}</div>${IMP.filter(i => i.gruppo === g).map(i => `<label class="fld${PERIC ? '' : ' lock'}"><small>${esc(i.label)}${i.riavvio ? ' · al riavvio' : ''}</small><input data-imp="${i.k}" value="${esc(String(IMPD[i.k] ?? i.valore).replace('.', i.tipo === 'num' ? ',' : '.'))}" ${PERIC ? '' : 'disabled'} inputmode="${i.tipo === 'testo' ? 'text' : 'decimal'}">${i.aiuto ? `<span class="cap">${esc(i.aiuto)}</span>` : ''}</label>`).join('')}`).join('') : '<div class="note">Caricamento…</div>'}
-  <button class="cta bad${PERIC ? '' : ' off'}" data-a="impsalva">Salva impostazioni</button></div>`;
-}
+// Filtri del Registro: tipi delle voci (src/db.js addLog).
+const LOG_FILTRI = { tutto: ['Tutto', ''], comandi: ['Comandi', 'comando,avvio'], letture: ['Letture', 'lettura'], avvisi: ['Avvisi', 'avviso,errore'], accessi: ['Accessi', 'accesso,accesso-errore'] };
+const logUrl = (extra) => `/api/log?limit=30${LOG_FILTRI[LOGF][1] ? '&tipi=' + LOG_FILTRI[LOGF][1] : ''}${extra}`;
 async function caricaLog() {          // prima pagina (le voci più vecchie già caricate restano)
+  const f0 = LOGF;
   try {
-    const f = await api('/api/log?limit=30'), min = f.length ? f[f.length - 1].id : 0;
-    LOG = f.concat(LOG.filter(l => l.id < min)); if (!LOG.length || f.length < 30) LOGFINE = LOG.length <= f.length;
+    const f = await api(logUrl('')), min = f.length ? f[f.length - 1].id : 0;
+    if (f0 !== LOGF) return;          // filtro cambiato nel frattempo
+    LOG = f.concat(LOG.filter(l => l.id < min)); if (f.length < 30) LOGFINE = true;
   } catch {} rerender();
 }
 async function altroLog() {           // scorrimento continuo: 30 voci alla volta
   if (LOGFINE || LOGBUSY || !LOG.length) return; LOGBUSY = true;
-  try { const p = await api('/api/log?limit=30&before=' + LOG[LOG.length - 1].id); LOG = LOG.concat(p); if (p.length < 30) LOGFINE = true; } catch {}
+  const f0 = LOGF;
+  try { const p = await api(logUrl('&before=' + LOG[LOG.length - 1].id)); if (f0 === LOGF) { LOG = LOG.concat(p); if (p.length < 30) LOGFINE = true; } } catch {}
   LOGBUSY = false; rerender();
 }
 async function logScenario(nome) { try { LOGSC = await api('/api/log?limit=5&q=' + encodeURIComponent(`"${nome}"`)); } catch {} rerender(); }
 function rerender() {
   const a = document.activeElement;
-  if (a && (a.tagName === 'INPUT') && (SUB || a.dataset.imp)) return;      // non cancellare ciò che si sta scrivendo
+  if (a && (a.tagName === 'INPUT') && (SUB || a.dataset.imp || a.dataset.f)) return;      // non cancellare ciò che si sta scrivendo
   const y = scrollY, lb = document.querySelector('.logbox'), t = lb ? lb.scrollTop : 0; render(); scrollTo(0, y);
   const nb = document.querySelector('.logbox'); if (nb) nb.scrollTop = t;
 }
@@ -184,6 +187,7 @@ function rotta() {
   if (SUB?.k === 'scd') return '#/scenari/' + SUB.id;
   if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/scenari/' + S.wz.id : '#/scenari';
   if (SUB?.k === 'amb') return '#/ambienti';
+  if (ALTRO_ROTTE[SUB?.k]) return '#/altro/' + ALTRO_ROTTE[SUB.k];
   return '#/' + TAB;
 }
 function sincronizzaRotta() {
@@ -193,7 +197,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'scenari') caricaRun(); if (TAB === 'altro') { caricaLog(); caricaImp(); } }
+function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'scenari') caricaRun(); if (TAB === 'altro') caricaAltro(); }
 function applicaRotta() {
   const [, a, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b);
   SUB = null; SHEET = null;
@@ -201,6 +205,8 @@ function applicaRotta() {
   else {
     TAB = TABS.includes(a) ? a : 'stato';
     if (a === 'scenari' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
+    const k = a === 'altro' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === id);
+    if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
   scrollTo(0, 0); caricaTab();
 }
@@ -213,7 +219,7 @@ function render() {
   sincronizzaRotta();
   hdr(); navBar();
   let h;
-  if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, scenari: vScenari, ambienti: vAmbienti, altro: vAltro }[TAB]();
+  if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, scenari: vScenari, ambienti: vAmbienti, altro: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -429,7 +435,7 @@ function scorciatoia(k) {
 // ===== SCENARI
 const giorniTxt = (s) => GG_ORD.filter(g => s.giorni.includes(g)).map(g => GG[g]).join(' · ');
 const inizioFase = (sc, i) => i === 0 ? sc.fasi[0].inizio : sc.fasi[i - 1].fino;
-const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso' };
+const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso', accesso: 'Accesso', 'accesso-errore': 'Accesso', impostazioni: 'Sistema' };
 const etichettaFase = (modo, f) => NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
 // Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
 const ventFase = (f) => !NO_T[f.tipo] && VENT[f.ventola] ? VENT[f.ventola].toLowerCase() : '';
@@ -732,17 +738,174 @@ function wzBody() {
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, giorni: w.giorni, unita: w.unita, fasi: f };
 }
 
-// ===== ALTRO
-function vAltro() {
-  const eta = TS ? (Date.now() - TS) / 60000 : null, ok = !ERR && eta != null && eta <= 10;
-  return `<div class="h1">Altro</div>
-  <div class="panel"><div class="st ${ok ? '' : 'bad'}"><div class="ic">${I(ok ? IC.check : IC.warn)}</div><div><b>${ok ? 'Impianto ok' : 'Impianto non raggiungibile'}</b><span>${ok ? 'Tutte le unità rispondono' : 'Stato di errore'} · ultima lettura ${TS ? hm(TS) : 'mai'}</span></div></div>${ok ? '' : '<button class="cta g" data-a="live">Riprova</button>'}</div>
-  <div class="panel"><b>Notifiche push</b><div class="note">Allarme di un'unità o temperatura sotto ${CFG.frostAlertC ?? 4} °C. Richiede HTTPS.${CFG.push.iscritti ? ` Dispositivi iscritti: ${CFG.push.iscritti}.` : ''}</div>
-    <button class="cta" style="--c:var(--warm)" data-a="pushon">Attiva notifiche</button><button class="cta g" data-a="pushtest">Invia prova</button></div>
-  <div class="lb">Registro</div>
-  <div class="panel logbox" data-scroll="log">${LOG.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('') || '<div class="note">Nessun evento.</div>'}</div>
-  ${vImp()}`;
+// ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
+const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'sistema' };
+const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn'];          // solo col PIN principale (gli ospiti non le vedono)
+const ALTRO_SU = { cpin: 'acc', osp: 'acc', ospn: 'osp' };   // «indietro» da una sottopagina
+const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+let ME = null, ACC = null, OSP = null, PUSH = null;
+let CP = null, ON = null;   // moduli: cambio PIN, nuovo PIN ospite
+
+const giornoDa = (ts) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const fraGiorni = (ts) => Math.round((giornoDa(ts) - giornoDa(Date.now())) / 86400e3);
+const dataLunga = (ts) => { const d = new Date(ts); return `${d.getDate()} ${MESI_L[d.getMonth()]}`; };
+const dataGg = (ts) => { const d = new Date(ts); return `${GG[d.getDay()].toLowerCase()} ${d.getDate()} ${MES[d.getMonth()]}`; };
+const quando = (ts) => { const g = fraGiorni(ts); if (Date.now() - ts < 120e3) return 'adesso'; return g === 0 ? `oggi, ${hm(ts)}` : g === -1 ? `ieri, ${hm(ts)}` : giornoTxt(ts).slice(4); };
+const quandoLog = (ts) => { const g = fraGiorni(ts); return g === 0 ? hm(ts) : g === -1 ? 'ieri' : giornoTxt(ts).slice(4); };
+const nDisp = (n) => (n === 1 ? '1 dispositivo' : `${n} dispositivi`);
+const elencoNomi = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
+const icDisp = (nome) => I(/iPhone|Android/.test(nome || '') ? IC.tel : IC.pc);
+const tit = (t) => wh(t, '');
+const voce = (k, ic, t, sub, cls = '') => `<button class="li" data-a="altroVai" data-k="${k}"><span class="ic${cls}">${I(ic)}</span><span class="m"><b>${esc(t)}</b><span>${esc(sub)}</span></span><span class="ch">${I(IC.chev)}</span></button>`;
+
+async function caricaMe() { try { ME = await (await fetch('/api/accesso/stato')).json(); } catch {} }
+async function caricaAcc() { if (ME?.tipo !== 'principale') return; try { ACC = await api('/api/accesso'); } catch {} rerender(); }
+async function caricaOsp() { try { OSP = await api('/api/accesso/ospiti'); } catch {} rerender(); }
+async function caricaImp() { try { IMP = await api('/api/impostazioni'); } catch {} rerender(); }
+async function caricaPush() {
+  if (!('serviceWorker' in navigator && 'PushManager' in window && window.isSecureContext)) PUSH = 'nd';
+  else try { PUSH = !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()) && Notification.permission === 'granted'; } catch { PUSH = 'nd'; }
+  rerender();
 }
+// Dati della pagina aperta in Altro (e del riepilogo nell'elenco).
+async function caricaAltro() {
+  await caricaMe(); rerender();
+  const k = SUB?.k;
+  if (!k || k === 'acc' || k === 'cpin') caricaAcc();
+  if (!k || k === 'not') caricaPush();
+  if (k === 'osp' || k === 'acc') caricaOsp();
+  if (k === 'reg') caricaLog();
+  if (k === 'sis') caricaImp();
+}
+
+function vAltro() {
+  const pr = ME?.tipo === 'principale', osp = ME?.tipo === 'ospite';
+  const push = PUSH === 'nd' ? 'Servono HTTPS e l\'app nella schermata Home' : PUSH ? 'Attive su questo dispositivo' : 'Spente su questo dispositivo';
+  return `<div class="h1">Altro</div>
+  ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
+  <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
+    ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
+  <div class="lb">Sistema</div>
+  <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
+  <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
+}
+
+function vAcc() {
+  if (!ACC || !ME) return tit('Accesso') + '<div class="note">Caricamento…</div>';
+  const altri = ACC.dispositivi.filter(d => !d.questo), o = ACC.ospiti;
+  return `${tit('Accesso')}
+  <div class="lb">Questo dispositivo</div>
+  <div class="panel"><div class="li st0"><span class="ic">${icDisp(ME.dispositivo)}</span><span class="m"><b>${esc(ME.dispositivo || 'Questo dispositivo')}</b><span>Questo dispositivo resta collegato fino al ${dataLunga(ME.scade)}</span></span></div>
+    <button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>
+  <div class="lb">PIN</div>
+  <div class="panel ls">${voce('cpin', IC.chiave, 'Cambia PIN', 'Gli altri dispositivi dovranno reinserirlo')}
+    ${voce('osp', IC.ospiti, 'PIN ospiti', o.attivi || o.scaduti ? [o.attivi && `${o.attivi} attiv${o.attivi === 1 ? 'o' : 'i'}`, o.scaduti && `${o.scaduti} scadut${o.scaduti === 1 ? 'o' : 'i'}`].filter(Boolean).join(' · ') : 'Nessuno')}</div>
+  <div class="lb">Dispositivi collegati · ${ACC.dispositivi.length}</div>
+  <div class="panel ls">${ACC.dispositivi.map(d => `<div class="li"><span class="ic">${icDisp(d.dispositivo)}</span><span class="m"><b>${esc(d.dispositivo)}</b><span>Ultimo accesso ${d.questo ? 'adesso' : quando(d.ultimo)}</span></span>${d.questo ? '<span class="tg me">Questo</span>' : ''}</div>`).join('')}</div>
+  ${altri.length ? '<button class="cta d" data-a="scollega">Scollega tutti gli altri</button>' : ''}
+  <p class="note">Ogni dispositivo resta collegato 30 giorni dall'ultimo inserimento del PIN. Le notifiche arrivano anche ai dispositivi scollegati.</p>`;
+}
+
+// Campo PIN: cifre nascoste (con l'occhio per vederle; campo di testo mascherato, così i gestori di password non lo prendono per una password), contatore «6 di 8», errore sotto.
+const campoPin = (f, k, label, o = {}) => {
+  const v = f[k], vedi = f.vedi?.[k], err = f.err?.campo === k;
+  return `<label class="pl" for="pf-${k}">${label}</label><div class="pf${err ? ' err' : ''}${o.aperto ? ' aperto' : ''}">
+    <input id="pf-${k}" data-f="${f.id}.${k}" value="${esc(v)}" type="text" class="${vedi || o.aperto ? '' : 'nasc'}" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" maxlength="8" spellcheck="false">
+    ${o.conta === false ? '' : `<em data-conta="${k}">${v.length ? `${v.length} di 8` : ''}</em>`}
+    ${o.aperto ? '' : `<button class="eye${vedi ? ' on' : ''}" data-a="vedi" data-f="${f.id}" data-k="${k}" aria-label="${vedi ? 'Nascondi' : 'Mostra'} le cifre">${I(vedi ? IC.occhioNo : IC.occhio)}</button>`}${o.dopo || ''}</div>
+    ${err ? `<p class="hint err" role="alert">${esc(f.err.testo)}</p>` : o.hint ? `<p class="hint">${o.hint}</p>` : ''}`;
+};
+const REGOLE_TXT = '8 cifre · non tutte uguali né in sequenza';
+const avviso = (t, p) => `<div class="avw" role="note">${I(IC.warn)}<div><b>${t}</b><p>${p}</p></div></div>`;
+
+function vCpin() {
+  CP = CP || { id: 'CP', attuale: '', nuovo: '', conferma: '', vedi: {}, err: null };
+  return `${tit('Cambia PIN')}
+  ${campoPin(CP, 'attuale', 'PIN attuale', { conta: false })}
+  ${campoPin(CP, 'nuovo', 'Nuovo PIN', { hint: REGOLE_TXT })}
+  ${campoPin(CP, 'conferma', 'Conferma nuovo PIN')}
+  ${avviso('Gli altri dispositivi dovranno reinserire il PIN', 'Questo dispositivo resta collegato.')}
+  <button class="cta" data-a="cpinVai">Cambia PIN</button>`;
+}
+
+const statoOsp = { attivo: 'Attivo', scaduto: 'Scaduto', revocato: 'Revocato' };
+function vOsp() {
+  const el = OSP || [];
+  return `${tit('PIN ospiti')}
+  <p class="note" style="margin-top:0;margin-bottom:12px">Stesse regole del PIN principale. Gli ospiti non vedono la sezione Accesso. Alla scadenza o alla revoca i loro dispositivi vengono scollegati.</p>
+  ${OSP == null ? '<div class="note">Caricamento…</div>' : el.length ? el.map(o => {
+    const on = o.stato === 'attivo', sotto = on ? `Scade ${fraGiorni(o.scade) > 6 ? dataLunga(o.scade) : `${dataGg(o.scade)}, ${hm(o.scade)}`}` : o.stato === 'scaduto' ? `Scaduto il ${giornoTxt(o.scade).slice(4)}` : `Revocato il ${giornoTxt(o.revocato).slice(4)}`;
+    return `<div class="panel osp"><div class="li st0${on ? '' : ' g'}"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>${esc(o.nome)}</b><span>${sotto}</span></span><span class="tg${on ? '' : ' off'}">${statoOsp[o.stato]}</span></div>
+      <div class="of"><span>${on ? (o.dispositivi ? `${nDisp(o.dispositivi)} collegat${o.dispositivi === 1 ? 'o' : 'i'}` : 'Nessun dispositivo collegato') : 'Dispositivi scollegati'}</span>
+      <button class="cta d" data-a="${on ? 'ospRevoca' : 'ospElimina'}" data-id="${o.id}">${on ? 'Revoca' : 'Elimina'}</button></div></div>`;
+  }).join('') : '<div class="note" style="margin-bottom:12px">Nessun PIN ospite.</div>'}
+  <button class="cta" data-a="ospNuovo">${I(IC.plus)}Nuovo PIN ospite</button>`;
+}
+
+const DURATE = [['3', '3 giorni'], ['7', '1 settimana'], ['30', '1 mese'], ['data', 'Data…']];
+// Scadenza del PIN ospite: fine del giorno scelto (23:59).
+function scadenzaOn() {
+  let d;
+  if (ON.durata === 'data') { if (!/^\d{4}-\d{2}-\d{2}$/.test(ON.data)) return null; const [y, m, g] = ON.data.split('-').map(Number); d = new Date(y, m - 1, g); }
+  else { d = new Date(); d.setDate(d.getDate() + Number(ON.durata)); }
+  d.setHours(23, 59, 59, 999); return d.getTime();
+}
+function generaPin() {
+  for (;;) { const p = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b % 10).join(''); if (!PinRegole.semplice(p)) return p; }
+}
+function vOspn() {
+  ON = ON || { id: 'ON', nome: '', pin: generaPin(), durata: '7', data: '', err: null };
+  const sc = scadenzaOn(), oggi = new Date(), max = new Date(Date.now() + 365 * 86400e3);
+  return `${tit('Nuovo PIN ospite')}
+  <label class="pl" for="on-nome">Nome</label><div class="pf${ON.err?.campo === 'nome' ? ' err' : ''}"><input id="on-nome" class="txt" data-f="ON.nome" value="${esc(ON.nome)}" maxlength="40" placeholder="Es. Marco · weekend" autocomplete="off"></div>
+  ${ON.err?.campo === 'nome' ? `<p class="hint err" role="alert">${esc(ON.err.testo)}</p>` : ''}
+  <label class="pl" for="pf-pin">PIN</label><div class="pr">${campoPin(ON, 'pin', 'PIN', { aperto: true, conta: false })}<button class="cta g gen" data-a="ospGenera">${I(IC.dado)}Genera</button></div>
+  ${ON.err?.campo === 'pin' ? '' : `<p class="hint">${REGOLE_TXT} · diverso dal PIN principale</p>`}
+  <label class="pl">Scadenza</label><div class="chips">${DURATE.map(([k, l]) => `<button class="${ON.durata === k ? 'on' : ''}" data-a="ospDurata" data-v="${k}">${l}</button>`).join('')}</div>
+  ${ON.durata === 'data' ? `<div class="pf" style="margin-top:10px"><input class="txt" type="date" data-f="ON.data" value="${esc(ON.data)}" min="${ymd(oggi)}" max="${ymd(max)}"></div>` : ''}
+  <p class="hint">${sc ? `Scade ${dataGg(sc)}, 23:59` : 'Scegli il giorno di scadenza'}</p>
+  ${avviso('Annota il PIN', 'Dopo il salvataggio non sarà più visibile. Alla scadenza i dispositivi dell\'ospite vengono scollegati.')}
+  <button class="cta" data-a="ospCrea">Crea PIN ospite</button>`;
+}
+
+function vNot() {
+  const nd = PUSH === 'nd';
+  return `${tit('Notifiche')}
+  <div class="panel ls"><div class="li"><span class="m"><b>Notifiche su questo dispositivo</b><span>${nd ? 'Servono HTTPS e, su iPhone, l\'app aggiunta alla Home' : 'Arrivano anche se l\'accesso è scaduto'}</span></span>
+    <button class="sw ${PUSH === true ? 'on' : ''}${nd ? ' dis' : ''}" data-a="pushSw" role="switch" aria-checked="${PUSH === true}" aria-label="Notifiche su questo dispositivo"></button></div></div>
+  <div class="lb">Quando avvisare</div>
+  <div class="panel ls"><div class="li"><span class="m"><b>Allarme di un'unità</b><span>Errore o guasto segnalato dall'impianto</span></span></div>
+    <div class="li"><span class="m"><b>Allerta gelo</b><span>Temperatura sotto ${String(CFG.frostAlertC ?? 4).replace(".", ",")} °C · la soglia è in Impianto e sistema</span></span></div></div>
+  <button class="cta g" data-a="pushtest">Invia notifica di prova</button>
+  <p class="note">Richiede l'app installata nella schermata Home e HTTPS.${CFG.push.iscritti ? ` Dispositivi iscritti: ${CFG.push.iscritti}.` : ''}</p>`;
+}
+
+function vReg() {
+  const cls = (t) => (t === 'avviso' || t === 'errore' || t === 'accesso-errore' ? 'a' : t === 'accesso' ? 'p' : '');
+  return `${tit('Registro')}
+  <div class="segw"><div class="seg x">${Object.entries(LOG_FILTRI).map(([k, [l]]) => `<button class="${LOGF === k ? 'on' : ''}" data-a="logFiltro" data-v="${k}">${l}</button>`).join('')}</div></div>
+  <div class="panel ls reg">${LOG.map(l => `<div class="lg"><time>${quandoLog(l.ts)}</time><span class="k ${cls(l.tipo)}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('') || '<div class="note" style="margin:12px 16px">Nessun evento.</div>'}</div>
+  ${LOGBUSY ? '<div class="note c">Caricamento…</div>' : ''}`;
+}
+
+function vSis() {
+  const eta = TS ? (Date.now() - TS) / 60000 : null, ok = !ERR && eta != null && eta <= 10;
+  return `${tit('Impianto e sistema')}
+  <div class="panel ls"><div class="li"><span class="ic${ok ? ' okc' : ' dg'}">${I(ok ? IC.check : IC.warn)}</span><span class="m"><b>${ok ? 'Impianto raggiungibile' : 'Impianto non raggiungibile'}</b><span>Ultima lettura ${TS ? hm(TS) : 'mai'} · ${CFG.unita.length} unità</span></span>
+    ${ok ? '<span class="tg me">OK</span>' : '<button class="tg off" data-a="live">Riprova</button>'}</div></div>
+  ${ME?.tipo === 'ospite' ? '<p class="note">Le impostazioni di sistema si modificano solo con il PIN principale.</p>' : vImp()}`;
+}
+
+function vImp() {
+  const gr = [...new Set(IMP.map(i => i.gruppo))], riav = IMP.some(i => i.daRiavviare);
+  return `<div class="lb">Impostazioni di sistema</div>
+  <div class="panel danger"><div class="row"><div><b>Zona pericolo</b><span>Sblocca per modificare. Le voci con ↻ richiedono il riavvio del server. Un valore errato può far perdere il collegamento.</span></div><button class="sw ${PERIC ? 'on' : ''}" data-a="peric" role="switch" aria-checked="${PERIC}" aria-label="Zona pericolo"></button></div>
+  ${riav ? '<div class="note" style="color:var(--bad)">Modifiche salvate: riavvia il server per applicarle.</div>' : ''}
+  ${IMP.length ? gr.map(g => `<div class="lbl">${esc(g)}</div>${IMP.filter(i => i.gruppo === g).map(i => `<label class="fld${PERIC ? '' : ' lock'}"><small>${esc(i.label)}${i.riavvio ? ' ↻' : ''}</small><input data-imp="${i.k}" value="${esc(String(IMPD[i.k] ?? i.valore).replace('.', i.tipo === 'num' ? ',' : '.'))}" ${PERIC ? '' : 'disabled'} inputmode="${i.tipo === 'testo' ? 'text' : 'decimal'}">${i.aiuto ? `<span class="cap">${esc(i.aiuto)}</span>` : ''}</label>`).join('')}`).join('') : '<div class="note">Caricamento…</div>'}
+  <button class="cta bad${PERIC ? '' : ' off'}" data-a="impsalva">Salva modifiche</button></div>`;
+}
+const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis };
+
 const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 // ===== FOGLI (bottom sheet)
@@ -801,7 +964,92 @@ const ACT = {
     render();
   },
   tab(d) { TAB = d.t; SUB = null; SHEET = null; scrollTo(0, 0); caricaTab(); render(); },
-  back() { if (SUB?.k === 'ph') SUB = { k: 'wiz' }; else SUB = null; scrollTo(0, 0); render(); },
+  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; scrollTo(0, 0); if (TAB === 'altro') caricaAltro(); render(); },
+  // ---- Altro
+  altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
+  esci() {
+    conferma('Su questo dispositivo dovrai reinserire il PIN. Le notifiche continuano ad arrivare.', async () => {
+      try { await api('/api/accesso/esci', 'POST'); } catch (e) { return toast(e.message, 'err'); }
+      SUB = null; ACC = null; ME = null; chiediPin('pin', false).then(() => { caricaAltro(); render(); });
+    }, { titolo: 'Uscire da questo dispositivo?', ok: 'Esci' });
+  },
+  scollega() {
+    const altri = ACC.dispositivi.filter(x => !x.questo).map(x => x.dispositivo);
+    conferma(`${elencoNomi([...new Set(altri)])} dovr${altri.length === 1 ? 'à' : 'anno'} reinserire il PIN. Il PIN non cambia e questo dispositivo resta collegato.`, async () => {
+      try { const r = await api('/api/accesso/scollega', 'POST'); toast(r.scollegati === 1 ? '1 dispositivo scollegato' : `${r.scollegati} dispositivi scollegati`); } catch (e) { toast(e.message, 'err'); }
+      caricaAcc();
+    }, { titolo: 'Scollegare gli altri dispositivi?', ok: 'Scollega', pericolo: true });
+  },
+  vedi(d) {
+    const f = d.f === 'CP' ? CP : ON; f.vedi[d.k] = !f.vedi[d.k];
+    const i = $('#pf-' + d.k), b = i?.parentNode.querySelector('.eye'); if (!i) return;
+    i.classList.toggle('nasc', !f.vedi[d.k]); b.classList.toggle('on', f.vedi[d.k]); b.innerHTML = I(f.vedi[d.k] ? IC.occhioNo : IC.occhio);
+    b.setAttribute('aria-label', (f.vedi[d.k] ? 'Nascondi' : 'Mostra') + ' le cifre');
+  },
+  cpinVai() {
+    const f = CP, err = (campo, testo) => { f.err = { campo, testo }; render(); $('#pf-' + campo)?.focus(); };
+    if (!PinRegole.formato(f.attuale)) return err('attuale', 'Inserisci le 8 cifre del PIN attuale');
+    if (!PinRegole.formato(f.nuovo)) return err('nuovo', 'Il nuovo PIN deve avere 8 cifre');
+    if (PinRegole.semplice(f.nuovo)) return err('nuovo', 'PIN troppo semplice: evita cifre tutte uguali o in sequenza');
+    if (f.nuovo === f.attuale) return err('nuovo', 'Il nuovo PIN è uguale a quello attuale');
+    if (f.conferma !== f.nuovo) return err('conferma', 'I due PIN non coincidono');
+    f.err = null; render();
+    const n = ACC ? ACC.dispositivi.filter(x => !x.questo).length : 0;
+    conferma(n ? `Gli altri ${n === 1 ? 'dispositivo verrà scollegato e dovrà' : n + ' dispositivi verranno scollegati e dovranno'} reinserire il nuovo PIN. Questo resta collegato.` : 'Questo dispositivo resta collegato. Annota il nuovo PIN.', async () => {
+      try {
+        const r = await api('/api/accesso/cambia', 'POST', { attuale: f.attuale, pin: f.nuovo });
+        CP = null; SUB = { k: 'acc' }; caricaAltro();
+        toast('PIN cambiato', 'ok', `${r.scollegati ? nDisp(r.scollegati) + (r.scollegati === 1 ? ' scollegato' : ' scollegati') + ' · ' : ''}annota il nuovo PIN`);
+      } catch (e) {
+        if (e.stato === 429) err('attuale', 'Troppi tentativi: riprova tra 15 minuti');
+        else if (e.stato === 401) err('attuale', `PIN attuale errato · rest${e.dati.restano === 1 ? 'a 1 tentativo' : `ano ${e.dati.restano} tentativi`}`);
+        else if (e.dati?.semplice || e.dati?.usato || e.stato === 400) err('nuovo', e.message);
+        else toast(e.message, 'err');
+        return;
+      }
+      render();
+    }, { titolo: 'Cambiare il PIN?', ok: 'Cambia PIN' });
+  },
+  ospNuovo() { SUB = { k: 'ospn' }; ON = null; scrollTo(0, 0); render(); },
+  ospGenera() { ON.pin = generaPin(); if (ON.err?.campo === 'pin') ON.err = null; render(); },
+  ospDurata(d) { ON.durata = d.v; render(); },
+  async ospCrea() {
+    const f = ON, err = (campo, testo) => { f.err = { campo, testo }; render(); };
+    if (!f.nome.trim()) return err('nome', 'Scrivi un nome per riconoscere l\'ospite');
+    if (!PinRegole.formato(f.pin)) return err('pin', 'Il PIN deve avere 8 cifre');
+    if (PinRegole.semplice(f.pin)) return err('pin', 'PIN troppo semplice: evita cifre tutte uguali o in sequenza');
+    const scade = scadenzaOn(); if (!scade) return toast('Scegli il giorno di scadenza', 'warn');
+    try {
+      await api('/api/accesso/ospiti', 'POST', { nome: f.nome.trim(), pin: f.pin, scade });
+      toast('PIN ospite creato', 'ok', `${f.nome.trim()} · scade ${dataGg(scade)}`); ON = null; SUB = { k: 'osp' }; caricaOsp();
+    } catch (e) { return e.dati?.semplice || e.dati?.usato ? err('pin', e.message) : toast(e.message, 'err'); }
+    render();
+  },
+  ospRevoca(d) {
+    const o = OSP.find(x => x.id === Number(d.id));
+    conferma(`Il PIN di «${o.nome}» smette subito di funzionare${o.dispositivi ? ` e ${o.dispositivi === 1 ? 'il suo dispositivo viene scollegato' : 'i suoi dispositivi vengono scollegati'}` : ''}.`, async () => {
+      try { await api(`/api/accesso/ospiti/${o.id}/revoca`, 'POST'); toast('PIN ospite revocato'); } catch (e) { toast(e.message, 'err'); }
+      caricaOsp();
+    }, { titolo: 'Revocare il PIN ospite?', ok: 'Revoca', pericolo: true });
+  },
+  ospElimina(d) {
+    const o = OSP.find(x => x.id === Number(d.id));
+    conferma(`«${o.nome}» sparisce dall'elenco. Il registro conserva gli accessi.`, async () => {
+      try { await api(`/api/accesso/ospiti/${o.id}`, 'DELETE'); } catch (e) { toast(e.message, 'err'); }
+      caricaOsp();
+    }, { titolo: 'Eliminare il PIN ospite?', ok: 'Elimina', pericolo: true });
+  },
+  logFiltro(d) { if (LOGF === d.v) return; LOGF = d.v; LOG = []; LOGFINE = false; render(); caricaLog(); },
+  async pushSw() {
+    if (PUSH === 'nd') return toast('Servono HTTPS e, su iPhone, l\'app aggiunta alla Home', 'warn');
+    if (!PUSH) { await ACT.pushon(); return caricaPush(); }
+    try {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) { await api('/api/push/unsubscribe', 'POST', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      toast('Notifiche spente su questo dispositivo');
+    } catch (e) { toast(e.message, 'err'); }
+    caricaPush();
+  },
   close() { SHEET = null; render(); },
   spsheet(d) {
     const k = SPK[d.k];
@@ -995,7 +1243,17 @@ const ACT = {
   async pushtest() { try { await api('/api/push/test', 'POST'); toast('Notifica inviata'); } catch (e) { toast(e.message, 'err'); } },
 };
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a && !a.classList.contains('dis') && !a.closest('.dis') && ACT[a.dataset.a]) ACT[a.dataset.a](a.dataset, a); });
-document.addEventListener('input', (e) => { if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; });
+document.addEventListener('input', (e) => {
+  const fk = e.target.dataset.f;
+  if (fk) {            // moduli di Altro: si aggiorna solo lo stato (e il contatore), senza ridisegnare il campo
+    const [o, k] = fk.split('.'), f = o === 'CP' ? CP : ON; if (!f) return;
+    if (e.target.inputMode === 'numeric') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8);
+    f[k] = e.target.value; const c = document.querySelector(`[data-conta="${k}"]`); if (c) c.textContent = f[k].length ? `${f[k].length} di 8` : '';
+    if (f.err?.campo === k) { f.err = null; e.target.closest('.pf')?.classList.remove('err'); e.target.closest('.pf')?.nextElementSibling?.matches('.hint.err') && e.target.closest('.pf').nextElementSibling.remove(); }
+    if (o === 'ON' && k === 'data') render();
+    return;
+  }
+  if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; });
 
 // ---- accesso con PIN (server: src/accesso.js). Una risposta 401 con `accesso` apre la schermata PIN; dopo l'accesso
 // la richiesta riparte da sola e si resta nella vista di prima (lo stato dell'app non si tocca).
@@ -1013,9 +1271,10 @@ const SEMPLICE = ['PIN troppo semplice', 'Evita cifre tutte uguali o in sequenza
 let PIN = null, PIN_ATTESA = null;
 
 // Tutte le richieste fermate da una 401 aspettano la stessa promessa: si chiude quando il dispositivo è di nuovo collegato.
-function chiediPin(tipo) {
+// `scaduto` false: uscita voluta da Altro (niente avviso «Accesso scaduto»).
+function chiediPin(tipo, scaduto = true) {
   if (!PIN_ATTESA) PIN_ATTESA = new Promise(ok => {
-    PIN = { modo: tipo === 'primo' ? 'crea' : 'pin', cifre: '', primo: '', scaduto: !!CFG && tipo !== 'primo', fatto: ok };
+    PIN = { modo: tipo === 'primo' ? 'crea' : 'pin', cifre: '', primo: '', scaduto: scaduto && !!CFG && tipo !== 'primo', fatto: ok };
     document.body.classList.add('pinv'); chiudiToast(); disegnaPin(); statoPin();
   });
   return PIN_ATTESA;
@@ -1137,21 +1396,20 @@ async function caricaConfig() {
   CFG = await caricaConfig();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const t = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; if (TABS.includes(t)) TAB = t;   // la scheda giusta già dal primo disegno
-  await Promise.all([caricaStato(), caricaRun()]);
+  await Promise.all([caricaStato(), caricaRun(), caricaMe()]);
   try { SC = await api('/api/scenari'); } catch {}
   applicaRotta(); ROTTE_OK = true; history.replaceState(null, '', rotta()); render();
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro') caricaLog(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !PIN) { caricaStato(true); caricaRun(); } });
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
 })();
 
 // registro: carica le 30 voci successive quando si arriva in fondo alla finestra
-document.addEventListener('scroll', e => {
-  const b = e.target;
-  if (b.classList && b.classList.contains('logbox') && b.scrollTop + b.clientHeight >= b.scrollHeight - 40) altroLog();
-}, true);
+addEventListener('scroll', () => {
+  if (SUB?.k === 'reg' && innerHeight + scrollY >= document.documentElement.scrollHeight - 200) altroLog();
+}, { passive: true });
 
 document.getElementById('toast').addEventListener('click', chiudiToast);   // tocca per chiudere

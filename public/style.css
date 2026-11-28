@@ -213,3 +213,32 @@ body.pinv main,body.pinv #nav{display:none}
 .pin .avv.sc{margin-top:24px;padding:13px 14px;background:var(--card);border:1px solid var(--line)}.pin .avv.sc .ic{color:var(--warm)}.pin .avv.sc>div>b{font-size:14px}.pin .avv.sc p{color:var(--muted)}
 .pin .avv.sc+.dots,.pin .avv.of~.dots{margin-top:26px}
 @media(prefers-reduced-motion:reduce){.pin .dots.scuoti,.pin .spin{animation:none}}
+/* Altro: elenchi a righe, pagine Accesso, Cambia PIN, PIN ospiti, Notifiche, Registro (design I-*) */
+.panel.ls{padding:4px 0}.ls>.li+.li{border-top:1px solid var(--line)}
+.li{display:flex;gap:12px;align-items:center;width:100%;padding:12px 16px;text-align:left;color:inherit}.li.st0{padding:0}
+.li .ic{width:38px;height:38px;border-radius:12px;background:var(--card2);display:grid;place-items:center;flex:none;color:var(--text)}.li .ic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.li .ic.dg{background:color-mix(in srgb,var(--bad) 16%,var(--card2));color:var(--bad)}.li .ic.okc{background:color-mix(in srgb,var(--ok) 16%,var(--card2));color:var(--ok)}
+.li .m{flex:1;min-width:0}.li .m b{display:block;font-size:15px}.li .m span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.35}
+.li .ch{color:var(--muted);flex:none}.li .ch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.li.g{opacity:.55}
+.tg{font-size:11px;font-weight:700;padding:4px 9px;border-radius:8px;flex:none;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.tg.me{background:var(--card2);color:var(--text)}.tg.off{background:var(--card2);color:var(--muted)}
+.note.c{text-align:center;margin:18px 0 8px}
+.cta svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cta.o{background:transparent;color:var(--text);border:1px solid var(--line)}
+.cta.d{background:transparent;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 45%,transparent)}
+.pl{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:16px 4px 8px}
+.pf{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 6px 0 16px;min-height:52px}
+.pf.err{border-color:var(--bad)}.pf:focus-within{border-color:color-mix(in srgb,var(--text) 45%,transparent)}
+.pf input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:20px;letter-spacing:4px;padding:12px 0}.pf input.txt{font-size:16px;letter-spacing:0}
+.pf em{font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+.pf .eye{width:40px;height:40px;display:grid;place-items:center;color:var(--muted);flex:none}.pf .eye.on{color:var(--text)}.pf .eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hint{font-size:12px;color:var(--muted);margin:6px 4px 0;line-height:1.4}.hint.err{color:var(--bad);font-weight:600}
+.avw{display:flex;gap:12px;align-items:flex-start;margin-top:18px;padding:14px 16px;border-radius:18px;background:var(--wB);border:1px solid color-mix(in srgb,var(--wT) 35%,transparent)}
+.avw>svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wT);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}.avw b{font-size:14px;color:var(--wT)}.avw p{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+.pr{display:flex;gap:8px;align-items:flex-end}.pr>.pf{flex:1}.pr .pl{display:none}.pr .gen{width:auto;flex:none;margin:0;padding:0 16px;min-height:52px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{padding:10px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;font-weight:700;color:var(--muted)}.chips .on{color:var(--text);border-color:var(--text);background:var(--card2)}
+.panel.osp .of{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}.panel.osp .of span{flex:1}.panel.osp .of .cta{width:auto;margin:0;min-height:36px;padding:0 14px;border-radius:12px;font-size:13px}
+.sw.dis{opacity:.45}
+.panel.reg{padding:4px 12px}.lg .k.p{background:color-mix(in srgb,var(--m1) 16%,transparent);color:var(--m1)}.reg .lg time{width:46px}
+.pr{flex-wrap:wrap}.pr .hint{flex-basis:100%;order:3;margin-top:0}
+.pf input.nasc{-webkit-text-security:disc;text-security:disc}

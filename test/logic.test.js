@@ -94,6 +94,15 @@ test('valida: errori e normalizzazione', () => {
   assert.deepEqual(mant({ target: 20.5, spegni: true, temp: 25, ritorno: 18.5 }).fasi[0].mant, { target: 20.5, spegni: true, ritorno: 18.5 });   // si spegne: temp ignorata
   assert.throws(() => mant({ target: 20.5, spegni: true, ritorno: 21 }), /ritorno/);
 });
+test('valida: velocità ventola della fase (facoltativa, solo codici noti)', () => {
+  const note = { 11: 1 };
+  const sc = (f) => ({ nome: 'V', modo: 5, giorni: [1], unita: ['11'], fasi: [{ tipo: 'temp', inizio: '08:00', fino: '17:00', target: 20, ...f }, { tipo: 'off' }] });
+  assert.equal(L.valida(sc({ ventola: 2 }), note).fasi[0].ventola, 2);
+  assert.equal('ventola' in L.valida(sc({}), note).fasi[0], false);    // fasi salvate prima: nessun comando ventola
+  for (const v of [0, 5, '2', 2.5, true]) assert.throws(() => L.valida(sc({ ventola: v }), note), /ventilatore/);
+  const vent = L.valida({ ...sc({}), modo: 3, fasi: [{ tipo: 'vent', inizio: '08:00', fino: '17:00', ventola: 3 }] }, note);
+  assert.equal('ventola' in vent.fasi[0], false);                       // fasi senza temperatura: niente ventola
+});
 test('valida: fase notturna, oscillazione e limiti da config', () => {
   const note = { 11: 1 };
   const b = { nome: 'N', modo: 5, giorni: [1], unita: ['11'], fasi: [{ tipo: 'temp', inizio: '20:00', fino: '06:00', target: 20, oscillazione: true }, { tipo: 'off' }] };

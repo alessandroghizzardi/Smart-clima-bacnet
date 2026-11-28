@@ -1,6 +1,6 @@
 // Logica pura del motore scenari: nessun I/O, nessun orologio implicito → facile da testare.
 const { nonValido } = require('../errori');
-const { MODO_FASE, TIPO_MODO } = require('./nomi');
+const { MODO_FASE, TIPO_MODO, ventola: VENTOLA } = require('./nomi');
 // Modo: 5 = riscaldamento, 1 = raffrescamento. "Meglio" = più caldo in riscaldamento, più freddo in raffrescamento.
 
 const RISC = 5;
@@ -96,6 +96,10 @@ function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
     const o = { tipo: 'temp', nome: String(f.nome || `Fase ${i + 1}`), fino: ora(f.fino, `fase ${i + 1}`), target: num(f.target, `fase ${i + 1}`) };
     if (i === 0) o.inizio = ora(f.inizio, 'inizio');
     if (f.oscillazione !== undefined && f.oscillazione !== null) o.oscillazione = !!f.oscillazione;
+    if (f.ventola !== undefined && f.ventola !== null) {                        // facoltativa: le fasi salvate prima non ce l'hanno
+      if (!Number.isInteger(f.ventola) || !Object.hasOwn(VENTOLA, f.ventola)) throw nonValido(`Fase ${i + 1}: velocità del ventilatore non valida`);
+      o.ventola = f.ventola;
+    }
     if (f.mant) {
       const spegni = !!f.mant.spegni;                                                   // "si spegne": nessun setpoint di mantenimento
       const m = spegni ? { target: num(f.mant.target, 'target mantenimento'), spegni: true, ritorno: num(f.mant.ritorno, 'ritorno al programma') }

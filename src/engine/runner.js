@@ -56,7 +56,8 @@ async function passo(r, sc) {
       const d = L.decidiUnita(fase, sc.modo, s.temp, r.unita[u]);
       nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}) };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
-        : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}) };
+        : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
+          ...(fase.ventola !== undefined ? { ventola: fase.ventola } : {}) };
     }
     r.unita = nuoveUnita;
   }

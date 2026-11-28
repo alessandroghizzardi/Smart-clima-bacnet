@@ -408,6 +408,8 @@ const giorniTxt = (s) => GG_ORD.filter(g => s.giorni.includes(g)).map(g => GG[g]
 const inizioFase = (sc, i) => i === 0 ? sc.fasi[0].inizio : sc.fasi[i - 1].fino;
 const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso' };
 const etichettaFase = (modo, f) => NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
+// Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
+const ventFase = (f) => !NO_T[f.tipo] && VENT[f.ventola] ? VENT[f.ventola].toLowerCase() : '';
 const rigaFase = (r) => r.inAttesa ? `In attesa del prossimo avvio${r.prossimoAvvio ? ` · ${r.prossimoAvvio.oggi ? 'oggi' : GG[r.prossimoAvvio.giorno]} alle ${r.prossimoAvvio.ora}` : ''}`
   : r.fase >= 0 ? `Fase ${r.fase + 1} di ${r.nFasi} · ${esc(r.faseNome)}` : 'In attesa del primo controllo';
 // Scheda dello scenario attivo. Home (estesa=false): tocco = scheda dello scenario. Scenari (estesa=true): con giorni, fine fase e pulsanti.
@@ -438,7 +440,7 @@ function vScd() {
   const tl = sc.fasi.map((p, i) => {
     const stato = run ? (i === RUN.fase ? 'now' : i < RUN.fase ? 'ok' : '') : '', dt = stato === 'ok' ? ico14('check') : p.tipo === 'off' ? ico14('power') : i + 1;
     if (p.tipo === 'off') return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>Spegni impianto</b><span class="s">alle ${inizioFase(sc, i)}</span></div>`;
-    return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>${esc(p.nome)}</b><span class="s">${inizioFase(sc, i)} → ${p.fino} · ${etichettaFase(sc.modo, p)}</span>
+    return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>${esc(p.nome)}</b><span class="s">${inizioFase(sc, i)} → ${p.fino} · ${etichettaFase(sc.modo, p)}${ventFase(p) ? ` · vent. ${ventFase(p)}` : ''}</span>
       <div class="chs">${stato === 'now' ? '<span class="chp c">In corso</span>' : ''}${mantChip(p, true)}</div></div>`;
   }).join('');
   const dal = RUN.avviato ? `${GG[new Date(RUN.avviato).getDay()].toLowerCase()} ${hm(RUN.avviato)}` : '';
@@ -549,7 +551,7 @@ async function caricaAmbienti() {
 
 // ---- creazione / modifica scenario (4 passi)
 // Fasi di partenza di un nuovo scenario: una fase di giorno nel tipo della modalità, poi lo spegnimento.
-const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: false }) }, { tipo: 'off' }];
+const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: false, ventola: 4 }) }, { tipo: 'off' }];
 // sc + duplica: copia di uno scenario esistente, non salvata finché non si preme Salva.
 function nuovoWz(sc, duplica = false) {
   const tutte = CFG.unita.map(u => u.id);
@@ -599,7 +601,7 @@ function vWiz() {
     b = `<div class="note" style="margin:0 4px 12px">${GG_ORD.filter(g => w.giorni.includes(g)).map(g => GG[g]).join(' · ')}. La prima fase parte all’ora che scegli; ogni altra parte quando finisce la precedente.</div>
     <div class="panel" style="--c:${c};padding:12px 14px"><div class="day">${seg}</div><div class="day-h"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
     <div class="lb">Fasi</div>
-    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · giorno dopo' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
+    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · giorno dopo' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
     <button class="add" style="--c:${c}" data-a="wzadd">${I(IC.plus)}Aggiungi fase</button>
     <div class="note">Le fasi possono attraversare la mezzanotte (es. dalle 20:00 alle 06:00). Per spegnere l'impianto aggiungi la fase «Spento».</div>`;
   } else {
@@ -607,7 +609,7 @@ function vWiz() {
     b = `<div class="panel" style="--c:${c}"><div class="sc2" style="--c:${c};border:0;padding:0;margin:0;cursor:default"><div class="ico">${I(IC[w.modo])}</div><div><b style="font-size:19px">${esc(w.nome || 'Senza nome')}</b><span>${MODI_LUNGO[w.modo]} · ${gg} · dalle ${w.fasi[0].inizio}</span></div><button class="ed" data-a="wzstep" data-s="1" aria-label="Modifica">${I(IC.edit)}</button></div>
     <div class="lb" style="margin:16px 0 6px">Impianti</div><div style="font-size:14px;font-weight:600">${esc(nomeGruppoDi(w.unita))} · ${w.unita.length} unità</div>
     <div class="lb" style="margin:14px 0 6px">Fasi</div>
-    <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
+    <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${ventFase(f) ? ` · vent. ${ventFase(f)}` : ''}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
     ${CFG.scrittura ? '' : '<div class="note">Con la scrittura disattivata lo scenario si salva ma non invia comandi: per farlo partire attiva prima la scrittura.</div>'}`;
   }
   const foot = w.step < 4 ? `${w.step > 1 ? '<button class="cta g" data-a="wzprev">Indietro</button>' : ''}<button class="cta" style="--c:${c}" data-a="wznext">Avanti${w.step === 2 ? ` · ${w.unita.length} unità` : ''}</button>`
@@ -690,6 +692,7 @@ function vFase() {
   <div class="panel" style="--c:${c}"><div class="t"><b>Temperatura target</b></div>${bst(p.target, 'phtarget')}</div>
   <div class="dtr"><label class="fld"><small>Dalle</small>${i === 0 ? `<input type="time" data-m="ph.inizio" value="${p.inizio}">` : `<b style="font-size:18px">${wzInizio(w, i)}</b>`}</label><label class="fld"><small>Fino alle</small><input type="time" data-m="ph.fino" value="${p.fino}"></label></div>
   ${notaNotte(w, p, i)}
+  <div class="lb">Ventilatore</div>${seg(Object.entries(VENT), p.ventola ?? 4, 'phvent')}
   <div class="lb">Oscillazione</div>${oscSeg(!!p.oscillazione, 'phosc')}
   <div class="lb">Opzionale</div><div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
   ${p.mant ? mantPannello(p, risc, c) : ''}
@@ -700,7 +703,7 @@ function wzBody() {
   const w = S.wz, f = w.fasi.map((p, i) => {
     if (p.tipo === 'off') return { tipo: 'off' };
     if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino }; if (i === 0) v.inizio = p.inizio; return v; }
-    const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione };
+    const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
     if (i === 0) o.inizio = p.inizio; if (p.mant) o.mant = { ...p.mant }; return o;
   });
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, giorni: w.giorni, unita: w.unita, fasi: f };
@@ -900,7 +903,7 @@ const ACT = {
     // verso uno scenario Vent./Deum. le fasi a temperatura diventano di quel tipo; all'indietro tornano a temperatura
     const w = S.wz, prima = TIPO_MODO[w.modo], ora = TIPO_MODO[Number(d.v)]; w.modo = Number(d.v);
     if (ora) w.fasi.forEach(f => { if (f.tipo === 'temp') f.tipo = ora; });
-    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: false }); });
+    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: false, ventola: 4 }); });
     render();
   },
 
@@ -919,11 +922,11 @@ const ACT = {
   },
   wzadd() {
     const w = S.wz, temp = w.fasi.filter(f => f.tipo !== 'off'), ult = temp[temp.length - 1], ini = ult ? ult.fino : '08:00', t = w.modo === 5 ? 20 : 24;
-    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: false };
+    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: false, ventola: 4 };
     SUB = { k: 'ph', i: temp.length, nuova: true }; scrollTo(0, 0); render();
   },
-  wzed(d) { const i = Number(d.i), f = S.wz.fasi[i]; S.ph = JSON.parse(JSON.stringify({ mant: null, oscillazione: false, fino: hhmm(minuti(wzInizio(S.wz, i)) + 240), ...f, inizio: i === 0 ? f.inizio : wzInizio(S.wz, i) })); SUB = { k: 'ph', i }; scrollTo(0, 0); render(); },
-  phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); },
+  wzed(d) { const i = Number(d.i), f = S.wz.fasi[i]; S.ph = JSON.parse(JSON.stringify({ mant: null, oscillazione: false, ventola: 4, fino: hhmm(minuti(wzInizio(S.wz, i)) + 240), ...f, inizio: i === 0 ? f.inizio : wzInizio(S.wz, i) })); SUB = { k: 'ph', i }; scrollTo(0, 0); render(); },
+  phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
   phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d)); render(); },
   phmant() { const p = S.ph; p.mant = p.mant ? null : mantIniziale(p.target, S.wz.modo === 5); render(); },
   mttarget(d) { S.ph.mant.target = clamp(S.ph.mant.target + Number(d.d)); render(); },
@@ -942,7 +945,7 @@ const ACT = {
       if (!p.fino) return toast('Scegli l\'ora di fine', 'warn');
       if (i === 0 && !p.inizio) return toast('Scegli l\'ora di inizio', 'warn');
       if (!NO_T[p.tipo] && p.mant) { const e = mantErrore(p, w.modo === 5); if (e) return toast(e, 'warn'); }
-      const o = { ...p }; if (NO_T[o.tipo]) { delete o.target; delete o.mant; delete o.oscillazione; } if (i > 0) delete o.inizio; if (!o.mant) delete o.mant;
+      const o = { ...p }; if (NO_T[o.tipo]) { delete o.target; delete o.mant; delete o.oscillazione; delete o.ventola; } if (i > 0) delete o.inizio; if (!o.mant) delete o.mant;
       if (nuova) { const k = w.fasi.findIndex(f => f.tipo === 'off'); w.fasi.splice(k < 0 ? w.fasi.length : k, 0, o); } else w.fasi[i] = o;
     }
     SUB = { k: 'wiz' }; scrollTo(0, 0); render();

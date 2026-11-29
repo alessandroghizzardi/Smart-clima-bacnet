@@ -5,7 +5,7 @@ Object.assign(process.env, { MOCK: 'on', CONFIG_ESEMPIO: 'on', DB_PATH: path.joi
 
 const test = require('node:test'), assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
-const { migra, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI } = require('../src/db');
+const { migra, MIGRAZIONI, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI } = require('../src/db');
 
 const nuovoDb = () => { const d = new DatabaseSync(':memory:'); d.exec('CREATE TABLE t (a INTEGER)'); return d; };
 const versione = (d) => d.prepare('PRAGMA user_version').get().user_version;
@@ -58,4 +58,28 @@ test('copia giornaliera: una al giorno, tiene le ultime', () => {
   const copia = new DatabaseSync(path.join(CARTELLA_BACKUP, file.at(-1)));
   assert.ok(copia.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='readings'").get().n);
   copia.close();
+});
+
+test('migrazione 3 (Programma): la run attiva porta i suoi giorni in calendario, il resto si azzera', () => {
+  const d = new DatabaseSync(':memory:');
+  d.exec(`CREATE TABLE scenari (id INTEGER PRIMARY KEY, nome TEXT, giorni TEXT);
+    CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT);
+    INSERT INTO scenari VALUES (1, 'Attivo', '[1,3,9]'), (2, 'Altro', '[2]');`);
+  const kv = (k, v) => d.prepare('INSERT INTO kv VALUES (?, ?)').run(k, JSON.stringify(v));
+  kv('run', { scenario_id: 1, nome: 'Attivo', fase: 0, avviato: 123 }); kv('auto:2', { data: 'x' }); kv('altro', 1);
+  MIGRAZIONI[2](d);
+  assert.deepEqual(d.prepare('SELECT scenario_id, giorno FROM calendario ORDER BY giorno').all().map(r => [r.scenario_id, r.giorno]), [[1, 1], [1, 3]]);
+  assert.deepEqual(d.prepare('SELECT k FROM kv ORDER BY k').all().map(r => r.k), ['altro', 'run:1']);
+  const r = JSON.parse(d.prepare("SELECT v FROM kv WHERE k='run:1'").get().v);
+  assert.deepEqual([r.data, r.fase, r.avviato], [null, -1, 123]);
+  assert.deepEqual(d.prepare('SELECT DISTINCT giorni FROM scenari').all().map(x => x.giorni), ['[]']);
+});
+
+test('migrazione 3 senza run attiva: calendario vuoto', () => {
+  const d = new DatabaseSync(':memory:');
+  d.exec("CREATE TABLE scenari (id INTEGER PRIMARY KEY, nome TEXT, giorni TEXT); CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT); INSERT INTO scenari VALUES (1, 'A', '[1]');");
+  d.prepare('INSERT INTO kv VALUES (?, ?)').run('run', JSON.stringify({ scenario_id: 1, concluso: true }));
+  MIGRAZIONI[2](d);
+  assert.equal(d.prepare('SELECT COUNT(*) n FROM calendario').get().n, 0);
+  assert.equal(d.prepare("SELECT COUNT(*) n FROM kv").get().n, 0);
 });

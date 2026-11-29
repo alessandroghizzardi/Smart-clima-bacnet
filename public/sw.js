@@ -9,7 +9,7 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = { titolo: '{{NOME}}', testo: '' }; try { d = e.data.json(); } catch { /* notifica senza dati */ }
-  // `vai`: pagina da aprire toccando la notifica (solo un percorso dell'app, es. «#/scenari/3»)
+  // `vai`: pagina da aprire toccando la notifica (solo un percorso dell'app, es. «#/programma/3»)
   const vai = typeof d.vai === 'string' && /^#\/[a-z0-9/]*$/.test(d.vai) ? d.vai : '';
   e.waitUntil(self.registration.showNotification(d.titolo, { body: d.testo, icon: '/icon-192.png', badge: '/icon-192.png', data: { vai } }));
 });

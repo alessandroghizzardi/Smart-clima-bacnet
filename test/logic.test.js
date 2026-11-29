@@ -13,12 +13,18 @@ test('confini: la fase dopo mezzanotte finisce il giorno dopo', () => {
   assert.deepEqual(c[1], { inizio: m(22), fine: 1440 + m(6) });
   assert.equal(c[2].inizio, 1440 + m(6));
 });
-test('faseCorrente', () => {
-  assert.equal(L.faseCorrente(sc, m(7)), -1);
-  assert.equal(L.faseCorrente(sc, m(9)), 0);
-  assert.equal(L.faseCorrente(sc, m(23)), 1);
-  assert.equal(L.faseCorrente(sc, 1440 + m(7)), 2);
-  assert.equal(L.faseCorrente(sc, m(9), 1), 1);            // salto alla fase 2
+test('faseCiclica: la giornata gira su 24 ore, la coda notturna vale anche il primo giorno', () => {
+  assert.equal(L.confini(sc)[2].fine, 1440 + m(8));        // «Spegni impianto» dura fino alla prima fase del giorno dopo
+  assert.equal(L.faseCiclica(sc, m(7)), 2);                // 07:00: ancora «Spegni impianto» del giro di ieri
+  assert.equal(L.faseCiclica(sc, m(9)), 0);
+  assert.equal(L.faseCiclica(sc, m(23)), 1);
+  assert.equal(L.faseCiclica(sc, m(3)), 1);                // 03:00: coda notturna della fase 2
+  const corto = { fasi: [{ tipo: 'temp', inizio: '07:00', fino: '12:00', target: 20 }] };
+  assert.equal(L.faseCiclica(corto, m(6)), -1);
+  assert.equal(L.faseCiclica(corto, m(13)), -1);
+  assert.equal(L.minutoInFase(sc, 1, m(3)), 1440 + m(3));
+  assert.equal(L.durata(sc), 1440 - 120);
+  assert.deepEqual(L.unitaComuni({ unita: ['11', '12'] }, { unita: ['12', '13'] }), ['12']);
 });
 test('senza mantenimento: salita finché non raggiunge il target, poi target', () => {
   const f = { ...sc.fasi[0], mant: null };
@@ -80,7 +86,8 @@ test('valida: errori e normalizzazione', () => {
   const note = { 11: 1, 12: 1 };
   const ok = { nome: 'X', modo: 5, giorni: [5, 6], unita: ['11'], fasi: [{ tipo: 'temp', inizio: '08:00', fino: '22:00', target: 20 }, { tipo: 'off' }] };
   assert.equal(L.valida(ok, note).fasi.length, 2);
-  assert.throws(() => L.valida({ ...ok, giorni: [] }, note), /giorno/);
+  assert.equal('giorni' in L.valida(ok, note), false);    // i giorni stanno nel calendario
+  assert.throws(() => L.valida({ ...ok, fasi: [{ ...ok.fasi[0], fino: '07:00' }, { tipo: 'temp', fino: '09:00', target: 18 }] }, note), /24 ore/);
   assert.throws(() => L.valida({ ...ok, unita: ['99'] }, note), /non fa parte/);
   assert.throws(() => L.valida({ ...ok, fasi: [{ tipo: 'off' }] }, note), /prima fase/);
   assert.throws(() => L.valida({ ...ok, fasi: [{ ...ok.fasi[0], target: 30 }] }, note), /16–26/);
@@ -108,9 +115,9 @@ test('valida: fase notturna, oscillazione e limiti da config', () => {
   const b = { nome: 'N', modo: 5, giorni: [1], unita: ['11'], fasi: [{ tipo: 'temp', inizio: '20:00', fino: '06:00', target: 20, oscillazione: true }, { tipo: 'off' }] };
   const v = L.valida(b, note);
   assert.equal(v.fasi[0].oscillazione, true);
-  assert.deepEqual(L.confini(v).map(x => x.fine), [30 * 60, Infinity]);
-  assert.equal(L.faseCorrente(v, 23 * 60), 0);
-  assert.equal(L.faseCorrente(v, 31 * 60), 1);
+  assert.deepEqual(L.confini(v).map(x => x.fine), [30 * 60, 44 * 60]);
+  assert.equal(L.faseCiclica(v, 23 * 60), 0);
+  assert.equal(L.faseCiclica(v, 7 * 60), 1);
   assert.throws(() => L.valida({ ...b, fasi: [{ ...b.fasi[0], target: 24 }] }, note, { min: 16, max: 22 }), /16–22/);
 });
 

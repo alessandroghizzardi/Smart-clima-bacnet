@@ -1,76 +1,273 @@
-// Motore scenari, validazioni del server e pulizia del DB contro l'impianto simulato (nessun socket BACnet).
+// Motore del Programma (calendario, più scenari al giorno), validazioni del server e pulizia del DB contro l'impianto simulato
+// (nessun socket BACnet). L'orologio è finto: ogni test dice che giorno e che ora sono.
 const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clima-test-'));
 Object.assign(process.env, { MOCK: 'on', CONFIG_ESEMPIO: 'on', DB_PATH: path.join(dir, 'test.db'), MOCK_OFFLINE: 'off' });
 
 const test = require('node:test'), assert = require('node:assert/strict');
+const clock = require('../src/clock');
 const plant = require('../src/mock-plant');
+const push = require('../src/push');
 const repo = require('../src/repo/scenari');
+const calendario = require('../src/repo/calendario');
+const interruzioni = require('../src/repo/interruzioni');
 const runner = require('../src/engine/runner');
-const { db, kvSet, addLog, pota, CONSERVA_GIORNI } = require('../src/db');
+const { db, addLog, pota, CONSERVA_GIORNI } = require('../src/db');
 const { comandoValido } = require('../src/server');
 const { pulisci } = require('../src/push');
 const { limita } = require('../src/engine/logic');
 
-const scenario = (fasi = [{ tipo: 'temp', inizio: '00:00', fino: '23:59', target: 20 }, { tipo: 'off' }]) =>
-  repo.crea({ nome: 'Prova', modo: 5, giorni: [0, 1, 2, 3, 4, 5, 6], gruppo: null, unita: ['11', '12'], fasi });
-const pulito = () => { kvSet('run', null); plant._offline(false); };
+// Orologio finto: «lunedì 30 novembre 2026, 08:12» → a('2026-11-30', '08:12').
+let ora = null;
+clock.adesso = () => ({ ...ora });
+const a = (data, hhmm) => { ora = { data, ora: hhmm, giorno: new Date(data + 'T12:00:00Z').getUTCDay() }; };
+const LUN = '2026-11-30', MAR = '2026-12-01', VEN = '2026-12-04', SAB = '2026-12-05', DOM = '2026-12-06', LUN2 = '2026-12-07';
+
+// Comandi inviati all'impianto e notifiche, registrati per i controlli.
+const inviati = [], notifiche = [];
+for (const k of ['accendi', 'imposta', 'modo', 'ventola', 'oscillazione']) {
+  const f = plant[k]; plant[k] = async (u, v) => { await f(u, v); inviati.push([k, u, v]); };
+}
+push.invia = async (...x) => { notifiche.push(x); return 0; };
+const unitaComandate = () => [...new Set(inviati.map(c => c[1]))].sort();
+const svuota = () => { inviati.length = 0; notifiche.length = 0; };
+
+const temp = (inizio, fino, target, extra = {}) => ({ tipo: 'temp', ...(inizio ? { inizio } : {}), fino, target, ...extra });
+const crea = (nome, unita, fasi, giorni = []) => {
+  const id = repo.crea({ nome, modo: 5, gruppo: null, unita, fasi });
+  if (giorni.length) calendario.attiva(id, giorni);
+  return id;
+};
+// Giorno PT: 07:00–12:00 a 20°, 12:00–19:00 a 19°. Sera P1: 17:00–23:30 a 20°. Unità diverse.
+const giornoPT = (giorni = [1, 2, 3, 4, 5]) => crea('Giorno PT', ['11', '12'], [temp('07:00', '12:00', 20), temp(null, '19:00', 19)], giorni);
+const seraP1 = (giorni = [1, 2, 3, 4, 5]) => crea('Sera P1', ['13', '14'], [temp('17:00', '23:30', 20)], giorni);
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-test.beforeEach(pulito);
-
-test('avvio con impianto offline: errore IMPIANTO e nessuno scenario attivo', async () => {
-  const id = scenario(); plant._offline(true);
-  await assert.rejects(runner.avvia(id), e => e.code === 'IMPIANTO');
-  assert.equal(runner.situazione().attivo, false);
+test.beforeEach(async () => {
+  db.exec("DELETE FROM calendario; DELETE FROM interruzioni; DELETE FROM scenari; DELETE FROM kv WHERE k LIKE 'run:%'");
+  plant._offline(false);
+  for (const u of plant.unita()) { await plant.accendi(u, false); await plant.imposta(u, 19); await plant.modo(u, 5); }
+  a(LUN, '08:12'); svuota();
 });
 
-test('avvio riuscito e doppio avvio rifiutato', async () => {
-  const id = scenario();
-  assert.deepEqual(await runner.avvia(id), { avviso: null });
-  assert.equal(runner.situazione().attivo, true);
-  await assert.rejects(runner.avvia(id), e => e.code === 'CONFLITTO');
-});
-
-test('stop con impianto offline: lo scenario si chiude comunque e avvisa', async () => {
-  await runner.avvia(scenario()); plant._offline(true);
-  const r = await runner.ferma({ spegni: true });
-  assert.match(r.avviso, /non risponde/);
-  assert.equal(runner.situazione().attivo, false);
-});
-
-test('notifiche del motore: nessuna all\'avvio a mano, fine del ciclo con il link allo scenario', async (t) => {
-  const push = require('../src/push'), inviate = [];
-  t.mock.method(push, 'invia', async (...a) => { inviate.push(a); return 0; });
-  const id = scenario(); await runner.avvia(id);
-  assert.deepEqual(inviate, []);
-  await runner.salta(1);
-  assert.deepEqual(inviate, [['«Prova» · ciclo terminato', 'Unità spente · In attesa del prossimo avvio', `#/scenari/${id}`]]);
-});
-
-test('salto di fase: fase fuori intervallo e scenario eliminato', async () => {
-  const id = scenario(); await runner.avvia(id);
-  await assert.rejects(runner.salta(9), e => e.code === 'VALIDAZIONE');
-  await assert.rejects(runner.salta('1'), e => e.code === 'VALIDAZIONE');
-  repo.elimina(id);
-  await assert.rejects(runner.salta(0), e => e.code === 'NON_TROVATO');
-  assert.equal(runner.situazione().attivo, false);
-});
-
-test('situazione con fase salvata fuori intervallo: solo la parte base', async () => {
-  const id = scenario(); await runner.avvia(id);
-  kvSet('run', { ...runner.run(), fase: 7 });
-  const s = runner.situazione();
-  assert.equal(s.attivo, true); assert.equal(s.fase, undefined);
-});
-
-test('il motore lavora senza modalità: il ciclo invia i comandi, nessuna pausa', async () => {
-  const id = scenario(); await runner.avvia(id);
-  const voluto = plant._stato()['11'].setpoint;
-  await plant.imposta('11', voluto + 3);   // qualcuno ha cambiato il setpoint a mano
+test('lunedì con due scenari: uno in corso, uno in attesa, poi tutti e due; comandi solo alle proprie unità', async () => {
+  const pt = giornoPT(), p1 = seraP1();
   await runner.tick();
-  assert.equal(plant._stato()['11'].setpoint, voluto);   // il ciclo lo riporta a quello dello scenario
-  assert.equal('inPausa' in runner.situazione(), false);
+  assert.deepEqual(unitaComandate(), ['11', '12']);
+  let s = runner.situazione();
+  assert.deepEqual(s.inCorsoOggi.map(b => [b.nome, b.stato]), [['Giorno PT', 'in_corso'], ['Sera P1', 'attesa']]);
+  assert.equal(s.inCorsoOggi[0].finoAlle, '12:00');
+  assert.equal(s.inCorsoOggi[0].poi.target, 19);
+  assert.equal(s.inCorsoOggi[1].parteAlle, '17:00');
+  assert.deepEqual(s.libereOggi.length, 9);
+  assert.equal(runner.run(p1).fase, -1);                    // in attesa: la run c'è, senza fase e senza comandi
+  a(LUN, '12:30'); await runner.tick();                     // Giorno PT passa a 19°
+  svuota(); a(LUN, '17:00'); await runner.tick();
+  assert.deepEqual(unitaComandate(), ['13', '14']);
+  s = runner.situazione();
+  assert.deepEqual(s.inCorsoOggi.map(b => b.stato), ['in_corso', 'in_corso']);
+  assert.equal(runner.run(pt).fase, 1);
+  assert.deepEqual(s.settimana.totali, [0, 4, 4, 4, 4, 4, 0]);
+});
+
+test('giornata ciclica Ven–Dom: il primo giorno entra la coda notturna, a cavallo della mezzanotte la fase continua senza comandi', async () => {
+  const fasi = [temp('06:30', '08:00', 16), temp(null, '20:00', 20), temp(null, '23:00', 16), { tipo: 'vent', nome: 'Notte', fino: '06:30' }];
+  const id = crea('A', ['11', '12'], fasi, [5, 6, 0]);
+  a(VEN, '00:00'); await runner.tick();
+  assert.equal(runner.run(id).fase, 3);
+  assert.ok(inviati.some(c => c[0] === 'modo' && c[2] === 3));     // ventilazione
+  a(VEN, '23:00'); await runner.tick();
+  const avviato = runner.run(id).avviato;
+  svuota(); a(SAB, '00:05'); await runner.tick();
+  assert.deepEqual(inviati, []);
+  assert.deepEqual(notifiche, []);
+  assert.equal(runner.run(id).avviato, avviato);                 // stessa run, nessuna ripartenza
+  assert.equal(runner.run(id).data, SAB);
+});
+
+test('mezzanotte: lo scenario di ieri che oggi non gira spegne le sue unità; il nuovo comanda solo dalla sua prima fase', async () => {
+  const sa = crea('A', ['11', '12'], [temp('08:00', '23:00', 20)], [0]);
+  const sb = crea('B', ['11', '12'], [temp('07:00', '19:00', 21)], [1]);
+  a(DOM, '22:00'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, true);
+  svuota(); a(LUN2, '00:00'); await runner.tick();
+  assert.equal(runner.run(sa), null);
+  assert.deepEqual(inviati.map(c => c[0] + c[1] + c[2]), ['accendi11false', 'accendi12false']);
+  assert.deepEqual(notifiche[0].slice(0, 2), ['«A» · finito', 'Oggi non è in calendario: 2 unità spente']);
+  assert.equal(runner.run(sb).fase, -1);
+  svuota(); a(LUN2, '07:00'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, true);
+  assert.equal(plant._stato()['11'].setpoint, 21);
+});
+
+test('mezzanotte: un\'unità che passa da A a B riceve prima la fine di A, poi i comandi di B; le altre si spengono', async () => {
+  crea('A', ['11', '12', '13'], [temp('08:00', '23:30', 20)], [0]);
+  const c = crea('C', ['13'], [temp('22:00', '06:00', 18)], [1]);
+  a(DOM, '23:00'); await runner.tick();
+  svuota(); a(LUN2, '00:00'); await runner.tick();
+  assert.equal(runner.run(c).fase, 0);                          // la coda 00:00–06:00 di C entra subito
+  const spenti = inviati.filter(x => x[0] === 'accendi' && x[2] === false).map(x => x[1]);
+  assert.deepEqual(spenti, ['11', '12']);                       // 13 non si spegne: la prende C
+  assert.equal(plant._stato()['13'].acceso, true);
+  assert.equal(plant._stato()['13'].setpoint, 18);
+});
+
+test('dopo l\'ultima fase la run resta senza fase e il giorno dopo riprende all\'orario, senza ripartenze', async () => {
+  const id = giornoPT([1, 2]);
+  await runner.tick();
+  const avviato = runner.run(id).avviato;
+  svuota(); a(LUN, '20:00'); await runner.tick();
+  assert.equal(runner.run(id).fase, -1);
+  assert.deepEqual(notifiche.map(x => x[0]), ['«Giorno PT» · fasi di oggi finite']);
+  assert.equal(runner.situazione().inCorsoOggi[0].stato, 'finito');
+  svuota(); a(MAR, '00:00'); await runner.tick();
+  assert.deepEqual(inviati, []);                                // gira anche martedì: niente spegnimento a mezzanotte
+  a(MAR, '07:05'); await runner.tick();
+  assert.equal(runner.run(id).avviato, avviato);
+  assert.deepEqual(notifiche.map(x => x[0]), ['«Giorno PT» · fase 1 di 2']);
+  assert.equal(notifiche[0][2], `#/programma/${id}`);
+});
+
+test('Interrompi oggi: si fermano tutti, il calendario resta, domani si riparte; spegne solo se richiesto', async () => {
+  const pt = giornoPT(), p1 = seraP1();
+  await runner.tick(); svuota();
+  assert.deepEqual(await runner.interrompiOggi({ spegni: false }), { avviso: null });
+  assert.deepEqual(inviati, []);
+  assert.deepEqual(runner.runs(), []);
+  assert.deepEqual(calendario.giorniDi(pt), [1, 2, 3, 4, 5]);
+  let s = runner.situazione();
+  assert.deepEqual(s.inCorsoOggi, []);
+  assert.deepEqual(s.interrottiOggi.map(x => [x.nome, x.ora]), [['Giorno PT', '08:12'], ['Sera P1', '08:12']]);
+  a(LUN, '17:30'); await runner.tick();
+  assert.deepEqual(runner.runs(), []);                           // un riavvio o il timer non li fanno ripartire
+  a(MAR, '07:10'); await runner.tick();
+  assert.deepEqual(runner.runs().map(r => r.scenario_id).sort(), [pt, p1].sort());
+  assert.deepEqual(interruzioni.interrotti(LUN), []);           // righe dei giorni passati pulite
+  svuota(); await runner.interrompiOggi({ spegni: true });
+  assert.deepEqual(inviati.filter(c => c[0] === 'accendi').map(c => c[1]), ['11', '12']);   // 13 e 14 (in attesa) erano già spente
+  s = runner.situazione();
+  assert.equal(s.libereOggi.length, 13);
+  assert.match(notifiche.at(-1)[1], /«Giorno PT» e «Sera P1» · unità spente/);
+});
+
+test('Interrompi oggi dal dettaglio: si ferma solo quello scenario', async () => {
+  const pt = giornoPT(), p1 = seraP1();
+  a(LUN, '18:00'); await runner.tick();
+  await runner.interrompiOggi({ ids: [pt] });
+  assert.deepEqual(runner.runs().map(r => r.scenario_id), [p1]);
+  await assert.rejects(runner.interrompiOggi({ ids: [pt] }), e => e.code === 'CONFLITTO');   // già interrotto
+});
+
+test('Interrompi tutto: calendario vuoto, scenari salvati', async () => {
+  giornoPT(); seraP1();
+  await runner.tick(); svuota();
+  await runner.interrompiTutto({ spegni: true });
+  assert.deepEqual(calendario.leggi(), []);
+  assert.equal(repo.elenco().length, 2);
+  assert.deepEqual(runner.runs(), []);
+  assert.equal(plant._stato()['11'].acceso, false);
+});
+
+test('Cancella scenario: in corso si ferma (e spegne solo se richiesto); le caselle si svuotano', async () => {
+  const pt = giornoPT(), p1 = seraP1([3]);
+  await runner.tick(); svuota();
+  await runner.cancellaScenario(pt, { spegni: false });
+  assert.deepEqual(inviati, []);
+  assert.equal(runner.run(pt), null);
+  assert.deepEqual(calendario.leggi().map(c => c.scenario_id), [p1]);
+  await runner.cancellaScenario(p1, { spegni: true });          // non in corso oggi: nessun comando
+  assert.deepEqual(inviati, []);
+  assert.deepEqual(calendario.leggi(), []);
+  await assert.rejects(runner.cancellaScenario(p1), e => e.code === 'NON_TROVATO');
+});
+
+test('casella di oggi: accendere fa partire subito, spegnere uno scenario in corso chiede che fare delle unità', async () => {
+  const pt = giornoPT([2]);
+  await runner.casella(pt, 1, true);
+  assert.equal(runner.run(pt).fase, 0);
+  assert.deepEqual(unitaComandate(), ['11', '12']);
+  await assert.rejects(runner.casella(pt, 1, false), e => e.code === 'CONFLITTO' && e.dati.chiedi === 'ferma' && e.dati.unita === 2);
+  svuota(); await runner.casella(pt, 1, false, { spegni: false });
+  assert.deepEqual(inviati, []);
+  assert.equal(runner.run(pt), null);
+  assert.deepEqual(calendario.giorniDi(pt), [2]);
+  await runner.casella(pt, 3, true);                            // un altro giorno: nessun comando ora
+  assert.deepEqual(inviati, []);
+  await assert.rejects(runner.casella(pt, 9, true), e => e.code === 'VALIDAZIONE');
+});
+
+test('casella con unità già usate: 409 «conflitto», poi «Metti nuovo» toglie il vecchio solo nei giorni scelti', async () => {
+  const p1 = seraP1([1, 5]);
+  const notte = crea('Notte camere', ['13', '15'], [temp('21:00', '07:00', 18)]);
+  await assert.rejects(runner.casella(notte, 5, true), e => {
+    assert.equal(e.dati.chiedi, 'conflitto');
+    assert.deepEqual(e.dati.altri, [{ id: p1, nome: 'Sera P1', unita: ['13'] }]);
+    assert.match(e.message, /venerdì un'unità di «Notte camere» è già in «Sera P1»/);
+    return true;
+  });
+  assert.deepEqual(calendario.giorniDi(notte), []);
+  assert.deepEqual((await runner.risolvi(notte, [5], 'vecchio')).tolti, []);
+  const r = await runner.risolvi(notte, [5], 'nuovo');
+  assert.deepEqual(r.tolti, [{ giorno: 5, scenario_id: p1, nome: 'Sera P1' }]);
+  assert.deepEqual(calendario.giorniDi(p1), [1]);
+  assert.deepEqual(calendario.giorniDi(notte), [5]);
+  const riga = (id) => runner.situazione().settimana.righe.find(x => x.scenario_id === id).caselle;
+  assert.deepEqual(riga(p1), ['lib', 'on', 'lib', 'lib', 'lib', 'occ', 'lib']);
+});
+
+test('modifica delle unità in conflitto col calendario: 409 «conflitto_unita», con togliDa salva e toglie quei giorni', async () => {
+  const p1 = seraP1([1, 3]);
+  crea('Deumidifica', ['25'], [{ tipo: 'deum', inizio: '22:00', fino: '06:30' }], [3]);
+  const nuovo = { ...repo.trova(p1), unita: ['13', '14', '25'] };
+  await assert.rejects(runner.aggiornaScenario(p1, nuovo), e => e.dati.chiedi === 'conflitto_unita' && e.dati.giorni.join() === '3');
+  assert.deepEqual(repo.trova(p1).unita, ['13', '14']);
+  assert.deepEqual((await runner.aggiornaScenario(p1, nuovo, [3])).tolti, [3]);
+  assert.deepEqual(repo.trova(p1).unita, ['13', '14', '25']);
+  assert.deepEqual(calendario.giorniDi(p1), [1]);
+});
+
+test('Salta alla fase: solo in avanti, solo per lo scenario indicato, poi l\'orario riprende', async () => {
+  const pt = giornoPT();
+  await assert.rejects(runner.salta(pt), e => e.code === 'CONFLITTO');     // non ancora partito
+  await runner.tick();
+  await runner.salta(pt);
+  assert.equal(runner.run(pt).fase, 1);
+  assert.equal(plant._stato()['11'].setpoint, 19);
+  await assert.rejects(runner.salta(pt, 0), e => e.code === 'VALIDAZIONE');
+  await assert.rejects(runner.salta(pt, 9), e => e.code === 'VALIDAZIONE');
+  a(LUN, '13:00'); await runner.tick();
+  assert.equal(runner.run(pt).salto, undefined);
+});
+
+test('impianto che non risponde: lo scenario non parte e riprova al controllo dopo', async () => {
+  const pt = giornoPT(); plant._offline(true);
+  const e = await runner.casella(pt, 1, false).catch(x => x);    // non è in corso: nessuna domanda
+  assert.deepEqual(e, { avviso: null });
+  const r = await runner.casella(pt, 1, true);
+  assert.match(r.avviso, /non risponde/);
+  assert.equal(runner.run(pt), null);
+  assert.equal(runner.situazione().inCorsoOggi[0].stato, 'avvio');
+  plant._offline(false); await runner.tick();
+  assert.equal(runner.run(pt).fase, 0);
+});
+
+test('il ciclo riporta il setpoint dello scenario se qualcuno lo cambia a mano', async () => {
+  giornoPT(); await runner.tick();
+  await plant.imposta('11', 23);
+  await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 20);
+});
+
+test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le unità come sono', async () => {
+  const id = crea('S', ['11'], [temp('07:00', '19:00', 20), { tipo: 'off' }], [1]);
+  await runner.tick();
+  a(LUN, '19:00'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, false);
+  assert.equal(runner.situazione().inCorsoOggi[0].nomeFase, 'Spegni impianto');
+  await plant.accendi('11', true); svuota();
+  a(LUN, '21:00'); await runner.tick();
+  assert.deepEqual(inviati, []);
+  assert.equal(runner.run(id).fase, 1);
 });
 
 test('azioni in parallelo passano in coda, una alla volta', async () => {

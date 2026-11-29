@@ -13,7 +13,7 @@ PRAGMA busy_timeout=3000;
 CREATE TABLE IF NOT EXISTS readings (ts INTEGER NOT NULL, unit TEXT NOT NULL, temp REAL, setpoint REAL, acceso INTEGER, modo INTEGER, allarme INTEGER);
 CREATE INDEX IF NOT EXISTS idx_readings ON readings(unit, ts);
 CREATE INDEX IF NOT EXISTS idx_readings_ts ON readings(ts);
--- scenari a fasi (modo: 1 raffrescamento, 5 riscaldamento; giorni/unita/fasi sono JSON)
+-- scenari a fasi (modo: 1 raffrescamento, 5 riscaldamento; giorni/unita/fasi sono JSON; giorni dismessa dalla migrazione 3)
 CREATE TABLE IF NOT EXISTS scenari (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, modo INTEGER NOT NULL, giorni TEXT NOT NULL, gruppo TEXT, unita TEXT NOT NULL, fasi TEXT NOT NULL, creato INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, sub TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS log (ts INTEGER NOT NULL, tipo TEXT, testo TEXT);
@@ -72,6 +72,28 @@ const MIGRAZIONI = [
     CREATE INDEX idx_sessioni_pin ON sessioni(pin_id);
     CREATE TABLE tentativi (indirizzo TEXT PRIMARY KEY, errori INTEGER NOT NULL DEFAULT 0, ultimo INTEGER NOT NULL DEFAULT 0, bloccato_fino INTEGER NOT NULL DEFAULT 0);
   `),
+  // 3 · Programma: i giorni passano dallo scenario al calendario settimanale; più scenari al giorno su unità diverse.
+  //     In calendario va solo lo scenario della run attiva (gli altri non partivano da soli e restano senza caselle);
+  //     la run unica `run` diventa `run:<id>`; scenari.giorni resta ma vale '[]'; via le vecchie chiavi `auto:<id>`.
+  (d) => {
+    d.exec(`
+      CREATE TABLE calendario (scenario_id INTEGER NOT NULL REFERENCES scenari(id) ON DELETE CASCADE,
+        giorno INTEGER NOT NULL CHECK (giorno BETWEEN 0 AND 6), PRIMARY KEY (scenario_id, giorno));
+      CREATE TABLE interruzioni (scenario_id INTEGER NOT NULL REFERENCES scenari(id) ON DELETE CASCADE,
+        data TEXT NOT NULL, ora TEXT, PRIMARY KEY (scenario_id, data));
+    `);
+    const riga = d.prepare("SELECT v FROM kv WHERE k = 'run'").get(), run = riga && JSON.parse(riga.v);
+    const sc = run && !run.concluso && d.prepare('SELECT id, giorni FROM scenari WHERE id = ?').get(run.scenario_id);
+    if (sc) {
+      const giorni = JSON.parse(sc.giorni).map(Number).filter(g => Number.isInteger(g) && g >= 0 && g <= 6);
+      for (const g of giorni) d.prepare('INSERT OR IGNORE INTO calendario (scenario_id, giorno) VALUES (?, ?)').run(sc.id, g);
+      // data null: il motore riprende lo scenario se gira oggi, altrimenti lo chiude senza comandi
+      const nuovo = { scenario_id: sc.id, nome: run.nome, data: null, fase: -1, unita: {}, avviato: run.avviato || Date.now(), ultimo_controllo: run.ultimo_controllo || null };
+      d.prepare('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)').run('run:' + sc.id, JSON.stringify(nuovo));
+    }
+    d.prepare("DELETE FROM kv WHERE k = 'run' OR k LIKE 'auto:%'").run();
+    d.prepare("UPDATE scenari SET giorni = '[]'").run();
+  },
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;
@@ -112,4 +134,4 @@ const pota = (ora = Date.now()) => {
   return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes) };
 };
 
-module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI, migra, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI };
+module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI, migra, MIGRAZIONI, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI };

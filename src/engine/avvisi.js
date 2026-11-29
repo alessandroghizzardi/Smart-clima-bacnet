@@ -15,16 +15,16 @@ function descriviFase(sc, i) {
 
 const elenco = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
 
-// prima/dopo: { fase, unita: { id: { stato, setpoint, spento } }, inAttesa }. nomeUnita(id) → nome leggibile.
+// prima/dopo: { fase, unita: { id: { stato, setpoint, spento } } }; fase -1 = nessuna fase in corso. nomeUnita(id) → nome leggibile.
 // Ritorna [{ titolo, testo }]: al massimo una notifica per tipo di evento in un ciclo (le unità si raggruppano).
 function eventi(sc, prima, dopo, nomeUnita) {
   const titolo = (t) => `«${sc.nome}» · ${t}`;
-  if (!prima.inAttesa && dopo.inAttesa) {          // fine del ciclo (fase «Spegni impianto» o ultima fase finita)
-    const spento = sc.fasi[dopo.fase]?.tipo === 'off';
-    return [{ titolo: titolo('ciclo terminato'), testo: `${spento ? 'Unità spente · ' : ''}In attesa del prossimo avvio` }];
+  if (dopo.fase !== prima.fase) {
+    if (dopo.fase >= 0) return [{ titolo: titolo(`fase ${dopo.fase + 1} di ${sc.fasi.length}`), testo: descriviFase(sc, dopo.fase) }];
+    if (prima.fase >= 0 && sc.fasi[prima.fase]?.tipo !== 'off') return [{ titolo: titolo('fasi di oggi finite'), testo: 'Le unità restano come sono fino alla prossima fase' }];
+    return [];
   }
-  if (prima.fase < 0) return [];                   // avvio: lo segnala chi avvia (o la ripartenza)
-  if (dopo.fase !== prima.fase) return [{ titolo: titolo(`fase ${dopo.fase + 1} di ${sc.fasi.length}`), testo: descriviFase(sc, dopo.fase) }];
+  if (dopo.fase < 0) return [];
   const fase = sc.fasi[dopo.fase], out = [], entrate = [], uscite = [];
   for (const [id, d] of Object.entries(dopo.unita || {})) {
     const p = prima.unita?.[id]; if (!p) continue;  // nessuno stato precedente (lettura mancante): niente da confrontare
@@ -40,6 +40,17 @@ function eventi(sc, prima, dopo, nomeUnita) {
   return out;
 }
 
-const ripartenza = (sc) => ({ titolo: `«${sc.nome}» · riparte`, testo: `Fase 1 di ${sc.fasi.length} · ${descriviFase(sc, 0)}` });
+// Partito da calendario (solo se c'è già una fase in corso: prima della prima fase avvisa il cambio di fase).
+const avvio = (sc, i) => ({ titolo: `«${sc.nome}» · partito`, testo: `Da calendario · Fase ${i + 1} di ${sc.fasi.length} · ${descriviFase(sc, i)}` });
+// Mezzanotte: lo scenario di ieri oggi non è in calendario e le sue unità si spengono.
+const fineGiorno = (sc, spente) => ({ titolo: `«${sc.nome}» · finito`, testo: `Oggi non è in calendario: ${spente === 1 ? '1 unità spenta' : `${spente} unità spente`}` });
+// Azioni dall'app che fermano scenari: 'oggi' (Interrompi oggi), 'tutto' (Interrompi tutto), 'cancellato'.
+function interruzione(ambito, nomi, spento) {
+  const chi = nomi.length ? elenco(nomi.map(x => `«${x}»`)) : 'Nessuno scenario';
+  const unita = spento ? 'unità spente' : 'unità lasciate come sono';
+  if (ambito === 'oggi') return { titolo: 'Interrotto per oggi', testo: `${chi} · ${unita}. Domani si riparte come da calendario` };
+  if (ambito === 'tutto') return { titolo: 'Calendario svuotato', testo: `${chi} ${nomi.length > 1 ? 'fermati' : 'fermo'} · ${unita}` };
+  return { titolo: `${chi} · cancellato`, testo: spento ? 'Scenario eliminato, unità spente' : 'Scenario eliminato' };
+}
 
-module.exports = { eventi, ripartenza, descriviFase };
+module.exports = { eventi, avvio, fineGiorno, interruzione, descriviFase };

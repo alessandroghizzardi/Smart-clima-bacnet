@@ -134,22 +134,47 @@ app.put('/api/ambienti/:id', wrap((req, res) => {
 }));
 app.delete('/api/ambienti/:id', wrap((req, res) => { if (!repoAmbienti.trova(req.params.id)) throw nonTrovato(AMBIENTE_SPARITO); repoAmbienti.elimina(req.params.id); res.json({ ok: true }); }));
 
-// ---- scenari a fasi e motore
+// ---- scenari a fasi, calendario (Programma) e motore
+// Le azioni che toccano calendario e scenari in corso passano dal blocco esclusivo del runner.
+// `avviso` = fatto, ma con qualche comando non riuscito. Un 409 con `chiedi` vuol dire «serve una scelta»: la UI apre il foglio giusto.
+const situazione = (extra = {}) => ({ ...runner.situazione(), ...extra });
+const dopoSpegni = (spegni) => { if (spegni) poller.leggi(false).catch(() => {}); };
+const siNo = (v) => v === undefined ? undefined : v === true || v === 1 || v === '1' || v === 'true';
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
-app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, cfg.setpoint)) })));
-app.put('/api/scenari/:id', wrap((req, res) => {
+app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, cfg.setpoint)) })));   // solo «Salva»: lo scenario nasce senza giorni
+app.put('/api/scenari/:id', wrap(async (req, res) => {
   if (!repoScenari.trova(req.params.id)) throw nonTrovato(SCENARIO_SPARITO);
-  repoScenari.aggiorna(req.params.id, logic.valida(req.body, noteUnita, cfg.setpoint)); res.json({ ok: true });
+  const e = await runner.aggiornaScenario(Number(req.params.id), logic.valida(req.body, noteUnita, cfg.setpoint), req.body.togliDa);
+  res.json({ ok: true, tolti: e.tolti });
 }));
-app.delete('/api/scenari/:id', wrap((req, res) => {
-  const r = runner.run(); if (r && !r.concluso && String(r.scenario_id) === req.params.id) throw conflitto('Lo scenario è in corso: interrompilo prima di eliminarlo');
-  repoScenari.elimina(req.params.id); res.json({ ok: true });
+app.delete('/api/scenari/:id', wrap(async (req, res) => {
+  const spegni = siNo(req.query.spegni) === true, e = await runner.cancellaScenario(Number(req.params.id), { spegni });
+  dopoSpegni(spegni); res.json(situazione({ avviso: e.avviso }));
+}));
+app.get('/api/calendario', (req, res) => res.json(runner.situazione().settimana));
+app.put('/api/calendario/:id/:giorno', wrap(async (req, res) => {
+  if (typeof req.body.attiva !== 'boolean') throw nonValido('Casella non valida: ricarica la pagina e riprova');
+  const spegni = siNo(req.body.spegni), e = await runner.casella(Number(req.params.id), req.params.giorno, req.body.attiva, { spegni });
+  dopoSpegni(spegni); res.json(situazione({ avviso: e.avviso }));
+}));
+app.post('/api/calendario/risolvi', wrap(async (req, res) => {
+  const e = await runner.risolvi(Number(req.body.scenario_id), req.body.giorni, req.body.tieni);
+  res.json(situazione({ avviso: e.avviso, tolti: e.tolti }));
 }));
 app.get('/api/run', (req, res) => res.json(runner.situazione()));
-// Avvio, stop e salto passano dal blocco esclusivo del runner; `avviso` = fatto, ma con qualche comando non riuscito.
-app.post('/api/run/start', wrap(async (req, res) => { const e = await runner.avvia(Number(req.body.id), { sostituisci: !!req.body.sostituisci }); res.json({ ...runner.situazione(), avviso: e.avviso }); }));
-app.post('/api/run/stop', wrap(async (req, res) => { const e = await runner.ferma({ spegni: !!req.body.spegni }); poller.leggi(false).catch(() => {}); res.json({ ...runner.situazione(), avviso: e.avviso }); }));
-app.post('/api/run/salta', wrap(async (req, res) => { await runner.salta(Number(req.body.fase)); res.json(runner.situazione()); }));
+app.post('/api/run/interrompi', wrap(async (req, res) => {
+  const { ambito, scenario_id } = req.body || {}, spegni = siNo(req.body?.spegni) === true;
+  let e;
+  if (ambito === 'oggi') e = await runner.interrompiOggi({ ids: scenario_id === undefined || scenario_id === null ? undefined : [Number(scenario_id)], spegni });
+  else if (ambito === 'tutto') e = await runner.interrompiTutto({ spegni });
+  else throw nonValido('Scegli cosa interrompere: oggi o tutto');
+  dopoSpegni(spegni); res.json(situazione({ avviso: e.avviso }));
+}));
+app.post('/api/run/salta', wrap(async (req, res) => {
+  const f = req.body.fase;
+  await runner.salta(Number(req.body.scenario_id), f === undefined || f === null ? undefined : Number(f));
+  res.json(runner.situazione());
+}));
 
 // ---- notifiche push
 app.post('/api/push/subscribe', wrap((req, res) => { push.salva(req.body); res.json({ ok: true }); }));

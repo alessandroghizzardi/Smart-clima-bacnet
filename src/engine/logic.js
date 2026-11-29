@@ -16,29 +16,39 @@ function limita(t, { min, max }) {
   return arrotonda(Math.min(max, Math.max(min, n)));
 }
 
-// Confini delle fasi in minuti dalla mezzanotte del giorno di avvio. Ogni "fino" è dopo il precedente (se no, giorno dopo).
+// Confini delle fasi in minuti dalla mezzanotte. Ogni "fino" è dopo il precedente (se no, giorno dopo: fine > 1440).
 // Le fasi 'vent' e 'deum' (solo ventilazione / deumidificazione) hanno orario ma nessuna temperatura.
-// L'ultima fase di tipo 'off' non ha orario proprio: inizia quando finisce la precedente.
+// L'ultima fase di tipo 'off' («Spegni impianto») non ha orario proprio: va dalla fine della precedente fino alla
+// prima fase del giorno dopo (la giornata è ciclica: le fasi durano in tutto al massimo 24 ore).
 function confini(scenario) {
-  const out = []; let t = minuti(scenario.fasi[0].inizio);
+  const out = [], primo = minuti(scenario.fasi[0].inizio); let t = primo;
   for (const f of scenario.fasi) {
     const inizio = t;
-    if (f.tipo === 'off') { out.push({ inizio, fine: Infinity }); continue; }
+    if (f.tipo === 'off') { out.push({ inizio, fine: primo + 1440 }); continue; }
     let fine = minuti(f.fino); while (fine <= t) fine += 1440; t = fine;
     out.push({ inizio, fine });
   }
   return out;
 }
 
-// Indice della fase attiva ora (nowMin = minuti dalla mezzanotte del giorno di avvio), o -1 se non ancora iniziata,
-// o fasi.length se conclusa (nessuna fase 'off' e tempo scaduto).
-function faseCorrente(scenario, nowMin, minFase = 0) {
+// Giornata ciclica: indice della fase attiva al minuto `minOggi` (0–1439) di un giorno in cui lo scenario gira,
+// o -1 se nessuna fase copre quell'ora (nessun comando). Conta anche la coda notturna di una fase che passa
+// la mezzanotte (es. 00:00–06:30 della fase 23:00–06:30): vale anche il primo giorno in cui lo scenario gira.
+function faseCiclica(scenario, minOggi) {
   const c = confini(scenario);
-  if (nowMin < c[0].inizio) return -1;
-  let i = c.findIndex(x => nowMin >= x.inizio && nowMin < x.fine);
-  if (i === -1) i = c.length;
-  return Math.max(i, Math.min(minFase, scenario.fasi.length - 1));
+  for (const m of [minOggi, minOggi + 1440]) {
+    const i = c.findIndex(x => m >= x.inizio && m < x.fine);
+    if (i !== -1) return i;
+  }
+  return -1;
 }
+// Minuto della giornata dello scenario che corrisponde a `minOggi` per la fase i (stessa scala di confini).
+const minutoInFase = (scenario, i, minOggi) => { const c = confini(scenario)[i]; return minOggi >= c.inizio && minOggi < c.fine ? minOggi : minOggi + 1440; };
+// Durata complessiva delle fasi con orario, in minuti.
+const durata = (scenario) => { const c = confini(scenario).filter((x, i) => scenario.fasi[i].tipo !== 'off'); return c.length ? c.at(-1).fine - c[0].inizio : 0; };
+
+// Unità che due scenari hanno in comune (un'unità può stare in un solo scenario al giorno).
+const unitaComuni = (a, b) => a.unita.filter(u => b.unita.includes(u));
 
 const raggiunto = (modo, temp, obiettivo) => modo === RISC ? temp >= obiettivo : temp <= obiettivo;
 
@@ -78,7 +88,6 @@ function comandi(unitaId, letto, voluto) {
 function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
   const nome = String(b.nome || '').trim(); if (!nome) throw nonValido('Dai un nome allo scenario');
   const modo = Number(b.modo); if (![1, 2, 3, 5].includes(modo)) throw nonValido('Scegli la modalità dello scenario: riscaldamento, raffrescamento, ventilazione o deumidificazione');
-  const giorni = [...new Set((b.giorni || []).map(Number))].filter(g => g >= 0 && g <= 6).sort(); if (!giorni.length) throw nonValido('Scegli almeno un giorno');
   const unita = [...new Set((b.unita || []).map(String))]; if (!unita.length) throw nonValido('Scegli almeno un\'unità');
   unita.forEach(u => { if (!unitaNote[u]) throw nonValido(`L'unità ${u} non fa parte dell'impianto: ricarica la pagina e riprova`); });
   if (!Array.isArray(b.fasi) || !b.fasi.length) throw nonValido('Aggiungi almeno una fase');
@@ -112,7 +121,9 @@ function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
     }
     return o;
   });
-  return { nome, modo, giorni, gruppo: b.gruppo ? String(b.gruppo) : null, unita, fasi };
+  const v = { nome, modo, gruppo: b.gruppo ? String(b.gruppo) : null, unita, fasi };
+  if (durata(v) > 1440) throw nonValido('Le fasi superano le 24 ore: la giornata si ripete, quindi l\'ultima fase deve finire entro l\'inizio della prima');
+  return v;
 }
 
-module.exports = { MODO_FASE, TIPO_MODO, RISC, minuti, hhmm, arrotonda, limita, confini, faseCorrente, decidiUnita, comandi, valida, raggiunto };
+module.exports = { MODO_FASE, TIPO_MODO, RISC, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

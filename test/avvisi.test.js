@@ -1,6 +1,6 @@
 // Notifiche del motore scenari (src/engine/avvisi.js): solo regole pure, nessun invio.
 const test = require('node:test'), assert = require('node:assert/strict');
-const { eventi, ripartenza, descriviFase } = require('../src/engine/avvisi');
+const { eventi, avvio, fineGiorno, interruzione, descriviFase } = require('../src/engine/avvisi');
 
 const sc = {
   nome: 'Inverno', modo: 5,
@@ -12,13 +12,14 @@ const sc = {
 };
 const nomi = { 11: 'Camera 1', 12: 'Cucina', 13: 'Bagno' };
 const n = (id) => nomi[id];
-const run = (fase, unita = {}, inAttesa = false) => ({ fase, unita, inAttesa });
+const run = (fase, unita = {}) => ({ fase, unita });
 
 test('descrizione delle fasi', () => {
   assert.equal(descriviFase(sc, 0), 'Giorno · 20,5 °C fino alle 22:00');
   assert.equal(descriviFase(sc, 1), 'Notte · ventilazione fino alle 06:30');
   assert.equal(descriviFase(sc, 2), 'Spegni impianto: unità spente');
-  assert.deepEqual(ripartenza(sc), { titolo: '«Inverno» · riparte', testo: 'Fase 1 di 3 · Giorno · 20,5 °C fino alle 22:00' });
+  assert.deepEqual(avvio(sc, 0), { titolo: '«Inverno» · partito', testo: 'Da calendario · Fase 1 di 3 · Giorno · 20,5 °C fino alle 22:00' });
+  assert.deepEqual(fineGiorno(sc, 1), { titolo: '«Inverno» · finito', testo: 'Oggi non è in calendario: 1 unità spenta' });
 });
 
 test('cambio fase: una notifica, niente eventi per unità', () => {
@@ -26,8 +27,8 @@ test('cambio fase: una notifica, niente eventi per unità', () => {
   assert.deepEqual(ev, [{ titolo: '«Inverno» · fase 2 di 3', testo: 'Notte · ventilazione fino alle 06:30' }]);
 });
 
-test('avvio a mano: nessuna notifica', () => {
-  assert.deepEqual(eventi(sc, run(-1), run(0, { 11: { stato: 'mant' } }), n), []);
+test('prima fase della giornata (da nessuna fase): avvisa il cambio di fase', () => {
+  assert.deepEqual(eventi(sc, run(-1), run(0, { 11: { stato: 'mant' } }), n), [{ titolo: '«Inverno» · fase 1 di 3', testo: 'Giorno · 20,5 °C fino alle 22:00' }]);
 });
 
 test('unità in mantenimento e di nuovo a regime, raggruppate', () => {
@@ -46,8 +47,14 @@ test('mantenimento «si spegne» e nessun evento senza cambiamenti o senza stato
   assert.deepEqual(eventi(sc, run(0, {}), run(0, { 11: { stato: 'mant' } }), n), []);
 });
 
-test('fine del ciclo: una sola notifica, anche con la fase «Spegni impianto»', () => {
-  assert.deepEqual(eventi(sc, run(1), run(2, {}, true), n), [{ titolo: '«Inverno» · ciclo terminato', testo: 'Unità spente · In attesa del prossimo avvio' }]);
-  assert.deepEqual(eventi(sc, run(1), run(1, {}, true), n), [{ titolo: '«Inverno» · ciclo terminato', testo: 'In attesa del prossimo avvio' }]);
-  assert.deepEqual(eventi(sc, run(2, {}, true), run(2, {}, true), n), []);
+test('fasi di oggi finite: una notifica, ma non dopo «Spegni impianto» (già avvisato entrando)', () => {
+  assert.deepEqual(eventi(sc, run(1), run(-1), n), [{ titolo: '«Inverno» · fasi di oggi finite', testo: 'Le unità restano come sono fino alla prossima fase' }]);
+  assert.deepEqual(eventi(sc, run(2), run(-1), n), []);
+  assert.deepEqual(eventi(sc, run(-1), run(-1), n), []);
+});
+
+test('interruzioni dall\'app', () => {
+  assert.deepEqual(interruzione('oggi', ['A', 'B'], true), { titolo: 'Interrotto per oggi', testo: '«A» e «B» · unità spente. Domani si riparte come da calendario' });
+  assert.deepEqual(interruzione('tutto', ['A'], false), { titolo: 'Calendario svuotato', testo: '«A» fermo · unità lasciate come sono' });
+  assert.deepEqual(interruzione('cancellato', ['A'], false), { titolo: '«A» · cancellato', testo: 'Scenario eliminato' });
 });

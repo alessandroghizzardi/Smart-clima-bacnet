@@ -463,7 +463,7 @@ function bannerScen(b, tap = true) {
   const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
   const testa = (st) => `<div class="bt"><span>${I(IC[b.modo])} ${MODI_LUNGO[b.modo]}</span><span class="live"><i></i>${st}</span></div>`;
   const att = `style="--c:var(--c${b.modo})"${tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button"` : ''}`, go = tap ? `<div class="go">${I(IC.chev)}</div>` : '';
-  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}</div>`;
+  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}${b.aMano ? `<span class="chp">${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''}</div>`;
   if (b.stato === 'in_corso') {
     const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : '';
     return `<div class="ban${tap ? ' tap' : ''}" ${att}>${testa('In corso')}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(b.nomeFase)}</span></div>${go}</div>${chips}
@@ -541,8 +541,11 @@ function vScd() {
     : b ? bannerScen(b, false) : '';
   const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
   const fermo = b ? '' : `<div class="nonav"><span class="pl"><i></i>${int ? `Interrotto oggi alle ${int.ora}` : 'Oggi non è in corso'}</span><p>${int ? 'Da domani riparte come da calendario. ' : ''}${cal} Per cambiare i giorni tocca le sue caselle nel calendario, in Programma.</p></div>`;
-  const nPrinc = run ? b.unita.filter(u => u.stato !== 'mant').length : 0;
-  const adesso = !run || f.tipo === 'off' ? '' : `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px"><div class="lg"${m ? '' : ' style="border:0"'}><time>${nPrinc}</time><span class="k">Principale</span><span>${f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''}</span></div>${m ? `<div class="lg" style="border:0"><time>${b.inMantenimento}</time><span class="k">Mantenim.</span><span>${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°</span></div>` : ''}</div>`;
+  const nPrinc = run ? b.unita.filter(u => u.stato !== 'mant' && !u.aMano).length : 0;
+  const righe = !run || f.tipo === 'off' ? [] : [[nPrinc, 'Principale', f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''],
+    ...(m ? [[b.inMantenimento, 'Mantenim.', `${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°`]] : []),
+    ...(b.aMano ? [[b.aMano, 'A mano', `Spente · rientrano al cambio di fase o se le riaccendi`]] : [])];
+  const adesso = righe.length ? `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px">${righe.map(([n, k, t], i) => `<div class="lg"${i === righe.length - 1 ? ' style="border:0"' : ''}><time>${n}</time><span class="k">${k}</span><span>${t}</span></div>`).join('')}</div>` : '';
   const sotto = `${MODI_LUNGO[sc.modo]} · ${sc.unita.length} unità${run ? ' · oggi in corso' : b ? ' · oggi in programma' : ''}`;
   const salta = run && b.fase < nTemp.length ? `<button class="cta g" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.right)}Salta alla fase ${b.fase + 2}</button>` : '';
   return `${wh(sc.nome, sotto)}

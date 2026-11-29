@@ -22,6 +22,9 @@ Ogni fase ha: nome, temperatura target, 'fino a' (ora) e, a scelta, oscillazione
 ## Fase 'Spegni impianto'
 È un tipo di fase (ON/OFF nell'editor): nessun orario di fine, nessun target. Può essere una sola e l'ultima; parte quando finisce la fase precedente e spegne tutte le unità dello scenario. Lo scenario resta «di oggi» con le fasi finite (banner «finito»); il giorno dopo riparte solo se è in calendario. Se l'ultima fase è a orario e finisce senza «Spegni impianto», le unità restano come sono fino a mezzanotte: lì vale la regola della giornata (senza scenario si spengono).
 
+## Unità spente a mano
+Nelle fasi a temperatura, Vent. e Deum. il ciclo da 5 minuti distingue **spenta a mano** da **spenta dal programma**. Se un'unità accesa in questa fase risulta spenta senza che l'abbia spenta il programma (dall'app, dal comando a muro o da AC Smart), resta spenta fino al **cambio di fase**: lì rientra con la fase nuova. Se qualcuno la riaccende prima, rientra subito nel programma (setpoint e modalità della fase). Le unità spente dal mantenimento «si spegne» o da «Spegni impianto» non contano come spente a mano. Nel dettaglio dello scenario compaiono in «Unità adesso» come «A mano», nel banner come «N spente a mano»; ogni passaggio finisce nel registro. Lo stato (`accese`, `mano`) è nella run e sopravvive al riavvio.
+
 ## Mantieni temperatura (opzionale, per fase)
 Un solo flag nell'editor della fase, con tre soglie. Esempio riscaldamento, programma 20,0°: **target 20,5** · **mantenimento 18,0** · **ritorno 18,5**.
 - Finché la stanza (temperatura letta dalla singola unità) è sotto il target, l'unità segue il programma (20,0°).

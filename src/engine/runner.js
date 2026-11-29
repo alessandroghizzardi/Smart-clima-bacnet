@@ -74,9 +74,11 @@ function faseDi(r, sc, n) {
 // Un passo su uno scenario: sceglie la fase e invia i comandi alle sue unità (run `r` modificato sul posto, non salvato).
 // Senza fase (prima della prima o dopo l'ultima senza «Spegni impianto») non manda nulla: le unità restano come sono.
 // «Spegni impianto» spegne una volta all'ingresso nella fase (ritenta solo i comandi non riusciti), poi lascia stare.
+// Spenta a mano: un'unità che in questa fase era accesa e adesso risulta spenta, senza che l'abbia spenta il programma,
+// resta spenta fino al cambio di fase; se qualcuno la riaccende rientra subito nel programma.
 async function passoImpianto(r, sc, n, stato) {
   const i = faseDi(r, sc, n);
-  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; }
+  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; r.accese = []; r.mano = []; }
   r.ultimo_controllo = Date.now();
   if (i === -1) { r.unita = {}; return { comandi: [] }; }
   const fase = sc.fasi[i], piano = {};
@@ -87,13 +89,15 @@ async function passoImpianto(r, sc, n, stato) {
     r.spento = esito.comandi.every(c => c.ok);
     return esito;
   }
+  const mano = aMano(r, sc, stato);
   if (L.MODO_FASE[fase.tipo]) {                    // ventilazione / deumidificazione: accende e imposta la modalità, niente setpoint
-    for (const u of sc.unita) if (stato[u]) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
+    for (const u of sc.unita) if (stato[u] && !mano.has(u)) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
     r.unita = {};
   } else {
     const nuoveUnita = {};
     for (const u of sc.unita) {
       const s = stato[u]; if (!s) continue;
+      if (mano.has(u)) continue;
       const d = L.decidiUnita(fase, sc.modo, s.temp, r.unita?.[u]);
       nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}) };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
@@ -102,7 +106,28 @@ async function passoImpianto(r, sc, n, stato) {
     }
     r.unita = nuoveUnita;
   }
-  return eseguiPiano(piano, stato, `scenario "${sc.nome}" fase ${i + 1}`);
+  const esito = await eseguiPiano(piano, stato, `scenario "${sc.nome}" fase ${i + 1}`);
+  const accese = new Set(r.accese);                 // accese o spente dal programma: non contano come «a mano»
+  for (const c of esito.comandi) if (c.cosa === 'power' && c.ok) { if (c.a === 'on') accese.add(c.unita); else accese.delete(c.unita); }
+  r.accese = [...accese];
+  return esito;
+}
+
+// Aggiorna r.accese / r.mano con lo stato letto e ritorna le unità spente a mano (da lasciare stare).
+function aMano(r, sc, stato) {
+  const accese = new Set(r.accese || []), mano = new Set(r.mano || []);
+  for (const u of sc.unita) {
+    const s = stato[u]; if (!s) continue;
+    if (s.acceso) {
+      accese.add(u);
+      if (mano.delete(u)) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} riaccesa a mano, rientra nel programma`);
+    } else if (accese.has(u)) {
+      accese.delete(u); mano.add(u);
+      addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} spenta a mano, resta spenta fino al cambio di fase`);
+    }
+  }
+  r.accese = [...accese]; r.mano = [...mano];
+  return mano;
 }
 
 // Decisione del giorno (da chiamare solo dentro `esclusivo`). Prima le fermate, poi avvii e continuazioni:
@@ -281,9 +306,9 @@ const salta = (id, fase) => esclusivo(async () => {
 // Banner di uno scenario di oggi (vedi situazione).
 function banner(sc, r, n) {
   const min = L.minuti(n.ora), c = L.confini(sc);
-  const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}) }));
+  const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}), ...(r?.mano?.includes(id) ? { aMano: true } : {}) }));
   const base = { scenario_id: sc.id, nome: sc.nome, modo: sc.modo, zona: sc.gruppo, nFasi: sc.fasi.length, nUnita: sc.unita.length,
-    unita, inMantenimento: unita.filter(u => u.stato === 'mant').length, spente: unita.filter(u => u.spento).length,
+    unita, inMantenimento: unita.filter(u => u.stato === 'mant').length, spente: unita.filter(u => u.spento).length, aMano: unita.filter(u => u.aMano).length,
     ultimo_controllo: r?.ultimo_controllo || null, avviato: r?.avviato || null };
   const i = r ? r.fase : -1;
   if (i >= 0 && i < sc.fasi.length) {

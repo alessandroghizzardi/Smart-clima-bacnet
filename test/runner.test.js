@@ -258,6 +258,40 @@ test('il ciclo riporta il setpoint dello scenario se qualcuno lo cambia a mano',
   assert.equal(plant._stato()['11'].setpoint, 20);
 });
 
+test('spenta a mano: resta spenta fino al cambio di fase; riaccesa a mano rientra nel programma', async () => {
+  const id = giornoPT(); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, true);
+  await plant.accendi('11', false); svuota();
+  a(LUN, '08:17'); await runner.tick();
+  a(LUN, '08:22'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, false);
+  assert.deepEqual(inviati.filter(c => c[1] === '11'), []);
+  assert.equal(runner.situazione().inCorsoOggi[0].aMano, 1);
+  a(LUN, '12:00'); await runner.tick();                         // cambio di fase: rientra
+  assert.equal(plant._stato()['11'].acceso, true);
+  assert.equal(plant._stato()['11'].setpoint, 19);
+  assert.equal(runner.situazione().inCorsoOggi[0].aMano, 0);
+  await plant.accendi('12', false);
+  a(LUN, '12:05'); await runner.tick();
+  assert.equal(plant._stato()['12'].acceso, false);
+  await plant.accendi('12', true); await plant.imposta('12', 23);  // riaccesa a mano con un altro setpoint
+  a(LUN, '12:10'); await runner.tick();
+  assert.equal(plant._stato()['12'].setpoint, 19);
+  assert.deepEqual(runner.run(id).mano, []);
+});
+
+test('spenta dal mantenimento «si spegne»: non conta come spenta a mano, si riaccende al ritorno', async () => {
+  crea('M', ['11'], [temp('07:00', '19:00', 20, { mant: { target: 20, spegni: true, ritorno: 17 } })], [1]);
+  plant._forza('11', 15); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, true);
+  plant._forza('11', 21); a(LUN, '08:17'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, false);
+  a(LUN, '08:22'); await runner.tick();
+  assert.equal(runner.situazione().inCorsoOggi[0].aMano, 0);
+  plant._forza('11', 16); a(LUN, '08:27'); await runner.tick();
+  assert.equal(plant._stato()['11'].acceso, true);
+});
+
 test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le unità come sono', async () => {
   const id = crea('S', ['11'], [temp('07:00', '19:00', 20), { tipo: 'off' }], [1]);
   await runner.tick();

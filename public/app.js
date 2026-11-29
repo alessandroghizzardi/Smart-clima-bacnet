@@ -823,12 +823,29 @@ function eliminaFase(i, nomeFase) {
 }
 // «Evita sbrinamento» (fase.gradini, solo riscaldamento): se la stanza è fredda l'unità sale a gradini (regole in logic.decidiUnita).
 const gradChip = (f, modo) => modo === 5 && f.gradini ? `<span class="chp">${I(IC.gradini)}Evita sbrinamento</span>` : '';
+function gradDiagramma(st, t) {               // gradini dell'unità (scalini) e stanza (curva) dell'esempio di gradPannello
+  const W = 326, r0 = st[0][0], y = (v) => 127 - (v - r0) / (t - r0) * 91, x = (k) => k * W / st.length;
+  const scala = `M0,${y(st[0][1])}` + st.slice(1).map(([, g], k) => ` H${x(k + 1)} V${y(g)}`).join('') + ` H${W}`;
+  const P = [...st.map(([r], k) => [x(k), y(r)]), [W, y(t - .3)]];
+  const curva = P.slice(1).map((p2, k) => { const p1 = P[k], p0 = P[k - 1] || p1, p3 = P[k + 2] || p2;   // Catmull-Rom → Bézier
+    return ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`; }).join('');
+  return `<svg class="dg" viewBox="0 0 ${W} 172" role="img" aria-label="Esempio: l’unità sale a ${st.map(s => fmt(s[1])).join(', ')} gradi mentre la stanza si scalda">
+  <line x1="0" x2="${W}" y1="36" y2="36" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W}" y="26" text-anchor="end" class="tx">Target ${fmt(t)}°</text>
+  <path d="${scala}" fill="none" stroke="var(--c)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M0,${P[0][1]}${curva}" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linecap="round"/>
+  ${P.slice(0, -1).map(([px, py]) => `<circle cx="${px}" cy="${py}" r="4" fill="var(--text)"/>`).join('')}
+  ${st.map(([, g], k) => `<text x="${x(k) + 5}" y="${y(g) - 8}" style="fill:var(--c)">${fmt(g)}°</text>`).join('')}
+  <text x="9" y="${y(r0) + 4}">${fmt(r0)}°</text><text x="0" y="166">Inizio fase</text><text x="${W}" y="166" text-anchor="end">Target raggiunto</text></svg>`;
+}
 function gradPannello(t, c) {                  // esempio con i numeri della fase: stanza 7° sotto il target, si sale a mezzo grado dal gradino
   const st = [], r0 = t - 7; let g = Math.min(t, Math.max(16, r0 + 3));
   st.push([r0, g, 'L’unità parte a stanza + 3°, almeno 16°']);
   while (g < t) { const r = g - .5; g = Math.min(t, Math.max(g + 2, Math.round((r + 2.5) * 2) / 2)); st.push([r, g, g < t ? 'Mezzo grado sotto il gradino: si sale' : 'L’ultimo gradino è il target della fase']); }
   const riga = ([r, g, sub], k) => `<div class="mps"><span class="mn">${k + 1}</span><div class="mb"><b>Stanza a ${fmt(r)}°</b><span>${sub}</span></div><span class="chp c">${fmt(g)}°</span></div>`;
-  return `<div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
+  return `<div class="lb">Come sale · esempio</div><div class="panel" style="--c:${c};padding:16px 16px 12px">${gradDiagramma(st, t)}
+    <div class="chs"><span class="chp c">Temperatura dell’unità</span><span class="chp">Stanza</span></div>
+    <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Ogni gradino dura finché la stanza non arriva a mezzo grado sotto, al massimo 45 minuti.</div></div>
+  <div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
     <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 3° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza non sale, dopo 45 minuti passa comunque al gradino dopo. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
 }
 // Mantieni temperatura: tre soglie per fase (per singola unità). Riscaldamento: ritorno < target del mantenimento; raffrescamento: specchiato.

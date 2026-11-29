@@ -1,21 +1,33 @@
-// Motore degli scenari: un solo scenario attivo; ogni CONTROL_MINUTES legge l'impianto, decide per unità e scrive solo il necessario.
-// Lo stato del run sta in SQLite (kv 'run') e sopravvive al riavvio.
+// Motore del Programma: più scenari attivi insieme, su unità diverse (un'unità sta in un solo scenario al giorno).
+// Gli scenari partono solo dal calendario: a ogni controllo (CONTROL_MINUTES) la «decisione del giorno» confronta le caselle
+// di oggi con gli scenari in corso, poi per ognuno legge l'impianto, decide per unità e scrive solo il necessario.
+// Lo stato di ogni scenario sta in SQLite (kv 'run:<id>') e sopravvive al riavvio. La giornata di uno scenario è ciclica (logic.faseCiclica).
 const cfg = require('../config');
 const bac = require('../plant');
-const { addLog, kvGet, kvSet } = require('../db');
-const { adesso, giorniDa } = require('../clock');
-const { nonTrovato, conflitto, nonValido, impianto } = require('../errori');
+const clock = require('../clock');
+const { db, addLog, kvGet, kvSet } = require('../db');
+const { nonTrovato, conflitto, nonValido } = require('../errori');
 const L = require('./logic');
 const repo = require('../repo/scenari');
+const calendario = require('../repo/calendario');
+const interruzioni = require('../repo/interruzioni');
 const { eseguiPiano } = require('../scenes');
 const push = require('../push');
-const { byId } = require('../units');
+const units = require('../units');
 const A = require('./avvisi');
 
-const attivo = (r) => r && !r.concluso;
-const run = () => kvGet('run');
+const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+const chiave = (id) => 'run:' + id;
+const q = {
+  runs: db.prepare("SELECT v FROM kv WHERE k LIKE 'run:%' ORDER BY k"),
+  togli: db.prepare('DELETE FROM kv WHERE k=?'),
+};
+const run = (id) => kvGet(chiave(id));
+const runs = () => q.runs.all().map(r => JSON.parse(r.v)).filter(Boolean);
+const salva = (r) => kvSet(chiave(r.scenario_id), r);
+const chiudi = (r, motivo) => { q.togli.run(chiave(r.scenario_id)); addLog('comando', `scenario "${r.nome}" ${motivo}`); };
 
-// Un solo ciclo alla volta (CODE_POLICY §1): timer, avvio, salto di fase e stop passano tutti da qui, in coda.
+// Un solo ciclo alla volta (CODE_POLICY §1): timer, caselle, interruzioni e salti passano tutti da qui, in coda.
 // Il timer salta il giro se c'è già qualcosa in corso, le azioni dall'app invece aspettano il loro turno.
 let coda = Promise.resolve(), occupato = false;
 function esclusivo(fn) {
@@ -24,41 +36,54 @@ function esclusivo(fn) {
   return r;
 }
 
-const minutiDa = (r, n = adesso()) => (giorniDa(n.data) - giorniDa(r.giorno)) * 1440 + L.minuti(n.ora);
-
 // Spegne le unità indicate (stato letto ora se non passato). Ritorna l'esito dei comandi.
 const spegniUnita = async (ids, stato, etichetta) =>
   eseguiPiano(Object.fromEntries(ids.map(u => [u, { power: 'off' }])), stato || await bac.leggiStato(), etichetta);
-
-const scenarioSparito = () => nonTrovato('Scenario non trovato: forse è stato eliminato da un altro telefono');
-
-function concludi(r, motivo) { r.concluso = true; r.motivo = motivo; kvSet('run', r); addLog('comando', `scenario "${r.nome}" ${motivo}`); }
-// Fine ciclo: lo scenario resta attivo e aspetta il prossimo giorno previsto (non salva: lo fa chi chiama).
-function attendi(r, motivo, esito = { comandi: [] }) { r.inAttesa = true; r.unita = {}; addLog('comando', `scenario "${r.nome}" ${motivo}`); return esito; }
-
-// Notifiche a tutti i telefoni iscritti: non si aspetta l'invio (il ciclo non deve rallentare) e un errore finisce nel registro.
-const notifica = (ev, sc) => { for (const e of ev) push.invia(e.titolo, e.testo, `#/scenari/${sc.id}`).catch(err => addLog('errore', 'push: ' + err.message)); };
-const nomeUnita = (id) => byId[id]?.nome || id;
-
-// Un passo del motore sul run `r` (modificato sul posto, non salvato) e le notifiche di ciò che è cambiato
-// (fase, unità in mantenimento o di nuovo a regime, fine del ciclo). Senza risposta dall'impianto non notifica nulla.
-async function passo(r, sc) {
-  const prima = { fase: r.fase, unita: r.unita, inAttesa: !!r.inAttesa };
-  const esito = await passoImpianto(r, sc);
-  notifica(A.eventi(sc, prima, r, nomeUnita), sc);
-  return esito;
+// Spegnimento chiesto dall'app: non lancia, ritorna l'avviso da mostrare se qualcosa non è andato (null se tutto bene).
+async function spegniConAvviso(ids, etichetta, fatto) {
+  if (!ids.length) return null;
+  try {
+    const ko = (await spegniUnita(ids, null, etichetta)).comandi.filter(c => !c.ok).length;
+    return ko ? `${fatto}, ma ${ko} unità non si sono spente: controllale dalla schermata Stato` : null;
+  } catch (e) {
+    addLog('errore', `${etichetta}: spegnimento non riuscito — ${e.message}`);
+    return `${fatto}, ma l'impianto non risponde: le unità potrebbero essere ancora accese`;
+  }
 }
 
-// Legge l'impianto, sceglie la fase e invia i comandi. Ritorna l'esito dei comandi; se l'impianto non risponde l'errore sale.
-async function passoImpianto(r, sc) {
-  const stato = await bac.leggiStato();
-  let i = L.faseCorrente(sc, minutiDa(r), r.minFase); if (i === -1) i = 0;       // avvio a mano prima dell'ora: parte subito
-  if (i >= sc.fasi.length) return attendi(r, 'ciclo terminato: in attesa del prossimo avvio');
-  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": fase ${i + 1} di ${sc.fasi.length}`); r.fase = i; }
+const scenarioSparito = () => nonTrovato('Scenario non trovato: forse è stato eliminato da un altro telefono');
+const trova = (id) => { const sc = repo.trova(id); if (!sc) throw scenarioSparito(); return sc; };
+const giornoValido = (g) => { const n = Number(g); if (!Number.isInteger(n) || n < 0 || n > 6) throw nonValido('Giorno non valido: ricarica la pagina e riprova'); return n; };
+
+// Notifiche a tutti i telefoni iscritti: non si aspetta l'invio (il ciclo non deve rallentare) e un errore finisce nel registro.
+const invia = (ev, vai) => { for (const e of ev) push.invia(e.titolo, e.testo, vai).catch(err => addLog('errore', 'push: ' + err.message)); };
+const notifica = (ev, sc) => invia(ev, `#/programma/${sc.id}`);
+const nomeUnita = (id) => units.byId[id]?.nome || id;
+
+// Fase da eseguire ora: quella della giornata ciclica, oppure quella scelta con «Salta alla fase» finché l'orario non la raggiunge
+// (il salto vale solo per la data in cui è stato chiesto).
+function faseDi(r, sc, n) {
+  const i = L.faseCiclica(sc, L.minuti(n.ora)), s = r.salto;
+  if (s && s.data === n.data && s.fase < sc.fasi.length && (i === -1 || i < s.fase)) return s.fase;
+  delete r.salto;
+  return i;
+}
+
+// Un passo su uno scenario: sceglie la fase e invia i comandi alle sue unità (run `r` modificato sul posto, non salvato).
+// Senza fase (prima della prima o dopo l'ultima senza «Spegni impianto») non manda nulla: le unità restano come sono.
+// «Spegni impianto» spegne una volta all'ingresso nella fase (ritenta solo i comandi non riusciti), poi lascia stare.
+async function passoImpianto(r, sc, n, stato) {
+  const i = faseDi(r, sc, n);
+  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; }
+  r.ultimo_controllo = Date.now();
+  if (i === -1) { r.unita = {}; return { comandi: [] }; }
   const fase = sc.fasi[i], piano = {};
   if (fase.tipo === 'off') {
+    r.unita = {};
+    if (r.spento) return { comandi: [] };
     const esito = await spegniUnita(sc.unita, stato, `scenario "${sc.nome}": spegni impianto`);
-    return attendi(r, 'ciclo terminato (impianto spento): in attesa del prossimo avvio', esito);
+    r.spento = esito.comandi.every(c => c.ok);
+    return esito;
   }
   if (L.MODO_FASE[fase.tipo]) {                    // ventilazione / deumidificazione: accende e imposta la modalità, niente setpoint
     for (const u of sc.unita) if (stato[u]) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
@@ -67,7 +92,7 @@ async function passoImpianto(r, sc) {
     const nuoveUnita = {};
     for (const u of sc.unita) {
       const s = stato[u]; if (!s) continue;
-      const d = L.decidiUnita(fase, sc.modo, s.temp, r.unita[u]);
+      const d = L.decidiUnita(fase, sc.modo, s.temp, r.unita?.[u]);
       nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}) };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
         : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
@@ -75,122 +100,216 @@ async function passoImpianto(r, sc) {
     }
     r.unita = nuoveUnita;
   }
-  r.ultimo_controllo = Date.now();
   return eseguiPiano(piano, stato, `scenario "${sc.nome}" fase ${i + 1}`);
 }
 
-// Uno scenario parte solo quando lo si avvia: da lì si ripete nei suoi giorni finché non lo si interrompe.
-// Si salva come attivo solo DOPO il primo comando riuscito: se l'impianto non risponde o rifiuta tutti i comandi,
-// l'avvio fallisce e resta tutto com'era (si può riprovare o prenotarlo). Con `sostituisci` interrompe quello attivo
-// e spegne le sue unità che il nuovo scenario non usa.
-const avvia = (scenarioId, { sostituisci = false } = {}) => esclusivo(async () => {
-  const sc = repo.trova(scenarioId); if (!sc) throw scenarioSparito();
-  const r = run();
-  if (attivo(r)) {
-    if (r.scenario_id === sc.id) throw conflitto(`«${sc.nome}» è già avviato`);
-    if (!sostituisci) throw conflitto(`C'è già uno scenario attivo («${r.nome}»): interrompilo o sostituiscilo`);
-  }
-  const n = adesso();
-  const nuovo = { scenario_id: sc.id, nome: sc.nome, giorno: n.data, minFase: 0, manuale: true, fase: -1, unita: {}, avviato: Date.now(), ultimo_controllo: null, concluso: false, motivo: null };
-  let esito;
-  try { esito = await passo(nuovo, sc); }
-  catch (e) {
-    addLog('errore', `scenario "${sc.nome}" non avviato: ${e.message}`);
-    throw impianto(`«${sc.nome}» non è partito: l'impianto non risponde. Riprova tra poco`);
-  }
-  const ko = esito.comandi.filter(c => !c.ok).length;
-  if (ko && ko === esito.comandi.length) {
-    addLog('errore', `scenario "${sc.nome}" non avviato: nessun comando accettato dall'impianto`);
-    throw impianto(`«${sc.nome}» non è partito: l'impianto non ha accettato i comandi. Riprova tra poco`);
-  }
-  if (attivo(r)) {
-    const vecchio = repo.trova(r.scenario_id), via = (vecchio ? vecchio.unita : []).filter(u => !sc.unita.includes(u));
-    if (via.length) await spegniUnita(via, null, `scenario "${r.nome}": interrotto, spegni le unità non usate da "${sc.nome}"`)
-      .catch(e => addLog('errore', `scenario "${r.nome}": spegnimento delle unità non usate non riuscito — ${e.message}`));
-    concludi(r, `interrotto: avviato "${sc.nome}"`);
-  }
-  kvSet('run', nuovo);
-  kvSet('auto:' + sc.id, n.data);                // il ciclo di oggi è già partito
-  addLog('comando', `scenario "${sc.nome}" avviato`);
-  return { avviso: ko ? `«${sc.nome}» è avviato, ma ${ko} comandi su ${esito.comandi.length} non sono riusciti: riprovo al prossimo controllo` : null };
-});
+// Decisione del giorno (da chiamare solo dentro `esclusivo`). Prima le fermate, poi avvii e continuazioni:
+// così un'unità che passa da uno scenario all'altro riceve per ultimi i comandi del nuovo.
+// - scenario in corso che oggi non gira più (casella tolta, interrotto, eliminato): si chiude senza comandi;
+// - mezzanotte: lo scenario di ieri che oggi non è in calendario si chiude e SPEGNE le sue unità, tranne quelle che uno
+//   scenario di oggi comanda già adesso (regola del proprietario: la giornata finisce a mezzanotte, senza scenario l'impianto si spegne);
+// - scenario di oggi senza run: parte con la fase della giornata ciclica (anche la coda notturna di una fase oltre la mezzanotte);
+// - scenario di oggi già in corso (anche da ieri sera): stessa run, cambia solo la fase quando serve.
+// Ritorna { problemi: { scenario_id: messaggio } } per gli scenari che non sono partiti.
+async function decidi(n = clock.adesso()) {
+  interruzioni.pulisci(n.data);
+  const interrotti = new Set(interruzioni.interrotti(n.data).map(x => x.scenario_id));
+  const voluti = calendario.scenariDel(n.giorno).filter(id => !interrotti.has(id)).map(id => repo.trova(id)).filter(Boolean);
+  const idVoluti = new Set(voluti.map(s => s.id)), min = L.minuti(n.ora), problemi = {};
+  let stato = null;
+  const leggi = async () => stato || (stato = await bac.leggiStato());
 
-// Lo scenario resta attivo finché non lo si interrompe: finito il ciclo (fase "spegni" o tempo scaduto) aspetta e riparte
-// il prossimo giorno previsto all'ora di inizio della prima fase.
-const giornoPrevisto = (sc, n) => sc.giorni.includes(n.giorno) && kvGet('auto:' + sc.id) !== n.data;
-const riparte = (sc, n) => giornoPrevisto(sc, n) && L.minuti(n.ora) >= L.minuti(sc.fasi[0].inizio);
-function prossimoAvvio(sc, n = adesso()) {
-  for (let d = 0; d < 8; d++) {
-    const g = (n.giorno + d) % 7; if (!sc.giorni.includes(g)) continue;
-    if (d === 0 && !(giornoPrevisto(sc, n) && L.minuti(n.ora) < L.minuti(sc.fasi[0].inizio))) continue;
-    return { giorno: g, oggi: d === 0, ora: sc.fasi[0].inizio };
+  const prese = new Set(voluti.filter(s => L.faseCiclica(s, min) !== -1).flatMap(s => s.unita));
+  for (const r of runs()) {
+    if (idVoluti.has(r.scenario_id)) continue;
+    const sc = repo.trova(r.scenario_id);
+    if (!sc) { chiudi(r, 'interrotto: scenario eliminato'); continue; }
+    if (!(r.data && r.data < n.data)) { chiudi(r, interrotti.has(sc.id) ? 'interrotto per oggi' : 'fermato: tolto dal calendario di oggi'); continue; }
+    const via = sc.unita.filter(u => !prese.has(u));
+    try {
+      const esito = via.length ? await spegniUnita(via, await leggi(), `scenario "${sc.nome}": fine giornata, spegni le unità`) : { comandi: [] };
+      const spente = esito.comandi.filter(c => c.ok).length, ko = esito.comandi.length - spente;
+      chiudi(r, `finito: oggi non è in calendario (${spente} unità spente${ko ? `, ${ko} non riuscite` : ''})`);
+      if (spente) { notifica([A.fineGiorno(sc, spente)], sc); stato = null; }   // unità cambiate: chi viene dopo rilegge
+    } catch (e) { addLog('errore', `scenario "${sc.nome}": spegnimento di fine giornata non riuscito, riprovo — ${e.message}`); }
   }
-  return null;
-}
 
-// Un ciclo di controllo sullo scenario attivo. Da chiamare solo dentro `esclusivo`.
-async function controlla() {
-  const r = run(); if (!attivo(r)) return null;
-  const sc = repo.trova(r.scenario_id);
-  if (!sc) { concludi(r, 'interrotto: scenario eliminato'); return null; }
-  let ripartito = false;
-  if (r.inAttesa) {
-    const n = adesso(); if (!riparte(sc, n)) return r;
-    ripartito = true;
-    Object.assign(r, { giorno: n.data, minFase: 0, fase: -1, unita: {}, inAttesa: false }); kvSet('auto:' + sc.id, n.data);
-    addLog('comando', `scenario "${sc.nome}" riparte`);
-  }
-  try { await passo(r, sc); if (ripartito && !r.inAttesa) notifica([A.ripartenza(sc)], sc); }
-  catch (e) { addLog('errore', `scenario "${sc.nome}": ${e.message}`); }
-  finally { kvSet('run', r); }                      // anche se l'impianto non risponde: la ripartenza di oggi non si perde
-  return r;
-}
-
-// Nessun avvio automatico: gli scenari non avviati restano fermi; quello avviato riparte da solo nei suoi giorni (vedi controlla).
-const tick = () => occupato ? Promise.resolve(null) : esclusivo(() => attivo(run()) ? controlla() : null);
-
-// Interrompe lo scenario. Con `spegni` prova a spegnere le sue unità; lo scenario si chiude comunque (finally),
-// e se lo spegnimento non riesce lo dice nel registro e nella risposta.
-const ferma = ({ spegni = false } = {}) => esclusivo(async () => {
-  const r = run(); if (!attivo(r)) throw conflitto('Nessuno scenario attivo da interrompere');
-  const sc = repo.trova(r.scenario_id);
-  let avviso = null;
-  try {
-    if (spegni && sc) {
-      const esito = await spegniUnita(sc.unita, null, `scenario "${r.nome}": interrotto, spegni tutto`);
+  for (const sc of voluti) {
+    const esistente = run(sc.id);
+    const r = esistente || { scenario_id: sc.id, nome: sc.nome, data: n.data, fase: -1, unita: {}, avviato: Date.now(), ultimo_controllo: null };
+    Object.assign(r, { nome: sc.nome, data: n.data });
+    const prima = { fase: r.fase, unita: r.unita || {} };
+    try {
+      const esito = await passoImpianto(r, sc, n, await leggi());
       const ko = esito.comandi.filter(c => !c.ok).length;
-      if (ko) avviso = `Scenario interrotto, ma ${ko} unità non si sono spente: controllale dalla schermata Stato`;
+      if (!esistente && ko && ko === esito.comandi.length) {   // si salva solo dopo il primo comando riuscito: si riprova al prossimo controllo
+        addLog('errore', `scenario "${sc.nome}" non partito: nessun comando accettato dall'impianto`);
+        problemi[sc.id] = `«${sc.nome}» non è partito: l'impianto non ha accettato i comandi. Riprovo al prossimo controllo`;
+        continue;
+      }
+      if (!esistente) { addLog('comando', `scenario "${sc.nome}" partito da calendario`); if (r.fase >= 0) notifica([A.avvio(sc, r.fase)], sc); }
+      else notifica(A.eventi(sc, prima, r, nomeUnita), sc);
+      if (ko) problemi[sc.id] = `«${sc.nome}»: ${ko} comandi su ${esito.comandi.length} non sono riusciti, riprovo al prossimo controllo`;
+      salva(r);
+    } catch (e) {
+      addLog('errore', `scenario "${sc.nome}": ${e.message}`);
+      if (esistente) salva(r);
+      else problemi[sc.id] = `«${sc.nome}» non è partito: l'impianto non risponde. Riprovo al prossimo controllo`;
     }
-  } catch (e) {
-    addLog('errore', `scenario "${r.nome}": spegnimento non riuscito — ${e.message}`);
-    avviso = 'Scenario interrotto, ma l\'impianto non risponde: le unità potrebbero essere ancora accese';
-  } finally {
-    concludi(r, !spegni ? 'interrotto (unità lasciate come sono)' : avviso ? 'interrotto (spegnimento non riuscito)' : 'interrotto (impianto spento)');
   }
+  return { problemi };
+}
+
+const tick = () => occupato ? Promise.resolve(null) : esclusivo(() => decidi());
+
+// Casella del calendario. Accendere un giorno con unità già usate non scrive nulla e chiede (409 «conflitto», foglio [03]).
+// Spegnere la casella di oggi di uno scenario in corso chiede se spegnere anche le unità (409 «ferma», foglio [30]);
+// con `spegni` deciso lo scenario si ferma subito. Se il giorno è oggi la decisione del giorno si fa subito.
+const casella = (id, giorno, attiva, { spegni } = {}) => esclusivo(async () => {
+  const sc = trova(id), g = giornoValido(giorno), n = clock.adesso();
+  let avviso = null;
+  if (attiva) {
+    const altri = calendario.conflitti(sc.id, g);
+    if (altri.length) {
+      const u = new Set(altri.flatMap(a => a.unita)).size;
+      throw conflitto(`Il ${GIORNI[g]} ${u === 1 ? 'un\'unità' : `${u} unità`} di «${sc.nome}» ${u === 1 ? 'è già' : 'sono già'} in «${altri.map(a => a.nome).join('», «')}»: un'unità può stare in un solo scenario al giorno`,
+        { chiedi: 'conflitto', scenario: { id: sc.id, nome: sc.nome }, giorno: g, altri: altri.map(a => ({ id: a.scenario_id, nome: a.nome, unita: a.unita })) });
+    }
+    calendario.attiva(sc.id, [g]);
+    if (g === n.giorno) interruzioni.togli(sc.id, n.data);          // toccare la casella di oggi vuol dire «fallo girare oggi»
+  } else {
+    const r = g === n.giorno ? run(sc.id) : null;
+    if (r && r.fase >= 0 && spegni === undefined)
+      throw conflitto(`«${sc.nome}» è in corso: vuoi fermare anche l'impianto?`, { chiedi: 'ferma', unita: sc.unita.length });
+    calendario.disattiva(sc.id, [g]);
+    if (r) {
+      chiudi(r, `fermato: tolto dal ${GIORNI[g]}${spegni ? ' (impianto spento)' : ' (unità lasciate come sono)'}`);
+      if (spegni) avviso = await spegniConAvviso(sc.unita, `scenario "${sc.nome}": tolto da oggi, spegni le unità`, `«${sc.nome}» è fermo`);
+    }
+  }
+  if (g === n.giorno) avviso = avviso || (await decidi(n)).problemi[sc.id] || null;
   return { avviso };
 });
 
-const salta = (fase) => esclusivo(async () => {
-  const r = run(); if (!attivo(r)) throw conflitto('Nessuno scenario attivo');
-  const sc = repo.trova(r.scenario_id);
-  if (!sc) { concludi(r, 'interrotto: scenario eliminato'); throw scenarioSparito(); }
-  if (!Number.isInteger(fase) || fase < 0 || fase >= sc.fasi.length) throw nonValido('Fase non valida: ricarica la pagina e riprova');
-  r.minFase = fase; kvSet('run', r); await controlla();
+// Risposta al foglio [03]: «Metti <nuovo>» toglie dai giorni scelti gli scenari in conflitto; «Tieni <vecchio>» non cambia nulla.
+const risolvi = (id, giorni, tieni) => esclusivo(async () => {
+  const sc = trova(id);
+  if (tieni === 'vecchio') return { tolti: [], avviso: null };
+  if (tieni !== 'nuovo') throw nonValido('Scegli quale scenario tenere');
+  const gg = Array.isArray(giorni) ? giorni.map(giornoValido) : [];
+  if (!gg.length) throw nonValido('Scegli almeno un giorno');
+  const tolti = calendario.sostituisci(sc.id, gg), n = clock.adesso();
+  for (const t of tolti) addLog('comando', `calendario: «${t.nome}» tolto dal ${GIORNI[t.giorno]} per far posto a «${sc.nome}»`);
+  let avviso = null;
+  if (gg.includes(n.giorno)) { interruzioni.togli(sc.id, n.data); avviso = (await decidi(n)).problemi[sc.id] || null; }
+  return { tolti, avviso };
 });
 
-// Fotografia per l'app (nessun I/O verso l'impianto). Se lo scenario è stato modificato e ha meno fasi, la fase
-// salvata può essere fuori intervallo: si mostra solo la parte base finché il prossimo ciclo non la riallinea.
-function situazione() {
-  const r = run(); if (!r) return { attivo: false };
-  const sc = repo.trova(r.scenario_id);
-  const base = { attivo: attivo(r), concluso: !!r.concluso, motivo: r.motivo, scenario_id: r.scenario_id, nome: r.nome, inAttesa: !!r.inAttesa, prossimoAvvio: r.inAttesa && sc ? prossimoAvvio(sc) : null, ultimo_controllo: r.ultimo_controllo, avviato: r.avviato };
-  if (!sc || !(r.fase >= 0 && r.fase < sc.fasi.length)) return base;
-  const c = L.confini(sc)[r.fase], nowMin = minutiDa(r), f = sc.fasi[r.fase];
-  const prog = Number.isFinite(c.fine) ? Math.min(1, Math.max(0, (nowMin - c.inizio) / (c.fine - c.inizio))) : 1;
-  const unita = sc.unita.map(id => ({ id, ...(r.unita[id] || {}) }));
-  return { ...base, fase: r.fase, nFasi: sc.fasi.length, faseTipo: f.tipo, faseNome: f.nome || 'Spegni impianto',
-    inizioFase: L.hhmm(c.inizio), fineFase: Number.isFinite(c.fine) ? L.hhmm(c.fine) : null, progresso: prog,
-    inMant: unita.filter(u => u.stato === 'mant').length, spente: unita.filter(u => u.spento).length, unita };
+// Scenari che girano oggi (casella piena e non interrotti).
+const diOggi = (n) => { const int = new Set(interruzioni.interrotti(n.data).map(x => x.scenario_id)); return calendario.scenariDel(n.giorno).filter(id => !int.has(id)); };
+const unitaDi = (ids) => [...new Set(ids.flatMap(id => repo.trova(id)?.unita || []))];
+const nomiDi = (ids) => ids.map(id => repo.trova(id)?.nome).filter(Boolean);
+
+// «Interrompi oggi» [04]: ferma gli scenari di oggi (o solo `ids`, dal dettaglio). Il calendario non cambia: domani ripartono.
+// Con `spegni` spegne le loro unità, anche quelle degli scenari che oggi non sono ancora partiti.
+const interrompiOggi = ({ ids, spegni = false } = {}) => esclusivo(async () => {
+  const n = clock.adesso(), oggi = diOggi(n);
+  const quali = ids ? [...new Set(ids.map(Number))] : oggi;
+  for (const id of quali) if (!oggi.includes(id)) throw conflitto(`«${trova(id).nome}» oggi non è in programma: ricarica la pagina`);
+  if (!quali.length) throw conflitto('Oggi non ci sono scenari da interrompere');
+  interruzioni.aggiungi(quali, n.data, n.ora);
+  for (const id of quali) { const r = run(id); if (r) chiudi(r, `interrotto per oggi${spegni ? ' (impianto spento)' : ' (unità lasciate come sono)'}`); }
+  const nomi = nomiDi(quali);
+  const avviso = spegni ? await spegniConAvviso(unitaDi(quali), 'interrompi oggi: spegni le unità', 'Scenari interrotti') : null;
+  invia([A.interruzione('oggi', nomi, spegni && !avviso)], quali.length === 1 ? `#/programma/${quali[0]}` : '#/programma');
+  return { avviso };
+});
+
+// «Interrompi tutto» [06]: ferma gli scenari di oggi e svuota tutte le caselle. Gli scenari restano salvati.
+const interrompiTutto = ({ spegni = false } = {}) => esclusivo(async () => {
+  const n = clock.adesso(), quali = [...new Set([...diOggi(n), ...runs().map(r => r.scenario_id)])];
+  for (const r of runs()) chiudi(r, `interrotto: calendario svuotato${spegni ? ' (impianto spento)' : ' (unità lasciate come sono)'}`);
+  calendario.svuotaTutto(); addLog('comando', 'calendario svuotato');
+  const avviso = spegni ? await spegniConAvviso(unitaDi(quali), 'interrompi tutto: spegni le unità', 'Calendario svuotato') : null;
+  invia([A.interruzione('tutto', nomiDi(quali), spegni && !avviso)], '#/programma');
+  return { avviso };
+});
+
+// «Cancella scenario» [07]: se è in corso si ferma (e spegne solo con `spegni`), poi si elimina con le sue caselle.
+const cancellaScenario = (id, { spegni = false } = {}) => esclusivo(async () => {
+  const sc = trova(id), r = run(sc.id);
+  if (r) chiudi(r, 'interrotto: scenario cancellato');
+  const avviso = r && spegni ? await spegniConAvviso(sc.unita, `scenario "${sc.nome}": cancellato, spegni le unità`, 'Scenario cancellato') : null;
+  repo.elimina(sc.id); addLog('comando', `scenario "${sc.nome}" cancellato`);
+  invia([A.interruzione('cancellato', [sc.nome], !!r && spegni && !avviso)], '#/programma');
+  return { avviso };
+});
+
+// Modifica di uno scenario. Se le nuove unità sono già usate da un altro scenario in un giorno in cui questo gira,
+// chiede (409 «conflitto_unita», foglio [31]); con `togliDa` toglie lo scenario da quei giorni e salva.
+const aggiornaScenario = (id, v, togliDa) => esclusivo(async () => {
+  const sc = trova(id), nuovo = { ...v, id: sc.id };
+  const giorni = sc.giorni.map(g => ({ giorno: g, altri: calendario.conflitti(sc.id, g, nuovo) })).filter(x => x.altri.length);
+  if (giorni.length) {
+    const togli = new Set((Array.isArray(togliDa) ? togliDa : []).map(Number));
+    if (!giorni.every(x => togli.has(x.giorno)))
+      throw conflitto('Alcune unità sono già in un altro scenario negli stessi giorni: un\'unità può stare in un solo scenario al giorno',
+        { chiedi: 'conflitto_unita', giorni: giorni.map(x => x.giorno), altri: giorni.flatMap(x => x.altri.map(a => ({ giorno: x.giorno, id: a.scenario_id, nome: a.nome, unita: a.unita }))) });
+    calendario.disattiva(sc.id, giorni.map(x => x.giorno));
+    addLog('comando', `calendario: «${sc.nome}» tolto da ${giorni.map(x => GIORNI[x.giorno]).join(', ')} (unità già usate)`);
+  }
+  repo.aggiorna(sc.id, v);
+  if (run(sc.id)) await decidi();                 // in corso: la modifica vale subito
+  return { tolti: giorni.map(x => x.giorno) };
+});
+
+// «Salta alla fase N» (dal dettaglio). Senza `fase` salta alla successiva.
+const salta = (id, fase) => esclusivo(async () => {
+  const sc = trova(id), r = run(sc.id);
+  if (!r) throw conflitto(`«${sc.nome}» oggi non è in corso`);
+  const f = fase === undefined || fase === null ? r.fase + 1 : fase;
+  if (!Number.isInteger(f) || f < 0 || f >= sc.fasi.length) throw nonValido('Fase non valida: ricarica la pagina e riprova');
+  if (f <= r.fase) throw nonValido('Puoi saltare solo a una fase successiva');
+  const n = clock.adesso();
+  r.salto = { fase: f, data: n.data }; salva(r);
+  addLog('comando', `scenario "${sc.nome}": salto alla fase ${f + 1}`);
+  await decidi(n);
+});
+
+// Banner di uno scenario di oggi (vedi situazione).
+function banner(sc, r, n) {
+  const min = L.minuti(n.ora), c = L.confini(sc);
+  const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}) }));
+  const base = { scenario_id: sc.id, nome: sc.nome, modo: sc.modo, zona: sc.gruppo, nFasi: sc.fasi.length, nUnita: sc.unita.length,
+    unita, inMantenimento: unita.filter(u => u.stato === 'mant').length, spente: unita.filter(u => u.spento).length,
+    ultimo_controllo: r?.ultimo_controllo || null, avviato: r?.avviato || null };
+  const i = r ? r.fase : -1;
+  if (i >= 0 && i < sc.fasi.length) {
+    const f = sc.fasi[i], m = L.minutoInFase(sc, i, min), prossima = sc.fasi[i + 1];
+    return { ...base, stato: 'in_corso', fase: i, nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null,
+      dalle: L.hhmm(c[i].inizio), finoAlle: L.hhmm(c[i].fine), progresso: Math.min(1, Math.max(0, (m - c[i].inizio) / (c[i].fine - c[i].inizio))),
+      poi: prossima ? { nome: prossima.tipo === 'off' ? 'Spegni impianto' : prossima.nome, tipo: prossima.tipo, target: prossima.target ?? null } : null };
+  }
+  // Non ancora partito o fra un giro e l'altro: la prossima fase è sempre la prima della giornata.
+  const parte = sc.fasi[0].inizio, oggi = L.minuti(parte) > min;
+  const attesa = !r && L.faseCiclica(sc, min) !== -1 ? 'avvio' : oggi ? 'attesa' : 'finito';
+  return { ...base, stato: attesa, fase: -1, target: sc.fasi[0].target ?? null, faseTipo: sc.fasi[0].tipo, parteAlle: parte };
+}
+
+// Fotografia per l'app (nessun I/O verso l'impianto).
+// inCorsoOggi: un banner per ogni scenario di oggi; stato 'in_corso' (ha una fase), 'attesa' (parte più tardi, parteAlle),
+// 'avvio' (dovrebbe girare ma non è ancora partito: impianto che non risponde) o 'finito' (fasi di oggi finite).
+function situazione(n = clock.adesso()) {
+  const interr = interruzioni.interrotti(n.data), idInt = new Set(interr.map(x => x.scenario_id));
+  const voluti = calendario.scenariDel(n.giorno).filter(id => !idInt.has(id)).map(id => repo.trova(id)).filter(Boolean);
+  const usate = new Set(voluti.flatMap(s => s.unita));
+  return {
+    oggi: { giorno: n.giorno, data: n.data, ora: n.ora },
+    inCorsoOggi: voluti.map(sc => banner(sc, run(sc.id), n)),
+    interrottiOggi: interr.map(x => ({ scenario_id: x.scenario_id, nome: repo.trova(x.scenario_id)?.nome, ora: x.ora })).filter(x => x.nome),
+    libereOggi: units.unita.map(u => u.id).filter(id => !usate.has(id)),
+    settimana: calendario.occupazione(units.unita.length),
+  };
 }
 
 let timer = null;
@@ -200,4 +319,5 @@ const avviaTimer = () => {
 };
 const fermaTimer = () => { clearInterval(timer); return coda; };   // per la chiusura: aspetta il ciclo in corso
 
-module.exports = { avvia, tick, ferma, salta, situazione, avviaTimer, fermaTimer, esclusivo, run };
+module.exports = { tick, decidi, casella, risolvi, interrompiOggi, interrompiTutto, cancellaScenario, aggiornaScenario, salta,
+  situazione, avviaTimer, fermaTimer, esclusivo, run, runs };

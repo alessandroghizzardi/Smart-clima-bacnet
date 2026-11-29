@@ -28,7 +28,7 @@ const salva = (sub) => { const s = pulisci(sub); q.salva.run(s.endpoint, JSON.st
 const rimuovi = (endpoint) => q.rimuovi.run(String(endpoint ?? ''));
 const quanti = () => q.quanti.get().n;
 
-// `vai` (facoltativo): pagina dell'app da aprire toccando la notifica, es. «#/scenari/3».
+// `vai` (facoltativo): pagina dell'app da aprire toccando la notifica, es. «#/programma/3».
 async function invia(titolo, testo, vai) {
   const subs = q.tutte.all();
   for (const s of subs) {

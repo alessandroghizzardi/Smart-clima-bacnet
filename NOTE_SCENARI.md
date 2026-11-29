@@ -10,7 +10,7 @@ Gli scenari partono **solo dal calendario**: nella scheda Programma c'è una gri
 - **Avvio**: uno scenario risulta partito solo se almeno un comando va a buon fine; se l'impianto non risponde o rifiuta tutto riprova al controllo successivo (nel banner «avvio»). Se falliscono solo alcuni comandi parte con un avviso e riprova.
 - **Togliere la casella di oggi** a uno scenario in corso chiede se spegnere anche le sue unità [30]: lo scenario si ferma subito e non gira più in quel giorno della settimana.
 - **Interrompi oggi** [04] (tutti gli scenari di oggi, o uno solo dal dettaglio): si fermano per oggi, il calendario non cambia, domani ripartono. **Interrompi tutto** [06]: si fermano gli scenari di oggi e si svuotano tutte le caselle; gli scenari restano salvati. Entrambi chiedono se spegnere le unità.
-- **Cancella scenario** [07]: elimina lo scenario e le sue caselle; se è in corso chiede se spegnere.
+- **Elimina scenario** [07]: elimina lo scenario e le sue caselle; se è in corso chiede se spegnere.
 - **Modifica** di uno scenario in calendario: se le nuove unità sono già usate da un altro scenario in uno dei suoi giorni, «unità già usate» [31] propone di togliere lo scenario da quei giorni oppure di tornare al passo Impianti.
 - L'orario di riferimento è quello del server (fuso dell'impianto).
 
@@ -43,7 +43,7 @@ Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvis
 - **Cambio fase** (anche con «Salta alla fase»): «Inverno · fase 2 di 3» / «Notte · ventilazione fino alle 06:30».
 - **Mantenimento**: unità entrate in mantenimento («Camera 1 e Cucina in mantenimento a 18 °C», oppure «spente fino al ritorno») e unità **di nuovo a regime** («Bagno tornata a regime a 20,5 °C»). Una notifica per tipo e per ciclo, con le unità raggruppate; nel ciclo del cambio fase vale solo la notifica della fase.
 - **Partenza da calendario** («Inverno · partito») e **fine giornata** a mezzanotte («Oggi non è in calendario: 3 unità spente»); fasi di oggi finite (non dopo «Spegni impianto», già avvisato entrando).
-- **Interruzioni dall'app** (interrompi oggi, interrompi tutto, scenario cancellato), così le vedono anche gli altri telefoni.
+- **Interruzioni dall'app** (interrompi oggi, interrompi tutto, scenario eliminato), così le vedono anche gli altri telefoni.
 - Nessuna notifica se l'impianto non risponde (lo segnala già il controllo delle letture).
 
 ## Impianti dello scenario

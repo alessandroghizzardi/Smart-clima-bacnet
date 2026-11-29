@@ -168,7 +168,7 @@ test('Interrompi tutto: calendario vuoto, scenari salvati', async () => {
   assert.equal(plant._stato()['11'].acceso, false);
 });
 
-test('Cancella scenario: in corso si ferma (e spegne solo se richiesto); le caselle si svuotano', async () => {
+test('Elimina scenario: in corso si ferma (e spegne solo se richiesto); le caselle si svuotano', async () => {
   const pt = giornoPT(), p1 = seraP1([3]);
   await runner.tick(); svuota();
   await runner.cancellaScenario(pt, { spegni: false });

@@ -50,7 +50,7 @@ function interruzione(ambito, nomi, spento) {
   const unita = spento ? 'unità spente' : 'unità lasciate come sono';
   if (ambito === 'oggi') return { titolo: 'Interrotto per oggi', testo: `${chi} · ${unita}. Domani si riparte come da calendario` };
   if (ambito === 'tutto') return { titolo: 'Calendario svuotato', testo: `${chi} ${nomi.length > 1 ? 'fermati' : 'fermo'} · ${unita}` };
-  return { titolo: `${chi} · cancellato`, testo: spento ? 'Scenario eliminato, unità spente' : 'Scenario eliminato' };
+  return { titolo: `${chi} · eliminato`, testo: spento ? 'Scenario eliminato, unità spente' : 'Scenario eliminato' };
 }
 
 module.exports = { eventi, avvio, fineGiorno, interruzione, descriviFase };

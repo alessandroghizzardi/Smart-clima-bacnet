@@ -17,6 +17,8 @@ const units = require('../units');
 const A = require('./avvisi');
 
 const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+// «il lunedì», «dal lunedì» ma «la domenica», «dalla domenica».
+const conArticolo = (p, g) => `${g === 0 ? { il: 'la', dal: 'dalla' }[p] : p} ${GIORNI[g]}`;
 const chiave = (id) => 'run:' + id;
 const q = {
   runs: db.prepare("SELECT v FROM kv WHERE k LIKE 'run:%' ORDER BY k"),
@@ -172,7 +174,7 @@ const casella = (id, giorno, attiva, { spegni } = {}) => esclusivo(async () => {
     const altri = calendario.conflitti(sc.id, g);
     if (altri.length) {
       const u = new Set(altri.flatMap(a => a.unita)).size;
-      throw conflitto(`Il ${GIORNI[g]} ${u === 1 ? 'un\'unità' : `${u} unità`} di «${sc.nome}» ${u === 1 ? 'è già' : 'sono già'} in «${altri.map(a => a.nome).join('», «')}»: un'unità può stare in un solo scenario al giorno`,
+      throw conflitto(`${conArticolo('il', g).replace(/^./, c => c.toUpperCase())} ${u === 1 ? 'un\'unità' : `${u} unità`} di «${sc.nome}» ${u === 1 ? 'è già' : 'sono già'} in «${altri.map(a => a.nome).join('», «')}»: un'unità può stare in un solo scenario al giorno`,
         { chiedi: 'conflitto', scenario: { id: sc.id, nome: sc.nome }, giorno: g, altri: altri.map(a => ({ id: a.scenario_id, nome: a.nome, unita: a.unita })) });
     }
     calendario.attiva(sc.id, [g]);
@@ -183,7 +185,7 @@ const casella = (id, giorno, attiva, { spegni } = {}) => esclusivo(async () => {
       throw conflitto(`«${sc.nome}» è in corso: vuoi fermare anche l'impianto?`, { chiedi: 'ferma', unita: sc.unita.length });
     calendario.disattiva(sc.id, [g]);
     if (r) {
-      chiudi(r, `fermato: tolto dal ${GIORNI[g]}${spegni ? ' (impianto spento)' : ' (unità lasciate come sono)'}`);
+      chiudi(r, `fermato: tolto ${conArticolo('dal', g)}${spegni ? ' (impianto spento)' : ' (unità lasciate come sono)'}`);
       if (spegni) avviso = await spegniConAvviso(sc.unita, `scenario "${sc.nome}": tolto da oggi, spegni le unità`, `«${sc.nome}» è fermo`);
     }
   }
@@ -199,7 +201,7 @@ const risolvi = (id, giorni, tieni) => esclusivo(async () => {
   const gg = Array.isArray(giorni) ? giorni.map(giornoValido) : [];
   if (!gg.length) throw nonValido('Scegli almeno un giorno');
   const tolti = calendario.sostituisci(sc.id, gg), n = clock.adesso();
-  for (const t of tolti) addLog('comando', `calendario: «${t.nome}» tolto dal ${GIORNI[t.giorno]} per far posto a «${sc.nome}»`);
+  for (const t of tolti) addLog('comando', `calendario: «${t.nome}» tolto ${conArticolo('dal', t.giorno)} per far posto a «${sc.nome}»`);
   let avviso = null;
   if (gg.includes(n.giorno)) { interruzioni.togli(sc.id, n.data); avviso = (await decidi(n)).problemi[sc.id] || null; }
   return { tolti, avviso };

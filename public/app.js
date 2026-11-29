@@ -9,7 +9,7 @@ const MES = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott
 // Lista «Singole unità» del grafico: quante se ne vedono a lista chiusa.
 const UNITA_CHIUSE = 4;
 
-let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { attivo: false }, SC = [], LOG = [];
+let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { inCorsoOggi: [], interrottiOggi: [], libereOggi: [], settimana: null }, SC = [], LOG = [];
 let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
   g: { range: '7', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
@@ -105,7 +105,6 @@ async function ctl(target, f, ok) {
     } else setTimeout(() => { caricaStato(true); caricaLog(); }, 3000);
   } catch (e) { if (prima) { delete ATTESA[id]; STATO[id] = prima; rerender(); } toast(e.message, 'err'); }
 }
-const aggiorna = () => Promise.all([caricaStato(), caricaRun()]);
 // Conferma in sovraimpressione (al posto di window.confirm): tocca fuori o "Annulla" per chiudere.
 let CONF = null;
 const conferma = (t, fn, o = {}) => { CONF = { fn }; const d = $('#dlg'); d.innerHTML = `<div class="dim" data-a="confNo"></div><div class="dlg" role="dialog" aria-modal="true"><b>${esc(o.titolo || 'Confermi?')}</b><p>${esc(t)}</p><div class="r"><button class="cta g" data-a="confNo">Annulla</button><button class="cta${o.pericolo ? ' bad' : ''}" data-a="confSi">${esc(o.ok || 'Conferma')}</button></div></div>`; };
@@ -134,8 +133,8 @@ async function caricaStato(live) {
 }
 async function caricaRun() {
   if (document.hidden) return;                        // a pagina nascosta non serve: si ricarica al ritorno (visibilitychange)
-  try { RUN = await api('/api/run'); } catch { RUN = { attivo: false }; }
-  if (TAB === 'scenari' || SUB?.k === 'scd') { try { SC = await api('/api/scenari'); } catch {} }
+  try { RUN = await api('/api/run'); } catch { /* restano gli ultimi dati ricevuti */ }
+  if (TAB === 'programma' || SUB?.k === 'scd') { try { SC = await api('/api/scenari'); } catch {} }
   rerender();
 }
 let LOGFINE = false, LOGBUSY = false, LOGSC = [], LOGF = 'tutto';
@@ -175,17 +174,17 @@ function hdr() {
     : `<span class="lv"><i class="${cls}"></i>${eta == null ? 'In attesa della prima lettura' : cls ? `Ultima lettura ${hm(TS)}` : 'Impianto collegato'}</span>${ORA ? `<span>·</span><span><b>${giorno}</b> · ${ORA.ora}</span>` : ''}`;
 }
 function navBar() {
-  const t = [['stato', 'Stato', 'tStato'], ['grafico', 'Grafico', 'tGraf'], ['scenari', 'Scenari', 'tScen'], ['ambienti', 'Ambienti', 'tAmb'], ['altro', 'Altro', 'tAltro']];
+  const t = [['stato', 'Stato', 'tStato'], ['grafico', 'Grafico', 'tGraf'], ['programma', 'Programma', 'tScen'], ['ambienti', 'Ambienti', 'tAmb'], ['altro', 'Altro', 'tAltro']];
   $('#nav').innerHTML = t.map(([k, n, i]) => `<button class="${TAB === k ? 'on' : ''}" data-a="tab" data-t="${k}">${I(IC[i])}${n}</button>`).join('');
 }
-// ---- rotte (hash): #/stato #/grafico #/scenari #/scenari/<id> #/ambienti #/altro #/unita/<id>
+// ---- rotte (hash): #/stato #/grafico #/programma #/programma/<id> (i vecchi #/scenari… portano lì) #/ambienti #/altro #/unita/<id>
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'scenari', 'ambienti', 'altro'];
+const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'altro'];
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
-  if (SUB?.k === 'scd') return '#/scenari/' + SUB.id;
-  if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/scenari/' + S.wz.id : '#/scenari';
+  if (SUB?.k === 'scd') return '#/programma/' + SUB.id;
+  if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/programma/' + S.wz.id : '#/programma';
   if (SUB?.k === 'amb') return '#/ambienti';
   if (ALTRO_ROTTE[SUB?.k]) return '#/altro/' + ALTRO_ROTTE[SUB.k];
   return '#/' + TAB;
@@ -197,14 +196,14 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'scenari') caricaRun(); if (TAB === 'altro') caricaAltro(); }
+function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'altro') caricaAltro(); }
 function applicaRotta() {
-  const [, a, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b);
+  const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = a0 === 'scenari' ? 'programma' : a0;
   SUB = null; SHEET = null;
   if (a === 'unita' && id && CFG.unita.some(u => u.id === id)) { TAB = 'stato'; apriUnita(id); }
   else {
     TAB = TABS.includes(a) ? a : 'stato';
-    if (a === 'scenari' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
+    if (a === 'programma' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
     const k = a === 'altro' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === id);
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
@@ -219,7 +218,7 @@ function render() {
   sincronizzaRotta();
   hdr(); navBar();
   let h;
-  if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, scenari: vScenari, ambienti: vAmbienti, altro: vAltro }[TAB]();
+  if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, altro: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -285,7 +284,7 @@ function vStato() {
   return `<div class="hero"><div class="l"><span>${saluto()}</span><button class="badge act" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
     <h2>${titolo}</h2><div class="big"><div>${bigTemp(avg)}</div><small>media interna<br>${TS ? 'aggiornato ' + hm(TS) : 'in attesa lettura'}</small></div>
     <div class="stat"><div><b>${on} / ${CFG.unita.length}</b><span>unità accese</span></div><div><b>${all.filter(s => s.allarme).length}</b><span>allarmi</span></div></div></div>
-  ${schedaRun(false)}
+  ${sezioneOggi(false)}
   ${segFiltro()}
   <div class="panel"><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
     <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${k === 'on' ? I(IC.power) : ''}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
@@ -432,61 +431,144 @@ function scorciatoia(k) {
   S.dt.f = ymd(f); S.dt.t = ymd(t); S.dt.m = new Date(f.getFullYear(), f.getMonth(), 1);
 }
 
-// ===== SCENARI
+// ===== PROGRAMMA (calendario della settimana, scenari di oggi, elenco degli scenari)
+// RUN = situazione del server (GET /api/run): oggi, inCorsoOggi (un banner per scenario), interrottiOggi, libereOggi, settimana.
+const GG_LUNGO = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+const Maiusc = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const ilG = (g) => (g === 0 ? 'la ' : 'il ') + GG_LUNGO[g];
+const alG = (g) => (g === 0 ? 'alla ' : 'al ') + GG_LUNGO[g];
+const dalG = (g) => (g === 0 ? 'dalla ' : 'dal ') + GG_LUNGO[g];
+const elencoE = (a) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`;
+const virg = (nomi) => elencoE(nomi.map(n => `«${esc(n)}»`));
 const giorniTxt = (s) => GG_ORD.filter(g => s.giorni.includes(g)).map(g => GG[g]).join(' · ');
 const inizioFase = (sc, i) => i === 0 ? sc.fasi[0].inizio : sc.fasi[i - 1].fino;
 const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso', accesso: 'Accesso', 'accesso-errore': 'Accesso', impostazioni: 'Sistema' };
-const etichettaFase = (modo, f) => NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
+const etichettaFase = (modo, f) => f.tipo === 'off' ? 'Spento' : NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
 // Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
 const ventFase = (f) => !NO_T[f.tipo] && VENT[f.ventola] ? VENT[f.ventola].toLowerCase() : '';
-const rigaFase = (r) => r.inAttesa ? `In attesa del prossimo avvio${r.prossimoAvvio ? ` · ${r.prossimoAvvio.oggi ? 'oggi' : GG[r.prossimoAvvio.giorno]} alle ${r.prossimoAvvio.ora}` : ''}`
-  : r.fase >= 0 ? `Fase ${r.fase + 1} di ${r.nFasi} · ${esc(r.faseNome)}` : 'In attesa del primo controllo';
-// Scheda dello scenario attivo. Home (estesa=false): tocco = scheda dello scenario. Scenari (estesa=true): con giorni, fine fase e pulsanti.
-function schedaRun(estesa) {
-  const r = RUN, sc = SC.find(s => s.id === r.scenario_id); if (!r.attivo || !sc) return '';
-  const f = r.fase >= 0 ? sc.fasi[r.fase] : null, temp = !r.inAttesa && f && f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(f.target)}°` : '';
-  const stato = r.inAttesa ? 'In attesa' : 'In corso', fino = !r.inAttesa && r.fineFase ? r.fineFase : '';
-  const card = `<div class="ban${estesa ? '' : ' tap'}" style="--c:var(--c${sc.modo})"${estesa ? '' : ` data-a="scd" data-id="${sc.id}" role="button"`}><div class="bt"><span>${I(IC.cal)} Scenario attivo</span><span class="live"><i></i>${stato}</span></div>
-    <div class="bn"><div><b>${esc(sc.nome)}</b><span>${rigaFase(r)}${!estesa && fino ? ' · fino alle ' + fino : ''}</span></div>${estesa ? '' : `<div class="go">${I(IC.chev)}</div>`}</div>
-    <div class="chs">${estesa ? `<span class="chp c">${giorniTxt(sc)}</span>` : temp ? `<span class="chp c">${temp}</span>` : ''}<span class="chp">${sc.unita.length} unità</span>${r.inMant ? `<span class="chp c" style="--c:var(--warm)">${r.inMant} in mantenimento</span>` : ''}</div>
-    ${r.inAttesa ? '' : `<div class="bar"><i style="width:${Math.round((r.progresso || 0) * 100)}%"></i></div>`}${estesa ? `<div class="bl"><span>${fino ? 'Fino alle ' + fino : ''}</span>${temp ? `<b>${temp}</b>` : ''}</div>` : ''}</div>`;
-  if (!estesa) return card;
-  return `<div class="lb" style="margin-top:0">In esecuzione</div>${card}
-  <div class="two"><button class="cta g" style="margin:0" data-a="scd" data-id="${sc.id}">Dettaglio</button><button class="cta bad" style="margin:0" data-a="sheetStop">${I(IC.stop)}Interrompi</button></div>`;
+const oggiDi = (id) => (RUN.inCorsoOggi || []).find(b => b.scenario_id === id);
+const unitaDiOggi = (bb) => new Set(bb.flatMap(b => b.unita.map(u => u.id))).size;
+
+// Banner di uno scenario di oggi: uguale in Stato e in Programma. In corso (fase, avanzamento, prossima fase) o in attesa.
+function bannerScen(b, tap = true) {
+  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
+  const testa = (st) => `<div class="bt"><span>${I(IC[b.modo])} ${MODI_LUNGO[b.modo]}</span><span class="live"><i></i>${st}</span></div>`;
+  const att = `style="--c:var(--c${b.modo})"${tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button"` : ''}`, go = tap ? `<div class="go">${I(IC.chev)}</div>` : '';
+  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}</div>`;
+  if (b.stato === 'in_corso') {
+    const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : '';
+    return `<div class="ban${tap ? ' tap' : ''}" ${att}>${testa('In corso')}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(b.nomeFase)}</span></div>${go}</div>${chips}
+      <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Fino alle ${b.finoAlle}</span>${poi ? `<b>${poi}</b>` : ''}</div></div>`;
+  }
+  const [st, riga] = { attesa: ['In attesa', `parte alle ${b.parteAlle}`], avvio: ['In avvio', 'l\'impianto non ha ancora risposto'], finito: ['Finito per oggi', 'fasi di oggi finite'] }[b.stato] || ['In attesa', ''];
+  return `<div class="ban wt${tap ? ' tap' : ''}" ${att}>${testa(st)}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona}${riga ? ' · ' + riga : ''}</span></div>${go}</div>${chips}</div>`;
 }
-function vScenari() {
-  const altri = SC.filter(s => !(RUN.attivo && RUN.scenario_id === s.id));
-  return `<div class="h1">Scenari</div>${schedaRun(true)}
-  <div class="lb">${RUN.attivo ? 'Altri scenari' : 'Scenari'}</div>
-  ${altri.map(s => `<div class="sc2" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${giorniTxt(s)} · ${s.fasi.length} fasi<br>${esc(nomeGruppoDi(s.unita))} · ${s.unita.length} unità</span></div><button class="go" data-a="avvia" data-id="${s.id}" aria-label="Avvia ${esc(s.nome)}">${I(IC.play)}</button></div>`).join('') || '<div class="note">Nessun altro scenario.</div>'}
-  <div class="note">Uno scenario parte solo quando lo avvii: da lì si ripete da solo nei suoi giorni finché non lo interrompi. Un solo scenario è attivo alla volta: se ne avvii un altro, quello in corso viene interrotto.</div>
-  <button class="cta" data-a="nuovo" style="--c:var(--warm)">${I(IC.plus)}Nuovo scenario</button>`;
+const bannerNil = (et, t, s) => `<div class="ban nil"><div class="bt"><span>${et}</span></div><div class="bn"><div><b>${t}</b><span>${s}</span></div></div></div>`;
+// Sezione «In corso oggi»: in Stato solo se c'è qualcosa; in Programma (vuoti=true) anche il banner tratteggiato.
+function sezioneOggi(vuoti) {
+  const bb = RUN.inCorsoOggi || [], int = RUN.interrottiOggi || [];
+  if (bb.length) return `<div class="lb">${bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : 'In programma oggi'}</div>${bb.map(b => bannerScen(b)).join('')}`;
+  if (!vuoti) return '';
+  const n = (RUN.libereOggi || []).length;
+  return `<div class="lb">Oggi</div>${int.length
+    ? bannerNil(`Interrotto alle ${int[int.length - 1].ora}`, 'Oggi nessuno scenario', `${virg(int.map(x => x.nome))} ${int.length === 1 ? 'interrotto' : 'interrotti'} oggi. Da domani si riparte come da calendario.`)
+    : bannerNil(`${n} unità libere`, 'Nessuno scenario oggi', 'L\'app non comanda le unità: restano come le lasci.')}`;
+}
+
+// Griglia della settimana: una riga per scenario, colonne da lunedì a domenica. Le caselle accese vicine si uniscono.
+let NUOVA = null;   // casella appena accesa: anello verde per qualche secondo
+function griglia() {
+  const w = RUN.settimana, oggi = RUN.oggi?.giorno, n = w.righe.length, col = (g) => GG_ORD.indexOf(g) + 2;
+  let h = '<div></div>' + GG_ORD.map(g => `<div class="d${g === oggi ? ' oggi' : ''}" style="grid-row:1;grid-column:${col(g)}">${GG_L[g]}</div>`).join('');
+  if (oggi != null) h += `<div class="tc" style="grid-row:1 / ${n + 4};grid-column:${col(oggi)}"></div>`;
+  w.righe.forEach((r, i) => {
+    const row = i + 2, c = `--c:var(--c${r.modo})`;
+    h += `<button class="sn" style="${c};grid-row:${row};grid-column:1" data-a="scd" data-id="${r.scenario_id}"><i>${I(IC[r.modo])}</i><span><b>${esc(r.nome)}</b><small>${r.nUnita} unità</small></span></button>`;
+    GG_ORD.forEach((g, k) => {
+      const st = r.caselle[g], on = st === 'on', jl = on && k > 0 && r.caselle[GG_ORD[k - 1]] === 'on', jr = on && k < 6 && r.caselle[GG_ORD[k + 1]] === 'on';
+      const nuova = NUOVA && NUOVA.id === r.scenario_id && NUOVA.g === g, lab = `${r.nome}, ${GG_LUNGO[g]}: ${on ? 'gira' : st === 'occ' ? 'unità già usate' : 'libero'}`;
+      h += `<button class="bx ${st}${jl ? ' jl' : ''}${jr ? ' jr' : ''}${nuova ? ' new' : ''}" style="${c};grid-row:${row};grid-column:${col(g)}" data-a="casella" data-id="${r.scenario_id}" data-g="${g}" aria-pressed="${on}" aria-label="${esc(lab)}">${on && !jl ? I(IC[r.modo]) : ''}</button>`;
+    });
+  });
+  h += `<div class="sepr" style="grid-row:${n + 2};grid-column:1 / 9"></div><div class="tot" style="grid-row:${n + 3};grid-column:1">Unità su ${w.unitaTotali}</div>`
+    + GG_ORD.map(g => `<div class="tn${w.unitaTotali && w.totali[g] >= w.unitaTotali ? ' full' : ''}" style="grid-row:${n + 3};grid-column:${col(g)}"><b>${w.totali[g]}</b></div>`).join('');
+  const vuoto = !w.righe.some(r => r.caselle.includes('on'));
+  return `<div class="wkc"><div class="ct"><b>Settimana</b><span>una riga per scenario</span></div><div class="wk">${h}</div>
+    <div class="wkl"><span><i class="on"></i>Gira</span><span><i class="lib"></i>Si può aggiungere</span><span><i class="occ"></i>Unità già usate</span></div>
+    <div class="cnote">${vuoto ? 'Gli scenari ci sono ma nessuno è in calendario. Tocca una casella per farlo girare in quel giorno.' : 'Tocca una casella per accendere o spegnere lo scenario in quel giorno. Le caselle a righe usano unità già prese da un altro scenario.'}</div></div>`;
+}
+// Durata della giornata di uno scenario: dalla prima fase alla fine dell'ultima a tempo.
+const orarioScen = (s) => { const t = s.fasi.filter(f => f.tipo !== 'off'); return t.length ? `${s.fasi[0].inizio}–${t[t.length - 1].fino}` : s.fasi[0]?.inizio || ''; };
+function vProgramma() {
+  const oggi = RUN.oggi?.giorno;
+  if (!SC.length) return `<div class="h1">Programma</div><div class="wkc"><div class="ct"><b>Settimana</b><span>nessuno scenario</span></div>
+    <div class="dh">${GG_ORD.map(g => `<div class="${g === oggi ? 'oggi' : ''}">${GG_L[g]}<i></i></div>`).join('')}</div>
+    <div class="emp"><div class="ei">${I(IC.tScen)}</div><b>Ancora nessuno scenario</b><span>Uno scenario dice a quali unità dare quale clima e a che ora. Poi scegli in quali giorni della settimana gira.</span>
+    <button class="cta" style="--c:var(--warm);margin:0" data-a="nuovo">${I(IC.plus)}Crea il primo scenario</button></div></div>`;
+  const bb = RUN.inCorsoOggi || [], lib = RUN.libereOggi || [], pieno = (RUN.settimana?.righe || []).some(r => r.caselle.includes('on'));
+  const nomiLib = lib.map(id => unita(id).nome);
+  return `<div class="h1">Programma</div>${griglia()}<div style="height:6px"></div>
+  ${sezioneOggi(true)}
+  ${bb.length && lib.length ? `<div class="fr"><span><b>${lib.length === 1 ? '1 unità libera' : lib.length + ' unità libere'} oggi</b>${lib.length <= 4 ? ' · ' + esc(nomiLib.join(', ')) : ''}</span></div>` : ''}
+  ${bb.length || pieno ? `<div class="two">${bb.length ? `<button class="cta stop" data-a="sheetOggi">${I(IC.stop)}Interrompi oggi</button>` : ''}${pieno ? `<button class="cta stop" data-a="sheetTutto">Interrompi tutto</button>` : ''}</div>` : ''}
+  <div class="lb lbr"><span>Scenari</span><button class="nw" data-a="nuovo">${I(IC.plus)}Nuovo scenario</button></div>
+  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Cancella ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
 }
 function vScd() {
-  const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '') ;
-  const run = RUN.attivo && RUN.scenario_id === sc.id, c = `var(--c${sc.modo})`, nTemp = sc.fasi.filter(f => f.tipo !== 'off');
-  const f = run && RUN.fase >= 0 ? sc.fasi[RUN.fase] : null, ico14 = (k) => I(IC[k]).replace('<svg', '<svg style="width:14px;height:14px"');
+  const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '');
+  const b = oggiDi(sc.id), run = b?.stato === 'in_corso', c = `var(--c${sc.modo})`, nTemp = sc.fasi.filter(f => f.tipo !== 'off');
+  const f = run ? sc.fasi[b.fase] : null, ico14 = (k) => I(IC[k]).replace('<svg', '<svg style="width:14px;height:14px"');
+  const int = (RUN.interrottiOggi || []).find(x => x.scenario_id === sc.id);
   const tl = sc.fasi.map((p, i) => {
-    const stato = run ? (i === RUN.fase ? 'now' : i < RUN.fase ? 'ok' : '') : '', dt = stato === 'ok' ? ico14('check') : p.tipo === 'off' ? ico14('power') : i + 1;
+    const stato = run ? (i === b.fase ? 'now' : i < b.fase ? 'ok' : '') : '', dt = stato === 'ok' ? ico14('check') : p.tipo === 'off' ? ico14('power') : i + 1;
     if (p.tipo === 'off') return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>Spegni impianto</b><span class="s">alle ${inizioFase(sc, i)}</span></div>`;
     return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>${esc(p.nome)}</b><span class="s">${inizioFase(sc, i)} → ${p.fino} · ${etichettaFase(sc.modo, p)}${ventFase(p) ? ` · vent. ${ventFase(p)}` : ''}</span>
       <div class="chs">${stato === 'now' ? '<span class="chp c">In corso</span>' : ''}${mantChip(p, true)}</div></div>`;
   }).join('');
-  const dal = RUN.avviato ? `${GG[new Date(RUN.avviato).getDay()].toLowerCase()} ${hm(RUN.avviato)}` : '';
   const m = f?.mant && f.mant.target != null ? f.mant : null, sopra = sc.modo === 5 ? 'sotto' : 'sopra';
-  const ban = !run ? '' : RUN.inAttesa || !f ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} In attesa</span></div><div class="bn"><div><span>${rigaFase(RUN)}</span></div></div></div>`
-    : `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>${dal ? 'Dal ' + dal : 'In corso'}</span></div>
-      <div class="bn"><div><b>${RUN.fase + 1} · ${esc(RUN.faseNome || '')}</b><span>${etichettaFase(sc.modo, f)}${RUN.fineFase ? ' · fino alle ' + RUN.fineFase : ''}</span></div></div>
-      <div class="bar"><i style="width:${Math.round((RUN.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${RUN.fineFase || '–'}</b></span></div></div>`;
-  const adesso = !run || RUN.inAttesa || !f ? '' : `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px"><div class="lg"${m ? '' : ' style="border:0"'}><time>${(RUN.unita || []).filter(u => u.stato !== 'mant').length}</time><span class="k">Principale</span><span>${f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''}</span></div>${m ? `<div class="lg" style="border:0"><time>${RUN.inMant}</time><span class="k">Mantenim.</span><span>${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°</span></div>` : ''}</div>`;
-  return `${wh(sc.nome, `${{ 1: 'Raffreddamento', 5: 'Riscaldamento' }[sc.modo] || MODI[sc.modo]} · ${giorniTxt(sc)} · ${sc.unita.length} unità`)}
-  ${ban}${adesso}${run ? '' : `<div class="nonav"><span class="pl"><i></i>Non avviato</span><p>Non parte da solo. Quando premi «Avvia ora» parte subito e poi si ripete ogni ${giorniTxt(sc)} alle ${sc.fasi[0].inizio}, finché non lo interrompi.</p></div>`}
+  const ban = run ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>Dalle ${b.dalle}</span></div>
+      <div class="bn"><div><b>${b.fase + 1} · ${esc(b.nomeFase)}</b><span>${etichettaFase(sc.modo, f)} · fino alle ${b.finoAlle}</span></div></div>
+      <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div></div>`
+    : b ? bannerScen(b, false) : '';
+  const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
+  const fermo = b ? '' : `<div class="nonav"><span class="pl"><i></i>${int ? `Interrotto oggi alle ${int.ora}` : 'Oggi non è in corso'}</span><p>${int ? 'Da domani riparte come da calendario. ' : ''}${cal} Per cambiare i giorni tocca le sue caselle nel calendario, in Programma.</p></div>`;
+  const nPrinc = run ? b.unita.filter(u => u.stato !== 'mant').length : 0;
+  const adesso = !run || f.tipo === 'off' ? '' : `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px"><div class="lg"${m ? '' : ' style="border:0"'}><time>${nPrinc}</time><span class="k">Principale</span><span>${f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''}</span></div>${m ? `<div class="lg" style="border:0"><time>${b.inMantenimento}</time><span class="k">Mantenim.</span><span>${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°</span></div>` : ''}</div>`;
+  const sotto = `${MODI_LUNGO[sc.modo]} · ${sc.unita.length} unità${run ? ' · oggi in corso' : b ? ' · oggi in programma' : ''}`;
+  const salta = run && b.fase < nTemp.length ? `<button class="cta g" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.right)}Salta alla fase ${b.fase + 2}</button>` : '';
+  return `${wh(sc.nome, sotto)}
+  ${ban}${adesso}${fermo}
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>
   <div class="lb">Impianti</div><div class="panel" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><div class="cap" style="margin:2px 0 0">${sc.unita.length} unità</div></div><span class="chp c">${sc.unita.length}</span></div>
   ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
-  ${run ? `<div class="two" style="margin-top:14px">${RUN.fase < nTemp.length && !RUN.inAttesa ? `<button class="cta g" data-a="salta" data-i="${RUN.fase + 1}">${I(IC.right)}Salta alla fase ${RUN.fase + 2}</button>` : ''}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>
-    <button class="cta bad" data-a="sheetStop">${I(IC.stop)}Interrompi scenario</button>`
-    : `<button class="cta" style="--c:var(--c${sc.modo})" data-a="avvia" data-id="${sc.id}">Avvia ora</button><div class="two"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div><button class="cta bad" data-a="elimina" data-id="${sc.id}">Elimina</button>`}<div style="height:20px"></div>`;
+  ${run ? `<div class="two" style="margin-top:14px">${salta}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>`
+    : `<div class="two" style="margin-top:14px"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>`}
+  ${b ? `<button class="cta stop" data-a="sheetOggi" data-id="${sc.id}">${I(IC.stop)}Interrompi oggi</button>` : ''}
+  ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Cancella scenario</button>`}<div style="height:20px"></div>`;
+}
+// Dopo un'azione del Programma: avviso (o conferma), elenco degli scenari ricaricato (i giorni cambiano), rilettura dell'impianto.
+async function dopoProgramma(t, avviso, d = '') {
+  if (avviso) toast(t, 'warn', avviso); else toast(t, 'ok', d);
+  try { SC = await api('/api/scenari'); } catch { /* si riallinea al prossimo caricamento */ }
+  render(); setTimeout(() => caricaStato(true), 1500);
+}
+// Casella del calendario. Un 409 vuol dire «serve una scelta»: unità già usate [03] o scenario in corso da fermare [30].
+async function cambiaCasella(id, g, attiva, spegni) {
+  const nome = RUN.settimana?.righe.find(x => x.scenario_id === id)?.nome || SC.find(s => s.id === id)?.nome || 'Scenario';
+  try {
+    RUN = await api(`/api/calendario/${id}/${g}`, 'PUT', spegni === undefined ? { attiva } : { attiva, spegni });
+    NUOVA = attiva ? { id, g } : null; clearTimeout(cambiaCasella.t);
+    if (attiva) cambiaCasella.t = setTimeout(() => { NUOVA = null; rerender(); }, 6000);
+    dopoProgramma(attiva ? `${nome} aggiunto ${alG(g)}` : `${nome} tolto ${dalG(g)}`, RUN.avviso, attiva ? 'Tocca di nuovo la casella per toglierlo' : 'Tocca di nuovo la casella per rimetterlo');
+  } catch (e) {
+    const x = e.dati || {};
+    if (x.chiedi === 'conflitto') {
+      const r = RUN.settimana?.righe.find(y => y.scenario_id === id);
+      SHEET = { k: 'conflitto', id, g, nome: x.scenario?.nome || nome, altri: x.altri || [], giorni: [g], altriGiorni: r ? GG_ORD.filter(k => k !== g && r.caselle[k] === 'occ') : [], sel: 'nuovo' };
+    } else if (x.chiedi === 'ferma') SHEET = { k: 'togli', id, g, nome, n: x.unita, sel: '1' };
+    else toast(e.message, 'err');
+    render();
+  }
 }
 
 // ===== AMBIENTI (gruppi di unità: elenco, nuovo, modifica)
@@ -584,9 +666,9 @@ const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio:
 // sc + duplica: copia di uno scenario esistente, non salvata finché non si preme Salva.
 function nuovoWz(sc, duplica = false) {
   const tutte = CFG.unita.map(u => u.id);
-  S.wz = sc ? { id: duplica ? null : sc.id, dup: duplica, da: sc.nome, nome: duplica ? `${sc.nome} copia` : sc.nome, modo: sc.modo, giorni: [...sc.giorni], unita: [...sc.unita], um: sc.unita.length === tutte.length ? 'tutto' : 'singole',
+  S.wz = sc ? { id: duplica ? null : sc.id, dup: duplica, da: sc.nome, nome: duplica ? `${sc.nome} copia` : sc.nome, modo: sc.modo, unita: [...sc.unita], um: sc.unita.length === tutte.length ? 'tutto' : 'singole',
       fasi: JSON.parse(JSON.stringify(sc.fasi)), step: 1 }
-    : { id: null, nome: '', modo: 5, giorni: [5, 6, 0], unita: tutte, um: 'tutto', fasi: fasiBase(5), step: 1 };
+    : { id: null, nome: '', modo: 5, unita: tutte, um: 'tutto', fasi: fasiBase(5), step: 1 };
   SUB = { k: 'wiz' }; scrollTo(0, 0);
 }
 const wzInizio = (w, i) => i === 0 ? w.fasi[0].inizio : w.fasi[i - 1].fino;
@@ -601,13 +683,12 @@ function tipiFase(w, i, cur) {
   return `<div class="mg" style="margin-bottom:14px">${[1, 5, 3, 2].map(tile).join('')}${i > 0 ? `<button class="mc ${cur === 'off' ? 'on' : ''}" style="--c:var(--warm)" data-a="phtipo" data-v="off">${I(IC.power)}Spento</button>` : ''}</div>`;
 }
 function vWiz() {
-  const w = S.wz, c = `var(--c${w.modo})`, titoli = ['Nome e giorni', 'Impianti', 'Fasi', 'Riepilogo'];
+  const w = S.wz, c = `var(--c${w.modo})`, titoli = ['Nome e modalità', 'Impianti', 'Fasi', 'Riepilogo'];
   let b = '';
   if (w.step === 1) {
     b = `<label class="fld"><small>Nome</small><input data-m="wz.nome" value="${esc(w.nome)}" placeholder="Es. Weekend freddo"></label>
     <div class="lb">Modalità</div><div class="mg">${[1, 5, 3, 2].map(m => `<button class="mc m${m} ${w.modo === m ? 'on' : ''}" data-a="wzmodo" data-v="${m}">${I(IC[m])}${MODI[m]}</button>`).join('')}</div>
-    <div class="lb">Giorni</div><div class="days" style="--c:${c}">${GG_ORD.map(g => `<div class="${w.giorni.includes(g) ? 'on' : ''}" data-a="wzgg" data-v="${g}">${GG_L[g]}</div>`).join('')}</div>
-    <div class="note">${w.dup ? `Parti da “${esc(w.da)}”: fasi e impianti restano uguali, puoi cambiare nome e giorni. Se cambi la modalità le fasi vengono azzerate. Lo scenario non viene creato finché non tocchi Salva nell’ultimo passo.` : 'I giorni valgono per tutte le fasi; l’ora di inizio si sceglie nella prima fase. Con Risc. o Raff. ogni fase può essere a temperatura, solo Vent., solo Deum. oppure Spento. Con Vent. o Deum. lo scenario fa solo quello, negli orari delle fasi.'}</div>`;
+    <div class="note">${w.dup ? `Parti da “${esc(w.da)}”: fasi e impianti restano uguali, puoi cambiare il nome. Se cambi la modalità le fasi vengono azzerate. La copia nasce senza giorni e non viene creata finché non tocchi Salva nell’ultimo passo.` : 'Lo scenario descrive una giornata tipo: l’ora di inizio si sceglie nella prima fase, i giorni toccando le sue caselle nel calendario di Programma. La giornata si ripete: una fase può passare la mezzanotte. Con Risc. o Raff. ogni fase può essere a temperatura, solo Vent., solo Deum. oppure Spento. Con Vent. o Deum. lo scenario fa solo quello, negli orari delle fasi.'}</div>`;
   } else if (w.step === 2) {
     b = `${seg([['tutto', 'Tutto'], ['ambiente', 'Per ambiente'], ['singole', 'Singole']], w.um, 'wzum')}
     ${w.um === 'ambiente' ? `<div class="lgd">${gruppiVisibili().map(g => { const on = g.unita.every(x => w.unita.includes(x)); return `<button class="${on ? 'on' : ''}" style="--c:var(--warm)" data-a="wzgr" data-id="${g.id}"><i></i>${esc(g.nome)}</button>`; }).join('')}</div>` : ''}
@@ -627,22 +708,22 @@ function vWiz() {
     const grip = (i, on) => `<span class="gr"${on ? ` data-i="${i}"` : ' style="opacity:0"'}>${I(IC.grip)}</span>`;
     const del = (i, on) => on ? `<button class="ed del" data-a="wzdel" data-i="${i}" aria-label="Elimina fase">${I(IC.trash)}</button>` : '';
     const spegni = (f, i) => `<div class="ph" style="--c:${c}">${mov ? grip(i, false) : ''}<span class="nn off">${I(IC.power).replace('<svg', '<svg style="width:15px;height:15px"')}</span><div class="pb"><b>Spegni impianto</b><span>alle ${wzInizio(w, i)}</span></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, true)}</div>`;
-    b = `<div class="note" style="margin:0 4px 12px">${GG_ORD.filter(g => w.giorni.includes(g)).map(g => GG[g]).join(' · ')}. La prima fase parte all’ora che scegli; ogni altra parte quando finisce la precedente.</div>
+    b = `<div class="note" style="margin:0 4px 12px">La prima fase parte all’ora che scegli; ogni altra parte quando finisce la precedente.</div>
     <div class="panel" style="--c:${c};padding:12px 14px"><div class="day">${seg}</div><div class="day-h"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
     <div class="lb">Fasi</div>
     ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · giorno dopo' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
     <button class="add" style="--c:${c}" data-a="wzadd">${I(IC.plus)}Aggiungi fase</button>
     <div class="note">Le fasi possono attraversare la mezzanotte (es. dalle 20:00 alle 06:00). Per spegnere l'impianto aggiungi la fase «Spento».</div>`;
   } else {
-    const gg = GG_ORD.filter(g => w.giorni.includes(g)).map(g => GG[g]).join(' · ') || 'nessun giorno';
-    b = `<div class="panel" style="--c:${c}"><div class="sc2" style="--c:${c};border:0;padding:0;margin:0;cursor:default"><div class="ico">${I(IC[w.modo])}</div><div><b style="font-size:19px">${esc(w.nome || 'Senza nome')}</b><span>${MODI_LUNGO[w.modo]} · ${gg} · dalle ${w.fasi[0].inizio}</span></div><button class="ed" data-a="wzstep" data-s="1" aria-label="Modifica">${I(IC.edit)}</button></div>
+    const sc = w.id && SC.find(s => s.id === w.id), nota = sc && sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}.` : 'Lo scenario si salva senza giorni. Per farlo girare tocca le sue caselle nel calendario, in Programma.';
+    b = `<div class="panel" style="--c:${c}"><div class="sc2" style="--c:${c};border:0;padding:0;margin:0;cursor:default"><div class="ico">${I(IC[w.modo])}</div><div><b style="font-size:19px">${esc(w.nome || 'Senza nome')}</b><span>${MODI_LUNGO[w.modo]} · dalle ${w.fasi[0].inizio} · ${w.fasi.length} ${w.fasi.length === 1 ? 'fase' : 'fasi'}</span></div><button class="ed" data-a="wzstep" data-s="1" aria-label="Modifica">${I(IC.edit)}</button></div>
     <div class="lb" style="margin:16px 0 6px">Impianti</div><div style="font-size:14px;font-weight:600">${esc(nomeGruppoDi(w.unita))} · ${w.unita.length} unità</div>
     <div class="lb" style="margin:14px 0 6px">Fasi</div>
     <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${ventFase(f) ? ` · vent. ${ventFase(f)}` : ''}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
-`;
+    <div class="note">${nota}</div>`;
   }
   const foot = w.step < 4 ? `${w.step > 1 ? '<button class="cta g" data-a="wzprev">Indietro</button>' : ''}<button class="cta" style="--c:${c}" data-a="wznext">Avanti${w.step === 2 ? ` · ${w.unita.length} unità` : ''}</button>`
-    : `<button class="cta g back" data-a="wzprev" aria-label="Indietro">${I(IC.back)}</button><button class="cta t" style="--c:${c}" data-a="wzsalva">Salva</button><button class="cta" style="--c:${c}" data-a="wzsalva" data-avvia="1">Salva e avvia</button>`;
+    : `<button class="cta g back" data-a="wzprev" aria-label="Indietro">${I(IC.back)}</button><button class="cta" style="--c:${c}" data-a="wzsalva">Salva</button>`;
   return `${wh(w.step === 1 ? (w.id ? 'Modifica scenario' : w.dup ? 'Duplica scenario' : 'Nuovo scenario') : titoli[w.step - 1], `Passo ${w.step} di 4`, '<button class="an" data-a="back">Annulla</button>')}
   <div class="stp" style="--c:${c}">${[1, 2, 3, 4].map(i => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>${b}<div style="height:90px"></div><div class="foot">${foot}</div>`;
 }
@@ -735,7 +816,7 @@ function wzBody() {
     const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
     if (i === 0) o.inizio = p.inizio; if (p.mant) o.mant = { ...p.mant }; return o;
   });
-  return { nome: w.nome.trim() || 'Scenario', modo: w.modo, giorni: w.giorni, unita: w.unita, fasi: f };
+  return { nome: w.nome.trim() || 'Scenario', modo: w.modo, unita: w.unita, fasi: f };
 }
 
 // ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
@@ -921,27 +1002,71 @@ function vSheet() {
     <div class="sp">${vals.map(x => `<button class="${cur != null && Math.abs(x - cur) < .01 ? 'on' : ''}" data-a="spval" data-v="${x}">${fmt(x)}°</button>`).join('')}</div>
     <div class="shint">Tocca un valore per applicarlo subito</div></div>`;
   }
-  if (SHEET.k === 'cambio') {
-    const vec = SC.find(x => x.id === RUN.scenario_id), nuovo = SC.find(x => x.id === SHEET.id); if (!nuovo) return '';
-    const comuni = vec ? vec.unita.filter(u => nuovo.unita.includes(u)).length : 0, spente = vec ? vec.unita.length - comuni : 0;
-    const riga = (s, sub, tag, cls) => `<div class="cbs" style="--c:var(--c${s.modo})"><div class="ic">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${sub}</span></div><span class="chp ${cls}">${tag}</span></div>`;
-    const sotto = RUN.inAttesa ? 'In attesa' : RUN.fase >= 0 ? `In corso · Fase ${RUN.fase + 1} di ${RUN.nFasi}` : 'In corso';
-    const nota = !vec ? '' : spente === 0 ? `Le ${vec.unita.length} unità di “${esc(vec.nome)}” fanno parte anche di “${esc(nuovo.nome)}”: passano subito al nuovo scenario.`
-      : `${spente === 1 ? 'Si spegne 1 unità' : `Si spengono ${spente} unità`} di “${esc(vec.nome)}” che “${esc(nuovo.nome)}” non usa${comuni ? `; le altre ${comuni} passano subito al nuovo scenario` : ''}.`;
-    return `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Cambiare scenario?"><div class="grab"></div><div class="sh"><b>Cambiare scenario?</b><button data-a="close">Annulla</button></div>
-    <p>Attualmente è attivo lo scenario <b class="hi">“${esc(RUN.nome || '')}”</b>. Vuoi spegnerlo e attivare <b class="hi">“${esc(nuovo.nome)}”</b>?</p>
-    ${vec ? riga(vec, `${sotto} · ${vec.unita.length} unità`, 'Viene interrotto', 'bad') : ''}<div class="cbs-ar">${I('<path d="M12 5v14M6 13l6 6 6-6"/>')}</div>${riga(nuovo, `${MODI[nuovo.modo]} · ${giorniTxt(nuovo)} · ${nuovo.unita.length} unità`, 'Parte subito', 'c')}
-    ${nota ? `<p style="margin-top:12px">${nota}</p>` : ''}
-    <button class="cta col" style="--c:var(--c${nuovo.modo});margin-top:14px" data-a="avviaOra" data-id="${nuovo.id}" data-sost="1">Spegni “${esc(RUN.nome || '')}” e avvia</button></div>`;
-  }
-  const sc = SC.find(x => x.id === RUN.scenario_id), spegni = SHEET.v !== '0', n = sc ? sc.unita.length : 0;
-  const opt = (v, ic, t, d) => `<div class="opt ${(spegni ? '1' : '0') === v ? 'sel' : ''}" data-a="stopsel" data-v="${v}"><div class="ic">${I(ic)}</div><div><b>${t}</b><span>${d}</span></div></div>`;
-  return `<div class="dim" data-a="close"></div><div class="sheet"><div class="grab"></div><div class="sh"><b>Interrompere “${esc(RUN.nome || '')}”?</b><button data-a="close">Annulla</button></div>
-    <p>“${esc(RUN.nome || '')}” non girerà più. Cosa faccio con le unità dello scenario?</p>
-    ${opt('1', IC.power, 'Spegni impianto e interrompi', `Spegne le ${n} unità dello scenario`)}${opt('0', IC.stop, 'Interrompi solo lo scenario', 'Le unità restano come sono adesso')}
-    <button class="cta" style="--c:var(--warm);margin-top:16px" data-a="stop" data-v="${spegni ? '1' : '0'}">Conferma</button></div>`;
+  return foglioProgramma();
 }
-
+// Fogli del Programma. SHEET.sel = scelta corrente ('1'/'0' spegni sì/no, 'nuovo'/'vecchio', 'togli'/'indietro').
+const opz = (v, ic, t, s, extra = '', c = 'var(--warm)') => { const on = SHEET.sel === v;
+  return `<button class="op${on ? ' on' : ''}" style="--c:${c}" data-a="shsel" data-v="${v}" aria-pressed="${on}"><div class="oi">${I(ic)}</div><div><b>${t}</b><span>${s}</span>${extra}</div><span class="rd${on ? ' on' : ''}"></span></button>`; };
+const testaFoglio = (t) => `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(t)}"><div class="grab"></div><div class="sh"><b>${esc(t)}</b><button data-a="close">Annulla</button></div>`;
+const opzSpegni = (n, chi) => `<p style="margin-top:12px"><b class="hi">Vuoi fermare anche l'impianto?</b></p>
+  ${opz('1', IC.power, n === 1 ? 'Sì, spegni l\'unità' : `Sì, spegni le ${n} unità`, chi)}${opz('0', IC.stop, 'No, lascia l\'impianto com\'è', 'Le unità restano come sono adesso')}`;
+function foglioProgramma() {
+  const S0 = SHEET;
+  if (S0.k === 'conflitto') {        // [03] casella con unità già usate da un altro scenario
+    const sc = SC.find(s => s.id === S0.id), nomi = S0.altri.map(a => a.nome), comuni = new Set(S0.altri.flatMap(a => a.unita)).size;
+    const resto = S0.altri.map(a => { const tot = SC.find(s => s.id === a.id)?.unita.length || a.unita.length; return [a.nome, tot - a.unita.length]; }).filter(([, k]) => k > 0);
+    const extra = resto.length ? `<span class="cf">${resto.map(([n, k]) => `${k === 1 ? 'L\'altra unità' : `Le altre ${k} unità`} di ${esc(n)} ${k === 1 ? 'resta' : 'restano'} senza scenario`).join('. ')}</span>` : '';
+    const giorni = S0.giorni.length === 1 ? `solo ${GG_LUNGO[S0.g]}` : `${S0.giorni.length} giorni`;
+    return `${testaFoglio(`${S0.nome} · ${Maiusc(GG_LUNGO[S0.g])}`)}
+    <p>${Maiusc(ilG(S0.g))} ${comuni === 1 ? 'un\'unità' : `${comuni} unità`} di <b class="hi">«${esc(S0.nome)}»</b> ${comuni === 1 ? 'è già' : 'sono già'} in ${virg(nomi)}. Un'unità può stare in un solo scenario al giorno.</p>
+    ${opz('nuovo', IC[sc?.modo || 5], `Metti ${esc(S0.nome)}`, `${virg(nomi)} ${nomi.length === 1 ? 'viene tolto' : 'vengono tolti'} ${dalG(S0.g)}`, extra, `var(--c${sc?.modo || 5})`)}
+    ${opz('vecchio', IC.check, `Tieni ${esc(elencoE(nomi))}`, `${Maiusc(ilG(S0.g))} non cambia`)}
+    ${S0.sel === 'nuovo' && S0.altriGiorni.length ? `<p style="margin-top:12px"><b class="hi">Vale anche per</b></p><div class="dys">${GG_ORD.filter(g => g === S0.g || S0.altriGiorni.includes(g)).map(g => g === S0.g ? `<button class="fix" disabled>${GG[g]}</button>` : `<button class="${S0.giorni.includes(g) ? 'on' : ''}" data-a="shgg" data-v="${g}" aria-pressed="${S0.giorni.includes(g)}">${GG[g]}</button>`).join('')}</div>` : ''}
+    <button class="cta" style="--c:var(--warm);margin-top:16px" data-a="risolvi">${S0.sel === 'nuovo' ? `Conferma · ${giorni}` : 'Conferma'}</button></div>`;
+  }
+  if (S0.k === 'oggi') {             // [04] Interrompi oggi (tutti gli scenari di oggi o uno solo, dal dettaglio)
+    const bb = (RUN.inCorsoOggi || []).filter(b => !S0.id || b.scenario_id === S0.id), n = unitaDiOggi(bb), nomi = bb.map(b => b.nome);
+    return `${testaFoglio('Interrompere oggi?')}
+    <p>${virg(nomi)} ${nomi.length === 1 ? 'si ferma' : 'si fermano'} per oggi. <b class="hi">Il calendario non cambia</b>: da domani tutto riparte come previsto.</p>
+    ${opzSpegni(n, nomi.length === 1 ? `Le unità di ${esc(nomi[0])} si spengono subito` : 'Le unità degli scenari di oggi si spengono subito')}
+    <button class="cta stop" style="margin-top:16px" data-a="interrompi" data-v="oggi">${I(IC.stop)}Interrompi oggi</button></div>`;
+  }
+  if (S0.k === 'tutto') {            // [06] Interrompi tutto: svuota il calendario
+    const n = unitaDiOggi(RUN.inCorsoOggi || []);
+    return `${testaFoglio('Interrompere tutto?')}
+    <p>Gli scenari di oggi si fermano adesso e <b class="hi">tutte le caselle del calendario si svuotano</b>. Gli scenari restano salvati: per ripartire tocca di nuovo le loro caselle.</p>
+    ${n ? opzSpegni(n, 'Le unità degli scenari di oggi si spengono subito') : ''}
+    <button class="cta stop" style="margin-top:16px" data-a="interrompi" data-v="tutto">Interrompi tutto</button></div>`;
+  }
+  if (S0.k === 'togli') {            // [30] togliere la casella di oggi a uno scenario in corso
+    return `${testaFoglio(`${S0.nome} · ${Maiusc(GG_LUNGO[S0.g])}`)}
+    <p><b class="hi">«${esc(S0.nome)}»</b> è in corso: togliendo la casella si ferma subito e <b class="hi">non gira più ${ilG(S0.g)}</b>, anche le prossime settimane. Per fermarlo solo oggi usa «Interrompi oggi».</p>
+    ${opzSpegni(S0.n, `Le unità di ${esc(S0.nome)} si spengono subito`)}
+    <button class="cta stop" style="margin-top:16px" data-a="togli">Togli da ${GG_LUNGO[S0.g]}</button></div>`;
+  }
+  if (S0.k === 'cancella') {         // [07] cancellare uno scenario in corso: si chiede anche se spegnere
+    return `${testaFoglio(`Cancellare “${S0.nome}”?`)}
+    <p>${testoCancella(S0.id)}</p>${opzSpegni(S0.n, `Le unità di ${esc(S0.nome)} si spengono subito`)}
+    <button class="cta stop" style="margin-top:16px" data-a="cancellaOra" data-id="${S0.id}">${I(IC.trash)}Cancella</button></div>`;
+  }
+  if (S0.k === 'wzconfl') {          // [31] modifica: le nuove unità sono già usate in un giorno in cui lo scenario gira
+    const w = S.wz, gg = S0.giorni, per = gg.map(g => { const a = S0.altri.filter(x => x.giorno === g), u = [...new Set(a.flatMap(x => x.unita))];
+      return `${esc(elencoE(u.map(id => unita(id).nome)))} ${ilG(g)} ${u.length === 1 ? 'è già' : 'sono già'} in ${virg([...new Set(a.map(x => x.nome))])}`; });
+    const resta = (SC.find(s => s.id === w.id)?.giorni || []).filter(g => !gg.includes(g)), altri = [...new Set(S0.altri.map(x => x.nome))];
+    return `${testaFoglio('Unità già usate')}
+    <p>${Maiusc(per.join('; '))}. Un'unità può stare in un solo scenario al giorno.</p>
+    <p style="margin-top:12px"><b class="hi">Cosa vuoi fare?</b></p>
+    ${opz('togli', IC.cal, `Togli ${esc(w.nome.trim() || 'lo scenario')} ${gg.length === 1 ? dalG(gg[0]) : 'da ' + elencoE(gg.map(g => GG_LUNGO[g]))}`, `${esc(w.nome.trim())} ${resta.length ? 'resta ' + GG_ORD.filter(g => resta.includes(g)).map(g => GG[g]).join(' · ') : 'resta senza giorni'}. ${virg(altri)} non ${altri.length === 1 ? 'cambia' : 'cambiano'}`)}
+    ${opz('indietro', IC.back, 'Torna indietro', 'Cambia le unità nel passo 2')}
+    <button class="cta" style="--c:var(--c${w.modo});margin-top:16px" data-a="wzconfl">Salva</button></div>`;
+  }
+  return '';
+}
+// Testo di [07]: le caselle del calendario che si svuotano.
+function testoCancella(id) {
+  const s = SC.find(x => x.id === id), gg = s ? GG_ORD.filter(g => s.giorni.includes(g)) : [];
+  return 'Lo scenario viene eliminato e non si può recuperare.' + (gg.length ? ` È nel calendario di ${elencoE(gg.map(g => GG_LUNGO[g]))}: ${gg.length === 1 ? 'quella casella si svuota' : 'quelle caselle si svuotano'}.` : '');
+}
 // Campi della fase che usano lo stesso foglio di scelta temperatura del controllo unità.
 const SPK = {
   phtarget: { tit: 'Temperatura target della fase', get: () => S.ph.target, set: (x) => { S.ph.target = x; } },
@@ -1062,21 +1187,6 @@ const ACT = {
     if (SPK[t]) SPK[t].set(x); else if (t === 'ptsp') S.pt.sp = x; else if (t === 'usp') ctl('unit:' + id, { setpoint: x }); else S.ud.sp = x;
     render();
   },
-  stopsel(d) { SHEET.v = d.v; render(); },
-  // Se nessuna unità dello scenario è accesa non c'è nulla da spegnere: si interrompe senza chiedere.
-  sheetStop() {
-    const sc = SC.find(x => x.id === RUN.scenario_id), accese = sc && sc.unita.some(id => STATO[id] && STATO[id].acceso);
-    if (sc && !accese) return ACT.stop({ v: '0' });
-    SHEET = { k: 'stop', v: '1' }; render();
-  },
-  async stop(d) {
-    try {
-      const r = await api('/api/run/stop', 'POST', { spegni: d.v === '1' }); RUN = r; SHEET = null;
-      if (r.avviso) toast('Scenario interrotto', 'warn', r.avviso); else toast('Scenario interrotto');
-      setTimeout(aggiorna, 800);
-    } catch (e) { toast(e.message, 'err'); }
-    render();
-  },
   live() {
     const bs = [...document.querySelectorAll('[data-a="live"]')]; bs.forEach(b => b.classList.add('busy'));
     const t0 = Date.now(), fine = () => setTimeout(() => bs.forEach(b => b.classList.remove('busy')), Math.max(0, 700 - (Date.now() - t0)));
@@ -1125,21 +1235,51 @@ const ACT = {
   nuovo() { nuovoWz(null); render(); },
   modifica(d) { nuovoWz(SC.find(s => s.id === Number(d.id))); render(); },
   duplica(d) { nuovoWz(SC.find(s => s.id === Number(d.id)), true); render(); },
-  elimina(d) { conferma('Lo scenario viene eliminato definitivamente.', async () => { try { await api('/api/scenari/' + d.id, 'DELETE'); SC = await api('/api/scenari'); SUB = null; render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Eliminare lo scenario?', ok: 'Elimina', pericolo: true }); },
-  // Con un altro scenario attivo si apre il foglio "Cambiare scenario?"; altrimenti una conferma semplice.
-  avvia(d) {
-    const sc = SC.find(s => s.id === Number(d.id)); if (!sc) return;
-    if (RUN.attivo) { SHEET = { k: 'cambio', id: sc.id }; return render(); }
-    conferma(`Parte subito e poi si ripete ogni ${giorniTxt(sc)} alle ${sc.fasi[0].inizio}, finché non lo interrompi.`, () => ACT.avviaOra({ id: sc.id }), { titolo: `Avviare “${sc.nome}”?`, ok: 'Avvia' });
+  // programma: caselle del calendario e interruzioni. Ogni risposta è la situazione aggiornata (RUN).
+  shsel(d) { SHEET.sel = d.v; render(); },
+  shgg(d) { const a = SHEET.giorni, g = Number(d.v), i = a.indexOf(g); if (i >= 0) a.splice(i, 1); else a.push(g); render(); },
+  casella(d) {
+    const id = Number(d.id), g = Number(d.g), r = RUN.settimana?.righe.find(x => x.scenario_id === id);
+    if (r) cambiaCasella(id, g, r.caselle[g] !== 'on');
   },
-  async avviaOra(d) {
+  async risolvi() {
+    const s = SHEET; SHEET = null;
+    if (s.sel !== 'nuovo') return render();
     try {
-      const r = await api('/api/run/start', 'POST', { id: Number(d.id), sostituisci: !!d.sost }); RUN = r; SHEET = null;
-      if (r.avviso) toast('Scenario avviato', 'warn', r.avviso); else toast('Scenario avviato');
-      aggiorna();
-    } catch (e) { SHEET = null; toast('Scenario non avviato', 'err', e.message); render(); }
+      RUN = await api('/api/calendario/risolvi', 'POST', { scenario_id: s.id, giorni: s.giorni, tieni: 'nuovo' });
+      NUOVA = { id: s.id, g: s.g }; dopoProgramma(`${s.nome} ${s.giorni.length === 1 ? 'messo ' + alG(s.g) : `messo in ${s.giorni.length} giorni`}`, RUN.avviso,
+        `${virg([...new Set((RUN.tolti || []).map(t => t.nome))])} ${(RUN.tolti || []).length ? (s.giorni.length === 1 ? 'tolto ' + dalG(s.g) : 'tolto da quei giorni') : ''}`.trim());
+    } catch (e) { toast(e.message, 'err'); render(); }
   },
-  salta(d) { conferma('Lo scenario passa subito alla fase scelta.', async () => { try { RUN = await api('/api/run/salta', 'POST', { fase: Number(d.i) }); toast('Fase cambiata'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Saltare alla fase?', ok: 'Salta' }); },
+  sheetOggi(d) { SHEET = { k: 'oggi', id: d.id ? Number(d.id) : null, sel: '1' }; render(); },
+  sheetTutto() { SHEET = { k: 'tutto', sel: (RUN.inCorsoOggi || []).length ? '1' : '0' }; render(); },
+  async interrompi(d) {
+    const s = SHEET, body = { ambito: d.v, spegni: s.sel === '1' }; if (s.id) body.scenario_id = s.id;
+    SHEET = null;
+    try { RUN = await api('/api/run/interrompi', 'POST', body); dopoProgramma(d.v === 'oggi' ? 'Interrotto per oggi' : 'Calendario svuotato', RUN.avviso, d.v === 'oggi' ? 'Da domani si riparte come da calendario' : 'Gli scenari restano salvati'); }
+    catch (e) { toast(e.message, 'err'); render(); }
+  },
+  togli() { const s = SHEET; SHEET = null; cambiaCasella(s.id, s.g, false, s.sel === '1'); },
+  // [07]: con lo scenario in corso si chiede anche se spegnere le unità; altrimenti una conferma semplice.
+  cancella(d) {
+    const id = Number(d.id), s = SC.find(x => x.id === id), b = oggiDi(id); if (!s) return;
+    if (b?.stato === 'in_corso') { SHEET = { k: 'cancella', id, nome: s.nome, n: b.nUnita, sel: '1' }; return render(); }
+    conferma(testoCancella(id), () => ACT.cancellaOra({ id, spegni: false }), { titolo: `Cancellare “${s.nome}”?`, ok: 'Cancella', pericolo: true });
+  },
+  async cancellaOra(d) {
+    const id = Number(d.id), spegni = d.spegni ?? SHEET?.sel === '1'; SHEET = null;
+    try {
+      RUN = await api(`/api/scenari/${id}?spegni=${spegni ? 1 : 0}`, 'DELETE');
+      if (SUB?.k === 'scd') SUB = null;
+      dopoProgramma('Scenario cancellato', RUN.avviso);
+    } catch (e) { toast(e.message, 'err'); render(); }
+  },
+  salta(d) { conferma('Lo scenario passa subito alla fase scelta.', async () => { try { RUN = await api('/api/run/salta', 'POST', { scenario_id: Number(d.id), fase: Number(d.i) }); toast('Fase cambiata'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Saltare alla fase?', ok: 'Salta' }); },
+  wzconfl() {
+    const s = SHEET; SHEET = null;
+    if (s.sel === 'togli') { S.wz.togliDa = s.giorni; return ACT.wzsalva(); }
+    S.wz.step = 2; scrollTo(0, 0); render();
+  },
   // ambienti
   ambnuovo() { S.am = { id: null, nome: '', unita: [] }; SUB = { k: 'amb' }; scrollTo(0, 0); render(); },
   ambmod(d) {
@@ -1169,7 +1309,6 @@ const ACT = {
     render();
   },
 
-  wzgg(d) { const g = Number(d.v), a = S.wz.giorni, i = a.indexOf(g); if (i >= 0) a.splice(i, 1); else a.push(g); render(); },
   wzum(d) { S.wz.um = d.v; if (d.v === 'tutto') S.wz.unita = CFG.unita.map(u => u.id); render(); },
   wzgr(d) {
     if (!grp(d.id)) { toast('Ambiente non più disponibile', 'err', 'Scegli le unità singolarmente o un altro ambiente'); return caricaAmbienti().then(render, () => render()); }
@@ -1179,7 +1318,7 @@ const ACT = {
   wzstep(d) { S.wz.step = Number(d.s); scrollTo(0, 0); render(); },
   wzprev() { S.wz.step--; scrollTo(0, 0); render(); },
   wznext() {
-    const w = S.wz; if (w.step === 1 && !w.nome.trim()) return toast('Dai un nome allo scenario', 'warn'); if (w.step === 1 && !w.giorni.length) return toast('Scegli almeno un giorno', 'warn');
+    const w = S.wz; if (w.step === 1 && !w.nome.trim()) return toast('Dai un nome allo scenario', 'warn');
     if (w.step === 2 && !w.unita.length) return toast('Scegli almeno un\'unità', 'warn'); w.step++; scrollTo(0, 0); render();
   },
   wzadd() {
@@ -1212,25 +1351,23 @@ const ACT = {
     }
     SUB = { k: 'wiz' }; scrollTo(0, 0); render();
   },
-  // Il salvataggio e l'avvio sono due passi: se l'avvio fallisce lo scenario resta salvato (S.wz.id è già impostato,
-  // così un nuovo «Salva» non crea un doppione) e si torna all'elenco con l'errore.
-  async wzsalva(d, el) {
-    const w = S.wz;
+  // Modifica di uno scenario che è in calendario: se le nuove unità sono già usate in uno dei suoi giorni il server chiede [31].
+  async wzsalva() {
+    const w = S.wz, body = wzBody(); let r;
     try {
-      const body = wzBody(), r = w.id ? await api('/api/scenari/' + w.id, 'PUT', body) : await api('/api/scenari', 'POST', body);
-      w.id = w.id || r.id; w.dup = false;
-    } catch (e) { return toast(e.message, 'err'); }
-    let avviso = null, errore = null;
-    if (el.dataset.avvia) {
-      try { const r = await api('/api/run/start', 'POST', { id: w.id, sostituisci: RUN.attivo && RUN.scenario_id !== w.id }); RUN = r; avviso = r.avviso; }
-      catch (e) { errore = e.message; }
+      if (w.id) r = await api('/api/scenari/' + w.id, 'PUT', w.togliDa ? { ...body, togliDa: w.togliDa } : body);
+      else { r = await api('/api/scenari', 'POST', body); w.id = r.id; w.dup = false; }
+    } catch (e) {
+      delete w.togliDa;
+      if (e.dati?.chiedi === 'conflitto_unita') { SHEET = { k: 'wzconfl', giorni: e.dati.giorni, altri: e.dati.altri, sel: 'togli' }; return render(); }
+      return toast(e.message, 'err');
     }
+    const tolti = r.tolti || w.togliDa || []; delete w.togliDa;
+    SUB = null; TAB = 'programma'; scrollTo(0, 0);
+    await caricaRun();
     try { SC = await api('/api/scenari'); } catch { /* l'elenco si riallinea al prossimo caricamento */ }
-    SUB = null; TAB = 'scenari';
-    if (errore) toast('Scenario salvato ma non avviato', 'err', errore);
-    else if (avviso) toast('Scenario salvato e avviato', 'warn', avviso);
-    else toast(el.dataset.avvia ? 'Scenario salvato e avviato' : 'Scenario salvato');
-    aggiorna();
+    toast('Scenario salvato', 'ok', tolti.length === 1 ? Maiusc(`tolto ${dalG(tolti[0].giorno ?? tolti[0])}`) : tolti.length ? `Tolto da ${elencoE(tolti.map(g => GG_LUNGO[g.giorno ?? g]))}` : '');
+    render();
   },
   // notifiche
   async pushon() {
@@ -1266,7 +1403,7 @@ const PIN_SVG = {
   rete: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg>',
   info: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
 };
-const NOMI_VISTE = { stato: 'Stato', grafico: 'Grafico', scenari: 'Scenari', ambienti: 'Ambienti', altro: 'Altro' };
+const NOMI_VISTE = { stato: 'Stato', grafico: 'Grafico', programma: 'Programma', ambienti: 'Ambienti', altro: 'Altro' };
 const SEMPLICE = ['PIN troppo semplice', 'Evita cifre tutte uguali o in sequenza, come 12345678 o 00000000'];
 // PIN: schermata aperta, { modo: 'pin'|'crea'|'conferma', cifre, primo, busy, err, scuoti, offline, fino, scaduto }.
 let PIN = null, PIN_ATTESA = null;
@@ -1396,7 +1533,7 @@ async function caricaConfig() {
 (async () => {
   CFG = await caricaConfig();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  const t = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; if (TABS.includes(t)) TAB = t;   // la scheda giusta già dal primo disegno
+  const t = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; if (TABS.includes(t)) TAB = t; else if (t === 'scenari') TAB = 'programma';   // la scheda giusta già dal primo disegno
   await Promise.all([caricaStato(), caricaRun(), caricaMe()]);
   try { SC = await api('/api/scenari'); } catch {}
   applicaRotta(); ROTTE_OK = true; history.replaceState(null, '', rotta()); render();

@@ -2,6 +2,8 @@
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--pillB:rgba(255,59,47,.14);--pillT:#b3231b;--wB:rgba(214,140,20,.18);--wT:#8a5800;--pinD:#7f8f74;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}}
 :root[data-theme=light]{--bg:#e9e7d6;--card:#f6f4e8;--card2:#d9dec4;--line:rgba(38,60,38,.15);--text:#1f2e1f;--muted:#66775c;--tab:rgba(233,231,214,.94);--m1:#2d86b8;--m2:#b8502c;--m3:#3f8f4a;--m4:#7467b8;--m5:#b39500;--ok:#1fd35c;--pillB:rgba(255,59,47,.14);--pillT:#b3231b;--wB:rgba(214,140,20,.18);--wT:#8a5800;--pinD:#7f8f74;--bad:#ff3b2f;--warm:#4a5568;--warm2:#2d3748;--ac:#2b343c;--acT:#fff;color-scheme:light}
 *{box-sizing:border-box;margin:0}
+/* niente zoom col doppio tocco (iOS): resta il pinch */
+html,body{touch-action:manipulation}
 body{font-family:'Inter',-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:disabled,.dis{opacity:.4;pointer-events:none}

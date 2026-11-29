@@ -455,7 +455,8 @@ const etichettaFase = (modo, f) => f.tipo === 'off' ? 'Spento' : NO_T[f.tipo] ||
 // Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
 const ventFase = (f) => !NO_T[f.tipo] && VENT[f.ventola] ? VENT[f.ventola].toLowerCase() : '';
 const oggiDi = (id) => (RUN.inCorsoOggi || []).find(b => b.scenario_id === id);
-const unitaDiOggi = (bb) => new Set(bb.flatMap(b => b.unita.map(u => u.id))).size;
+// Unità degli scenari di oggi (tutti, o solo quello con id).
+const idsDiOggi = (id) => [...new Set((RUN.inCorsoOggi || []).filter(b => !id || b.scenario_id === id).flatMap(b => b.unita.map(u => u.id)))];
 
 // Banner di uno scenario di oggi: uguale in Stato e in Programma. In corso (fase, avanzamento, prossima fase) o in attesa.
 function bannerScen(b, tap = true) {
@@ -573,7 +574,7 @@ async function cambiaCasella(id, g, attiva, spegni) {
     if (x.chiedi === 'conflitto') {
       const r = RUN.settimana?.righe.find(y => y.scenario_id === id);
       SHEET = { k: 'conflitto', id, g, nome: x.scenario?.nome || nome, altri: x.altri || [], giorni: [g], altriGiorni: r ? GG_ORD.filter(k => k !== g && r.caselle[k] === 'occ') : [], sel: 'nuovo' };
-    } else if (x.chiedi === 'ferma') SHEET = { k: 'togli', id, g, nome, n: x.unita, sel: '1' };
+    } else if (x.chiedi === 'ferma') SHEET = { k: 'togli', id, g, nome, ids: SC.find(s => s.id === id)?.unita || [], sel: '1' };
     else toast(e.message, 'err');
     render();
   }
@@ -1016,8 +1017,12 @@ function vSheet() {
 const opz = (v, ic, t, s, extra = '', c = 'var(--warm)') => { const on = SHEET.sel === v;
   return `<button class="op${on ? ' on' : ''}" style="--c:${c}" data-a="shsel" data-v="${v}" aria-pressed="${on}"><div class="oi">${I(ic)}</div><div><b>${t}</b><span>${s}</span>${extra}</div><span class="rd${on ? ' on' : ''}"></span></button>`; };
 const testaFoglio = (t) => `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(t)}"><div class="grab"></div><div class="sh"><b>${esc(t)}</b><button data-a="close">Annulla</button></div>`;
-const opzSpegni = (n, chi) => `<p style="margin-top:12px"><b class="hi">Vuoi fermare anche l'impianto?</b></p>
-  ${opz('1', IC.power, n === 1 ? 'Sì, spegni l\'unità' : `Sì, spegni le ${n} unità`, chi)}${opz('0', IC.stop, 'No, lascia l\'impianto com\'è', 'Le unità restano come sono adesso')}`;
+// «Vuoi fermare anche l'impianto?» solo per le unità davvero accese: se sono già tutte spente non si chiede nulla.
+const accese = (ids) => ids.filter(id => STATO[id]?.acceso).length;
+const spegniScelto = (s) => s.sel === '1' && accese(s.ids) > 0;
+const opzSpegni = (ids, chi) => { const n = accese(ids);
+  return !n ? `<p style="margin-top:12px">${ids.length === 1 ? 'L\'unità è già spenta' : 'Le unità sono già spente'}: restano così.</p>` : `<p style="margin-top:12px"><b class="hi">Vuoi fermare anche l'impianto?</b></p>
+  ${opz('1', IC.power, n === 1 ? 'Sì, spegni l\'unità' : `Sì, spegni le ${n} unità`, chi)}${opz('0', IC.stop, 'No, lascia l\'impianto com\'è', 'Le unità restano come sono adesso')}`; };
 function foglioProgramma() {
   const S0 = SHEET;
   if (S0.k === 'conflitto') {        // [03] casella con unità già usate da un altro scenario
@@ -1033,28 +1038,27 @@ function foglioProgramma() {
     <button class="cta" style="--c:var(--warm);margin-top:16px" data-a="risolvi">${S0.sel === 'nuovo' ? `Conferma · ${giorni}` : 'Conferma'}</button></div>`;
   }
   if (S0.k === 'oggi') {             // [04] Interrompi oggi (tutti gli scenari di oggi o uno solo, dal dettaglio)
-    const bb = (RUN.inCorsoOggi || []).filter(b => !S0.id || b.scenario_id === S0.id), n = unitaDiOggi(bb), nomi = bb.map(b => b.nome);
+    const bb = (RUN.inCorsoOggi || []).filter(b => !S0.id || b.scenario_id === S0.id), nomi = bb.map(b => b.nome);
     return `${testaFoglio('Interrompere oggi?')}
     <p>${virg(nomi)} ${nomi.length === 1 ? 'si ferma' : 'si fermano'} per oggi. <b class="hi">Il calendario non cambia</b>: da domani tutto riparte come previsto.</p>
-    ${opzSpegni(n, nomi.length === 1 ? `Le unità di ${esc(nomi[0])} si spengono subito` : 'Le unità degli scenari di oggi si spengono subito')}
+    ${opzSpegni(S0.ids, nomi.length === 1 ? `Le unità di ${esc(nomi[0])} si spengono subito` : 'Le unità degli scenari di oggi si spengono subito')}
     <button class="cta stop" style="margin-top:16px" data-a="interrompi" data-v="oggi">${I(IC.stop)}Interrompi oggi</button></div>`;
   }
   if (S0.k === 'tutto') {            // [06] Interrompi tutto: svuota il calendario
-    const n = unitaDiOggi(RUN.inCorsoOggi || []);
     return `${testaFoglio('Interrompere tutto?')}
     <p>Gli scenari di oggi si fermano adesso e <b class="hi">tutte le caselle del calendario si svuotano</b>. Gli scenari restano salvati: per ripartire tocca di nuovo le loro caselle.</p>
-    ${n ? opzSpegni(n, 'Le unità degli scenari di oggi si spengono subito') : ''}
+    ${S0.ids.length ? opzSpegni(S0.ids, 'Le unità degli scenari di oggi si spengono subito') : ''}
     <button class="cta stop" style="margin-top:16px" data-a="interrompi" data-v="tutto">Interrompi tutto</button></div>`;
   }
   if (S0.k === 'togli') {            // [30] togliere la casella di oggi a uno scenario in corso
     return `${testaFoglio(`${S0.nome} · ${Maiusc(GG_LUNGO[S0.g])}`)}
     <p><b class="hi">«${esc(S0.nome)}»</b> è in corso: togliendo la casella si ferma subito e <b class="hi">non gira più ${ilG(S0.g)}</b>, anche le prossime settimane. Per fermarlo solo oggi usa «Interrompi oggi».</p>
-    ${opzSpegni(S0.n, `Le unità di ${esc(S0.nome)} si spengono subito`)}
+    ${opzSpegni(S0.ids, `Le unità di ${esc(S0.nome)} si spengono subito`)}
     <button class="cta stop" style="margin-top:16px" data-a="togli">Togli da ${GG_LUNGO[S0.g]}</button></div>`;
   }
   if (S0.k === 'cancella') {         // [07] cancellare uno scenario in corso: si chiede anche se spegnere
     return `${testaFoglio(`Cancellare “${S0.nome}”?`)}
-    <p>${testoCancella(S0.id)}</p>${opzSpegni(S0.n, `Le unità di ${esc(S0.nome)} si spengono subito`)}
+    <p>${testoCancella(S0.id)}</p>${opzSpegni(S0.ids, `Le unità di ${esc(S0.nome)} si spengono subito`)}
     <button class="cta stop" style="margin-top:16px" data-a="cancellaOra" data-id="${S0.id}">${I(IC.trash)}Cancella</button></div>`;
   }
   if (S0.k === 'wzconfl') {          // [31] modifica: le nuove unità sono già usate in un giorno in cui lo scenario gira
@@ -1259,23 +1263,23 @@ const ACT = {
         `${virg([...new Set((RUN.tolti || []).map(t => t.nome))])} ${(RUN.tolti || []).length ? (s.giorni.length === 1 ? 'tolto ' + dalG(s.g) : 'tolto da quei giorni') : ''}`.trim());
     } catch (e) { toast(e.message, 'err'); render(); }
   },
-  sheetOggi(d) { SHEET = { k: 'oggi', id: d.id ? Number(d.id) : null, sel: '1' }; render(); },
-  sheetTutto() { SHEET = { k: 'tutto', sel: (RUN.inCorsoOggi || []).length ? '1' : '0' }; render(); },
+  sheetOggi(d) { const id = d.id ? Number(d.id) : null; SHEET = { k: 'oggi', id, ids: idsDiOggi(id), sel: '1' }; render(); },
+  sheetTutto() { SHEET = { k: 'tutto', ids: idsDiOggi(null), sel: '1' }; render(); },
   async interrompi(d) {
-    const s = SHEET, body = { ambito: d.v, spegni: s.sel === '1' }; if (s.id) body.scenario_id = s.id;
+    const s = SHEET, body = { ambito: d.v, spegni: spegniScelto(s) }; if (s.id) body.scenario_id = s.id;
     SHEET = null;
     try { RUN = await api('/api/run/interrompi', 'POST', body); dopoProgramma(d.v === 'oggi' ? 'Interrotto per oggi' : 'Calendario svuotato', RUN.avviso, d.v === 'oggi' ? 'Da domani si riparte come da calendario' : 'Gli scenari restano salvati'); }
     catch (e) { toast(e.message, 'err'); render(); }
   },
-  togli() { const s = SHEET; SHEET = null; cambiaCasella(s.id, s.g, false, s.sel === '1'); },
+  togli() { const s = SHEET; SHEET = null; cambiaCasella(s.id, s.g, false, spegniScelto(s)); },
   // [07]: con lo scenario in corso si chiede anche se spegnere le unità; altrimenti una conferma semplice.
   cancella(d) {
     const id = Number(d.id), s = SC.find(x => x.id === id), b = oggiDi(id); if (!s) return;
-    if (b?.stato === 'in_corso') { SHEET = { k: 'cancella', id, nome: s.nome, n: b.nUnita, sel: '1' }; return render(); }
+    if (b?.stato === 'in_corso') { SHEET = { k: 'cancella', id, nome: s.nome, ids: s.unita, sel: '1' }; return render(); }
     conferma(testoCancella(id), () => ACT.cancellaOra({ id, spegni: false }), { titolo: `Cancellare “${s.nome}”?`, ok: 'Cancella', pericolo: true });
   },
   async cancellaOra(d) {
-    const id = Number(d.id), spegni = d.spegni ?? SHEET?.sel === '1'; SHEET = null;
+    const id = Number(d.id), spegni = d.spegni ?? (SHEET ? spegniScelto(SHEET) : false); SHEET = null;
     try {
       RUN = await api(`/api/scenari/${id}?spegni=${spegni ? 1 : 0}`, 'DELETE');
       if (SUB?.k === 'scd') SUB = null;

@@ -292,6 +292,23 @@ test('spenta dal mantenimento «si spegne»: non conta come spenta a mano, si ri
   assert.equal(plant._stato()['11'].acceso, true);
 });
 
+test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al cambio di fase ripartono', async () => {
+  crea('G', ['11', '12'], [temp('07:00', '12:00', 21, { gradini: true }), temp(null, '19:00', 22, { gradini: true })], [1]);
+  plant._forza('11', 13); plant._forza('12', 19); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 16);                                           // stanza fredda: primo gradino
+  assert.equal(plant._stato()['12'].setpoint, 21);                                           // quasi al target: subito il target
+  plant._forza('11', 15.5); a(LUN, '08:17'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 18);
+  a(LUN, '09:02'); await runner.tick();                                                       // 45 minuti senza salire: gradino dopo
+  assert.equal(plant._stato()['11'].setpoint, 20);
+  await plant.accendi('11', false); a(LUN, '09:07'); await runner.tick();                     // spenta a mano: resta spenta
+  await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:12'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 20);                                           // riaccesa: tiene il suo gradino (una rampa da capo darebbe 17)
+  plant._forza('11', 15); plant._forza('12', 15); a(LUN, '12:00'); await runner.tick();
+  assert.deepEqual([plant._stato()['11'].setpoint, plant._stato()['12'].setpoint], [18, 18]);   // nuova fase: gradini da capo
+  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'gradino');
+});
+
 test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le unità come sono', async () => {
   const id = crea('S', ['11'], [temp('07:00', '19:00', 20), { tipo: 'off' }], [1]);
   await runner.tick();

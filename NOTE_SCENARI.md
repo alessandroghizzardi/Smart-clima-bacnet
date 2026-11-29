@@ -41,6 +41,26 @@ Due tipi di valori:
 
 Coerenza (validata da app e server): riscaldamento mantenimento ≤ ritorno < target; raffreddamento target < ritorno ≤ mantenimento. Con «si spegne» il mantenimento non serve. Il target **può stare prima** della temperatura della fase (fase 20 °C, mantenimento da 19,5 °C: l'unità si ferma in anticipo). Solo per Raffreddamento e Riscaldamento. Gli scenari salvati col vecchio formato (Spinta iniziale / Mantenimento con soglia) vanno riaperti e salvati di nuovo: il vecchio mantenimento viene ignorato.
 
+## Evita sbrinamento (opzionale, per fase, solo riscaldamento)
+Interruttore «Evita sbrinamento» nell'editor della fase, sopra «Mantieni temperatura»; nelle fasi è il campo `gradini: true` (JSON delle fasi, nessuna migrazione). Esiste solo in riscaldamento: negli altri modi il server lo scarta senza errore. Le fasi salvate prima non lo hanno.
+
+**Perché:** se la fase parte con la stanza fredda e un target alto, l'unità chiede il massimo. Il compressore va ad alta frequenza, la batteria esterna gela e l'impianto fa molti sbrinamenti. Salendo a gradini il compressore spinge meno; il prezzo è che il target arriva più tardi.
+
+Regole (costanti `GRADINI` in `src/engine/logic.js`), per singola unità, a ogni ciclo, con la temperatura della sua stanza:
+1. **Quando parte:** alla prima decisione della fase per quell'unità, solo se `stanza ≤ target − 3`. Altrimenti l'unità va subito al target.
+2. **Primo gradino:** `max(16, stanza + 3)`.
+3. **Gradino dopo:** `max(gradino + 2, stanza + 2,5)`, cioè di norma 2° sopra, di più se la stanza è salita più in fretta. Si sale quando la stanza arriva a `gradino − 0,5`, oppure dopo **45 minuti** dall'inizio del gradino anche se la stanza è ferma.
+4. **Fine:** i gradini non superano mai il target. Quando il gradino sarebbe il target, l'unità torna al comportamento normale (programma e mantenimento). Nella stessa fase i gradini non ripartono, neanche per un'unità spenta a mano e riaccesa o rimasta un ciclo senza lettura: il suo stato resta nella run.
+5. **Mantenimento:** ha la precedenza. Se durante i gradini la stanza raggiunge il target del mantenimento, l'unità passa al mantenimento come sempre.
+6. **Lettura mancante:** il gradino resta e il timer continua.
+7. **Cambio di fase:** lo stato delle unità si azzera, quindi i gradini possono ripartire con la fase nuova.
+
+I setpoint dei gradini sono arrotondati a 0,5 e tenuti nei limiti dell'impianto. Ogni cambio di gradino va nel registro (`Cucina gradino 18,0° (stanza 15,5°)`). Nel dettaglio dello scenario l'unità mostra il chip «Gradino 18,0°»; le fasi con l'opzione hanno il chip «Evita sbrinamento».
+
+Esempio, target 20°: stanza 13,0° → 16,0°; stanza 15,5° → 18,0°; stanza 17,5° → 20,0° (target), poi tutto come prima.
+
+Lo stato di sbrinamento dell'unità esterna **non** è leggibile: gli oggetti BACnet `outdoor_*` del gateway valgono sempre 0. La logica usa solo la temperatura delle stanze.
+
 ## Notifiche
 Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvisi.js`, invio in `runner.js`); toccandole si apre lo scenario.
 - **Cambio fase** (anche con «Salta alla fase»): «Inverno · fase 2 di 3» / «Notte · ventilazione fino alle 06:30».
@@ -59,7 +79,7 @@ Scelta per ambiente (lista a scorrimento) oppure per singole unità; salvata com
 - **Wizard**: nome e modalità, impianti, fasi, riepilogo; un solo «Salva». Lo scenario nasce senza giorni (anche una copia).
 
 ## Dati / persistenza
-Tabella `scenari` (nome, modalità, unità, fasi come JSON; la colonna `giorni` è dismessa e vale `[]`), `calendario` (una riga per casella piena: scenario, giorno 0 = domenica … 6), `interruzioni` (scenario, data, ora: «Interrompi oggi»; si puliscono i giorni passati). Lo stato di ogni scenario in corso è in `kv` (`run:<id>`: data, fase, unità in mantenimento, ultimo controllo) e sopravvive al riavvio: si riprende dal controllo successivo. Il vincolo «un'unità in un solo scenario al giorno» lo controlla il motore prima di scrivere (le unità sono JSON).
+Tabella `scenari` (nome, modalità, unità, fasi come JSON; la colonna `giorni` è dismessa e vale `[]`), `calendario` (una riga per casella piena: scenario, giorno 0 = domenica … 6), `interruzioni` (scenario, data, ora: «Interrompi oggi»; si puliscono i giorni passati). Lo stato di ogni scenario in corso è in `kv` (`run:<id>`: data, fase, stato di ogni unità — salita, target, mantenimento o gradino con il suo inizio —, ultimo controllo) e sopravvive al riavvio: si riprende dal controllo successivo. Il vincolo «un'unità in un solo scenario al giorno» lo controlla il motore prima di scrivere (le unità sono JSON).
 
 ## Header data/ora impianto
 In prova sulla home scura: data e ora lette dall'impianto (non dal telefono), con pallino verde se l'ultima lettura è recente. Se la lettura è più vecchia di 10 min il pallino diventa ambra/rosso.

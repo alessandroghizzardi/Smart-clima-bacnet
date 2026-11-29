@@ -64,9 +64,13 @@ app.post('/api/accesso/ospiti/:id/revoca', soloPrincipale, wrap((req, res) => { 
 app.delete('/api/accesso/ospiti/:id', soloPrincipale, wrap((req, res) => { accesso.eliminaOspite(req.params.id); res.json({ ok: true }); }));
 
 // ---- configurazione e stato
+// Limiti del setpoint letti dall'impianto (ultima lettura): `setpoint` vale per tutte le unità, `limitiUnita` per ognuna.
+const limitiDa = (ids) => logic.limitiDi(poller.ultimo().stato, ids, cfg.setpoint);
+const limitiApp = () => ({ setpoint: { ...limitiDa(units.unita.map(u => u.id)), step: cfg.setpoint.step },
+  limitiUnita: Object.fromEntries(units.unita.map(u => [u.id, limitiDa([u.id])])) });
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
-  setpoint: cfg.setpoint, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
+  ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore`, storico della connessione e ultimi
 // avvisi/errori del registro, per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
@@ -141,10 +145,10 @@ const situazione = (extra = {}) => ({ ...runner.situazione(), ...extra });
 const dopoSpegni = (spegni) => { if (spegni) poller.leggi(false).catch(() => {}); };
 const siNo = (v) => v === undefined ? undefined : v === true || v === 1 || v === '1' || v === 'true';
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
-app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, cfg.setpoint)) })));   // solo «Salva»: lo scenario nasce senza giorni
+app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, limitiDa)) })));   // solo «Salva»: lo scenario nasce senza giorni
 app.put('/api/scenari/:id', wrap(async (req, res) => {
   if (!repoScenari.trova(req.params.id)) throw nonTrovato(SCENARIO_SPARITO);
-  const e = await runner.aggiornaScenario(Number(req.params.id), logic.valida(req.body, noteUnita, cfg.setpoint), req.body.togliDa);
+  const e = await runner.aggiornaScenario(Number(req.params.id), logic.valida(req.body, noteUnita, limitiDa), req.body.togliDa);
   res.json({ ok: true, tolti: e.tolti });
 }));
 app.delete('/api/scenari/:id', wrap(async (req, res) => {

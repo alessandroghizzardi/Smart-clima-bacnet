@@ -51,8 +51,16 @@ const api = async (url, method = 'GET', body) => {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (n, d = 1) => n == null || Number.isNaN(n) ? '–' : Number(n).toFixed(d).replace('.', ',');
 const hm = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-const LIM = () => [CFG.setpoint?.min ?? 16, CFG.setpoint?.max ?? 26];
-const clamp = (v) => Math.min(LIM()[1], Math.max(LIM()[0], v));
+// Limiti del setpoint letti dall'impianto: di tutte le unità, oppure (ids) l'intersezione delle unità indicate.
+const LIM = (ids) => {
+  let lo = CFG.setpoint?.min ?? 16, hi = CFG.setpoint?.max ?? 26;
+  if (ids?.length && CFG.limitiUnita) { lo = -Infinity; hi = Infinity; for (const u of ids) { const l = CFG.limitiUnita[u]; if (l) { lo = Math.max(lo, l.min); hi = Math.min(hi, l.max); } } }
+  return Number.isFinite(lo) && Number.isFinite(hi) && lo < hi ? [lo, hi] : [CFG.setpoint?.min ?? 16, CFG.setpoint?.max ?? 26];
+};
+const clamp = (v, [lo, hi] = LIM()) => Math.min(hi, Math.max(lo, v));
+// Soglie del mantenimento (target e ritorno): confrontate con la stanza, mai inviate all'impianto → 10–30 °C.
+const SOG = () => [CFG.soglia?.min ?? 10, CFG.soglia?.max ?? 30];
+const LIMSC = () => LIM(S.wz?.unita);                 // setpoint dello scenario in modifica: limiti delle sue unità
 const unita = (id) => CFG.unita.find(u => u.id === id) || { id, nome: id };
 const grp = (id) => CFG.gruppi.find(g => g.id === id);
 const gruppiVisibili = () => CFG.gruppi;
@@ -741,10 +749,9 @@ const mantOn = (f) => f.mant && f.mant.target != null;
 const mantDur = (m) => m.spegni ? 'spenta' : `${fmt(m.temp)}°`;
 // Chip del mantenimento; conRitorno aggiunge la soglia di ritorno al programma (scheda scenario).
 const mantChip = (f, conRitorno = false) => mantOn(f) ? `<span class="chp">${I(IC.bolt)}Arriva a ${fmt(f.mant.target)}°</span><span class="chp">${I(f.mant.spegni ? IC.power : IC.loop)}${f.mant.spegni ? 'Spenta' : `Mant. ${fmt(f.mant.temp)}°`}${conRitorno ? ` → ${fmt(f.mant.ritorno)}°` : ''}</span>` : '';
-const mantIniziale = (t, risc) => ({ target: clamp(t + (risc ? .5 : -.5)), temp: clamp(t + (risc ? -2 : 2)), ritorno: clamp(t + (risc ? -1.5 : 1.5)) });
-function mantErrore(p, risc) {                    // stesse regole del server (logic.valida)
+const mantIniziale = (t, risc) => ({ target: clamp(t + (risc ? .5 : -.5), SOG()), temp: clamp(t + (risc ? -2 : 2), LIMSC()), ritorno: clamp(t + (risc ? -1.5 : 1.5), SOG()) });
+function mantErrore(p, risc) {                    // stesse regole del server (logic.valida): mantenimento ≤ ritorno < target (riscaldamento)
   const m = p.mant, oltre = (x, y) => risc ? x > y : x < y, sotto = risc ? 'sotto' : 'sopra';
-  if (oltre(p.target, m.target)) return `Il target del mantenimento non può stare ${sotto} la temperatura della fase`;
   if (!oltre(m.target, m.ritorno)) return `Il ritorno al programma deve stare ${sotto} il target`;
   if (!m.spegni && oltre(m.temp, m.ritorno)) return `La temperatura di mantenimento non può stare ${risc ? 'sopra' : 'sotto'} il ritorno`;
   return null;
@@ -770,11 +777,12 @@ function mantPannello(p, risc, c) {
     <div class="chs"><span class="chp c" style="--c:var(--warm)">Programma ${t}°</span><span class="chp">${off ? `${I(IC.power)}Spenta` : `Mantenimento ${fmt(m.temp)}°`}</span></div>
     <div class="note" style="margin:10px 2px 0">La linea è la temperatura della stanza${off ? '; il tratto a puntini è quando l’unità è spenta' : ''}. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti.</div></div>
   <div class="lb">Impostazioni</div><div class="panel" style="--c:${c}">
-    ${passo(1, 'L\'unità passa al mantenimento a', `Quando la stanza di quell'unità ${verso} a questa temperatura.`)}${bst(m.target, 'mttarget')}
+    ${passo(1, 'L\'unità passa al mantenimento a', `Quando la stanza di quell'unità ${verso} a questa temperatura. Può stare anche prima di ${t}°, per fermarsi in anticipo.`)}${bst(m.target, 'mttarget')}
     ${passo(2, 'Durante il mantenimento l\'unità', `Mantiene una temperatura più ${risc ? 'bassa' : 'alta'} oppure si spegne.`)}
     <div class="mseg">${scelta(false, IC.termo, 'Mantieni temperatura')}${scelta(true, IC.power, 'Si spegne')}</div>
     ${off ? `<div class="note" style="margin:8px 2px 0">L’unità si spegne e resta spenta finché la sua stanza non ${contro} alla soglia del punto 3. Le altre unità non cambiano.</div>` : bst(m.temp, 'mttemp')}
     ${passo(3, 'L\'unità torna al programma a', `Quando la sua stanza ${contro} a questa temperatura, l'unità torna a ${t}°${off ? ' e si riaccende' : ''}.`)}${bst(m.ritorno, 'mtritorno')}
+    <div class="note" style="margin:8px 2px 0">${(() => { const [lo, hi] = LIMSC(), [a, b] = SOG(); return `Le temperature che l'unità riceve (programma${off ? '' : ' e mantenimento'}) stanno nei limiti dell'impianto, ${fmt(lo)}–${fmt(hi)} °C. Le soglie dei punti 1 e 3 si confrontano solo con la stanza: puoi sceglierle tra ${fmt(a)} e ${fmt(b)} °C.`; })()}</div>
     <div class="okr ${err ? 'ko' : ''}">${I(err ? IC.warn : IC.check)}<span>${err || (off ? (risc ? `Valori coerenti: ritorno ${fmt(m.ritorno)} < target ${fmt(m.target)}.` : `Valori coerenti: target ${fmt(m.target)} < ritorno ${fmt(m.ritorno)}.`)
       : (risc ? `Valori coerenti: mantenimento ${fmt(m.temp)} ≤ ritorno ${fmt(m.ritorno)} < target ${fmt(m.target)}.` : `Valori coerenti: target ${fmt(m.target)} < ritorno ${fmt(m.ritorno)} ≤ mantenimento ${fmt(m.temp)}.`))}</span></div></div>
   <div class="lb">Riepilogo</div><div class="chs" style="--c:${c};align-items:center"><span class="chp c">${risc ? 'Risc.' : 'Raff.'} ${t}°</span>${freccia}<span class="chp">a ${fmt(m.target)}° → ${mantDur(m)}</span>${freccia}<span class="chp">a ${fmt(m.ritorno)}° → ${t}°</span>${freccia}<span class="chp c">poi di nuovo a ${fmt(m.target)}°</span></div>`;
@@ -994,11 +1002,11 @@ const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4))
 function vSheet() {
   if (SHEET.k === 'sp') {
     filtroValido();
-    const [lo, hi] = LIM(), cur = SHEET.v, vals = []; for (let x = lo; x <= hi + 1e-9; x += .5) vals.push(x);
+    const k = SPK[SHEET.t], [lo, hi] = k ? k.lim() : LIM(), cur = SHEET.v, vals = []; for (let x = lo; x <= hi + 1e-9; x += .5) vals.push(x);
     const tutte = SHEET.t === 'ptsp';
     const tit = SPK[SHEET.t] ? SPK[SHEET.t].tit : tutte ? (FILTRO === 'tutti' ? 'Temperatura per tutte le unità' : `Temperatura · ${esc(grp(FILTRO)?.nome || '')}`) : `${esc(unita(SHEET.id || S.ud.id).nome)} · temperatura`;
     return `<div class="dim" data-a="close"></div><div class="sheet"><div class="grab"></div><div class="sh"><b>${tit}</b><button data-a="close">Annulla</button></div>
-    <div class="lim">${I(IC.info || IC.check)} Limiti impianto ${fmt(lo)} – ${fmt(hi)} °C · letti da AC Smart</div>
+    <div class="lim">${I(IC.info || IC.check)} ${k?.soglia ? `Soglia della stanza ${fmt(lo)} – ${fmt(hi)} °C · non viene inviata all'impianto` : `Limiti impianto ${fmt(lo)} – ${fmt(hi)} °C · letti da AC Smart`}</div>
     <div class="sp">${vals.map(x => `<button class="${cur != null && Math.abs(x - cur) < .01 ? 'on' : ''}" data-a="spval" data-v="${x}">${fmt(x)}°</button>`).join('')}</div>
     <div class="shint">Tocca un valore per applicarlo subito</div></div>`;
   }
@@ -1069,10 +1077,10 @@ function testoCancella(id) {
 }
 // Campi della fase che usano lo stesso foglio di scelta temperatura del controllo unità.
 const SPK = {
-  phtarget: { tit: 'Temperatura target della fase', get: () => S.ph.target, set: (x) => { S.ph.target = x; } },
-  mttarget: { tit: 'Passa al mantenimento a', get: () => S.ph.mant.target, set: (x) => { S.ph.mant.target = x; } },
-  mttemp: { tit: 'Temperatura di mantenimento', get: () => S.ph.mant.temp, set: (x) => { S.ph.mant.temp = x; } },
-  mtritorno: { tit: 'Torna al programma a', get: () => S.ph.mant.ritorno, set: (x) => { S.ph.mant.ritorno = x; } },
+  phtarget: { tit: 'Temperatura target della fase', lim: LIMSC, get: () => S.ph.target, set: (x) => { S.ph.target = x; } },
+  mttarget: { tit: 'Passa al mantenimento a', lim: SOG, soglia: true, get: () => S.ph.mant.target, set: (x) => { S.ph.mant.target = x; } },
+  mttemp: { tit: 'Temperatura di mantenimento', lim: LIMSC, get: () => S.ph.mant.temp, set: (x) => { S.ph.mant.temp = x; } },
+  mtritorno: { tit: 'Torna al programma a', lim: SOG, soglia: true, get: () => S.ph.mant.ritorno, set: (x) => { S.ph.mant.ritorno = x; } },
 };
 // ===== azioni (delegate)
 const ACT = {
@@ -1183,7 +1191,7 @@ const ACT = {
     SHEET = { k: 'sp', t: d.k, id: d.id, v }; render();
   },
   spval(d) {
-    const x = clamp(Number(d.v)), t = SHEET.t, id = SHEET.id; SHEET = null;
+    const t = SHEET.t, x = clamp(Number(d.v), SPK[t] ? SPK[t].lim() : LIM()), id = SHEET.id; SHEET = null;
     if (SPK[t]) SPK[t].set(x); else if (t === 'ptsp') S.pt.sp = x; else if (t === 'usp') ctl('unit:' + id, { setpoint: x }); else S.ud.sp = x;
     render();
   },
@@ -1328,12 +1336,12 @@ const ACT = {
   },
   wzed(d) { const i = Number(d.i), f = S.wz.fasi[i]; S.ph = JSON.parse(JSON.stringify({ mant: null, oscillazione: false, ventola: 4, fino: hhmm(minuti(wzInizio(S.wz, i)) + 240), ...f, inizio: i === 0 ? f.inizio : wzInizio(S.wz, i) })); SUB = { k: 'ph', i }; scrollTo(0, 0); render(); },
   phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
-  phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d)); render(); },
+  phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d), LIMSC()); render(); },
   phmant() { const p = S.ph; p.mant = p.mant ? null : mantIniziale(p.target, S.wz.modo === 5); render(); },
-  mttarget(d) { S.ph.mant.target = clamp(S.ph.mant.target + Number(d.d)); render(); },
-  mttemp(d) { S.ph.mant.temp = clamp(S.ph.mant.temp + Number(d.d)); render(); },
+  mttarget(d) { S.ph.mant.target = clamp(S.ph.mant.target + Number(d.d), SOG()); render(); },
+  mttemp(d) { S.ph.mant.temp = clamp(S.ph.mant.temp + Number(d.d), LIMSC()); render(); },
   mtspegni(d) { const m = S.ph.mant; if (d.v === 'true') m.spegni = true; else { delete m.spegni; if (m.temp == null) m.temp = mantIniziale(S.ph.target, S.wz.modo === 5).temp; } render(); },
-  mtritorno(d) { S.ph.mant.ritorno = clamp(S.ph.mant.ritorno + Number(d.d)); render(); },
+  mtritorno(d) { S.ph.mant.ritorno = clamp(S.ph.mant.ritorno + Number(d.d), SOG()); render(); },
   phdel() { eliminaFase(SUB.i, S.ph.nome); },
   wzdel(d) { eliminaFase(Number(d.i), S.wz.fasi[Number(d.i)].nome); },
   phsalva() {

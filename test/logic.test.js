@@ -94,7 +94,8 @@ test('valida: errori e normalizzazione', () => {
   const mant = (m, modo = 5, t = 20) => L.valida({ ...ok, modo, fasi: [{ ...ok.fasi[0], target: t, mant: m }, ok.fasi[1]] }, note);
   assert.deepEqual(mant({ target: 20.5, temp: 18, ritorno: 18.5 }).fasi[0].mant, { target: 20.5, temp: 18, ritorno: 18.5 });
   assert.deepEqual(mant({ target: 23.5, temp: 26, ritorno: 25.5 }, 1, 24).fasi[0].mant.temp, 26);
-  assert.throws(() => mant({ target: 19.5, temp: 18, ritorno: 18.5 }), /target del mantenimento/);     // target sotto il programma
+  // il target del mantenimento può stare prima della fase: fase 20 °C, mantenimento da 19,5 °C
+  assert.deepEqual(mant({ target: 19.5, temp: 18, ritorno: 18.5 }).fasi[0].mant, { target: 19.5, temp: 18, ritorno: 18.5 });
   assert.throws(() => mant({ target: 20.5, temp: 18, ritorno: 20.5 }), /ritorno/);                      // ritorno non sotto il target
   assert.throws(() => mant({ target: 20.5, temp: 19, ritorno: 18.5 }), /mantenimento non può/);         // mantenimento sopra il ritorno
   assert.throws(() => mant({ target: 23.5, temp: 25, ritorno: 25.5 }, 1, 24), /mantenimento non può/);
@@ -136,4 +137,30 @@ test('valida: scenario solo ventilazione o deumidificazione', () => {
   assert.equal(L.valida(b(2, 'vent'), note).fasi[0].tipo, 'vent');
   assert.equal(L.valida(b(2, 'deum'), note).fasi[0].target, undefined);
   assert.throws(() => L.valida(b(4, 'temp'), note), /modalità/);
+});
+
+test('valida (§k): soglie libere 10–30 °C, setpoint nei limiti dell\'impianto', () => {
+  const note = { 11: true, 12: true };
+  const sc = (modo, target, m) => ({ nome: 'X', modo, unita: ['11'], fasi: [{ tipo: 'temp', nome: 'A', inizio: '07:00', fino: '22:00', target, mant: m }] });
+  // inverno 16 °C con «si spegne», ritorno a 13 °C; estate 26 °C con «si spegne», ritorno a 29 °C
+  assert.deepEqual(L.valida(sc(5, 16, { target: 16, spegni: true, ritorno: 13 }), note).fasi[0].mant, { target: 16, spegni: true, ritorno: 13 });
+  assert.deepEqual(L.valida(sc(1, 26, { target: 26, spegni: true, ritorno: 29 }), note).fasi[0].mant, { target: 26, spegni: true, ritorno: 29 });
+  assert.throws(() => L.valida(sc(5, 16, { target: 16, spegni: true, ritorno: 9.5 }), note), /soglia deve stare tra 10–30/);
+  assert.throws(() => L.valida(sc(1, 26, { target: 26, spegni: true, ritorno: 30.5 }), note), /10–30/);
+  assert.throws(() => L.valida(sc(5, 20, { target: 21, temp: 15, ritorno: 18 }), note), /mantenimento: la temperatura deve stare nei limiti/);   // temp è un setpoint
+  assert.throws(() => L.valida(sc(5, 20, { target: '', temp: 18, ritorno: 18.5 }), note), /target mantenimento/i);
+  // limiti per unità (funzione): l'intersezione delle unità dello scenario
+  const lim = (ids) => L.limitiDi({ 11: { tmin: 16, tmax: 26 }, 12: { tmin: 18, tmax: 24 } }, ids, { min: 16, max: 26 });
+  assert.equal(L.valida(sc(5, 26, null), note, lim).fasi[0].target, 26);
+  assert.throws(() => L.valida({ ...sc(5, 25, null), unita: ['11', '12'] }, note, lim), /18–24/);
+});
+
+test('limitiDi: intersezione con i limiti dell\'app, valori assurdi ignorati', () => {
+  const base = { min: 16, max: 26 };
+  assert.deepEqual(L.limitiDi({ 11: { tmin: 18, tmax: 30 } }, ['11'], base), { min: 18, max: 26 });
+  assert.deepEqual(L.limitiDi({ 11: { tmin: null, tmax: null } }, ['11'], base), base);          // mappa senza gli oggetti
+  assert.deepEqual(L.limitiDi(null, ['11'], base), base);                                         // nessuna lettura
+  assert.deepEqual(L.limitiDi({ 11: { tmin: 25, tmax: 20 } }, ['11'], base), base);              // min ≥ max
+  assert.deepEqual(L.limitiDi({ 11: { tmin: 0, tmax: 99 } }, ['11'], base), base);               // fuori scala
+  assert.deepEqual(L.limitiDi({ 11: { tmin: 16, tmax: 18 }, 12: { tmin: 20, tmax: 26 } }, ['11', '12'], base), base);   // vuoto → base
 });

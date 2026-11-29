@@ -51,6 +51,14 @@
   "malfunction": {
    "type": 0,
    "instance": 4368
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 4381
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 4382
   }
  },
  "12": {
@@ -105,6 +113,14 @@
   "malfunction": {
    "type": 0,
    "instance": 4624
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 4637
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 4638
   }
  },
  "13": {
@@ -159,6 +175,14 @@
   "malfunction": {
    "type": 0,
    "instance": 4880
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 4893
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 4894
   }
  },
  "14": {
@@ -213,6 +237,14 @@
   "malfunction": {
    "type": 0,
    "instance": 5136
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 5149
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 5150
   }
  },
  "15": {
@@ -267,6 +299,14 @@
   "malfunction": {
    "type": 0,
    "instance": 5392
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 5405
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 5406
   }
  },
  "16": {
@@ -321,6 +361,14 @@
   "malfunction": {
    "type": 0,
    "instance": 5648
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 5661
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 5662
   }
  },
  "17": {
@@ -375,6 +423,14 @@
   "malfunction": {
    "type": 0,
    "instance": 5904
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 5917
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 5918
   }
  },
  "18": {
@@ -429,6 +485,14 @@
   "malfunction": {
    "type": 0,
    "instance": 6160
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 6173
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 6174
   }
  },
  "21": {
@@ -483,6 +547,14 @@
   "malfunction": {
    "type": 0,
    "instance": 8464
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 8477
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 8478
   }
  },
  "22": {
@@ -537,6 +609,14 @@
   "malfunction": {
    "type": 0,
    "instance": 8720
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 8733
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 8734
   }
  },
  "23": {
@@ -591,6 +671,14 @@
   "malfunction": {
    "type": 0,
    "instance": 8976
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 8989
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 8990
   }
  },
  "24": {
@@ -645,6 +733,14 @@
   "malfunction": {
    "type": 0,
    "instance": 9232
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 9245
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 9246
   }
  },
  "25": {
@@ -699,6 +795,14 @@
   "malfunction": {
    "type": 0,
    "instance": 9488
+  },
+  "tempMax": {
+   "type": 0,
+   "instance": 9501
+  },
+  "tempMin": {
+   "type": 0,
+   "instance": 9502
   }
  }
 }

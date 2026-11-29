@@ -296,7 +296,7 @@ body.pinv main,body.pinv #nav{display:none}
 .lbr .nw svg{width:16px;height:16px}
 .sc2.k{padding:10px 12px;border-radius:18px;margin-bottom:8px}
 .sc2.k .ico{width:38px;height:38px;border-radius:13px}.sc2.k b{font-size:15px}.sc2.k .go{width:38px;height:38px}
-.sc2 .go.del{color:var(--bad)}.sc2 .go.del svg{width:18px;height:18px}
+.sc2 .go.del{color:#ff6b5f}.sc2 .go.del svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}   /* cestino a contorno, come nel design (non pieno come le altre .go) */
 .op{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:16px;margin-top:8px;color:var(--text);text-align:left}
 .op .oi{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c) 16%,var(--card));color:var(--c)}
 .op .oi svg{width:18px;height:18px}

@@ -27,7 +27,7 @@ const IC = {
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
-  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>', err: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.8v.01"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', right: '<path d="M9 5l7 7-7 7"/>', skip: '<path d="M5 5l9 7-9 7zM18 5v14"/>', left: '<path d="M15 5l-7 7 7 7"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>', err: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.8v.01"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', right: '<path d="M9 5l7 7-7 7"/>', skip: '<path d="M5 5l9 7-9 7zM18 5v14"/>', down: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 5l-7 7 7 7"/>',
   osc: '<path d="M7 5l-4 4 4 4M17 11l4 4-4 4M3 9h13M21 15H8"/>', fermo: '<path d="M5 12h14"/>',
   chiave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
   elenco: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
@@ -450,6 +450,22 @@ const elencoE = (a) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')}
 const virg = (nomi) => elencoE(nomi.map(n => `«${esc(n)}»`));
 const giorniTxt = (s) => GG_ORD.filter(g => s.giorni.includes(g)).map(g => GG[g]).join(' · ');
 const inizioFase = (sc, i) => i === 0 ? sc.fasi[0].inizio : sc.fasi[i - 1].fino;
+// Barra delle 24 ore (passo 3 e dettaglio): un blocco per fase con la temperatura, le fasi dopo la prima più scure;
+// una fase oltre la mezzanotte si spezza in due. Con `ora` (minuti) la linea dell'ora attuale con etichetta e pallino.
+function barraGiorno(sc, c, ora = null) {
+  let t = minuti(sc.fasi[0].inizio), seg = '';
+  sc.fasi.forEach((f, i) => {
+    if (f.tipo === 'off') return;
+    const a = t; let z = minuti(f.fino); while (z <= t) z += 1440; t = z;
+    const pezzi = z > 1440 ? [[a, 1440], [0, z - 1440]] : [[a, z]];
+    const col = i ? 'color-mix(in srgb,var(--c) 65%,#000)' : 'var(--c)', et = f.target == null ? '' : (Number.isInteger(f.target) ? f.target : fmt(f.target)) + '°';
+    seg += pezzi.map(([x, y]) => `<i style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;background:${col}">${(y - x) / 14.4 >= 6 ? et : ''}</i>`).join('');
+  });
+  const mk = ora == null ? '' : `<div class="oramk" style="left:${ora / 14.4}%"><span>${String(Math.floor(ora / 60)).padStart(2, '0')}:${String(ora % 60).padStart(2, '0')}</span></div>`;
+  return `<div class="panel" style="--c:${c};padding:12px 14px">${mk ? `<div class="dayw">${mk}<div class="day">${seg}</div></div>` : `<div class="day">${seg}</div>`}<div class="day-h"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>`;
+}
+// Unità in ordine di id, con il numero di gruppo dell'impianto.
+const unitaPerId = (ids) => [...ids].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))).map(unita);
 const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso', accesso: 'Accesso', 'accesso-errore': 'Accesso', impostazioni: 'Sistema' };
 const etichettaFase = (modo, f) => f.tipo === 'off' ? 'Spento' : NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
 // Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
@@ -465,7 +481,7 @@ function bannerScen(b, tap = true) {
   const att = `style="--c:var(--c${b.modo})"${tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button"` : ''}`, go = tap ? `<div class="go">${I(IC.chev)}</div>` : '';
   const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}${b.aMano ? `<span class="chp">${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''}</div>`;
   if (b.stato === 'in_corso') {
-    const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : '';
+    const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
     return `<div class="ban${tap ? ' tap' : ''}" ${att}>${testa('In corso')}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(b.nomeFase)}</span></div>${go}</div>${chips}
       <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Fino alle ${b.finoAlle}</span>${poi ? `<b>${poi}</b>` : ''}</div></div>`;
   }
@@ -534,24 +550,30 @@ function vScd() {
     return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>${esc(p.nome)}</b><span class="s">${inizioFase(sc, i)} → ${p.fino} · ${etichettaFase(sc.modo, p)}${ventFase(p) ? ` · vent. ${ventFase(p)}` : ''}</span>
       <div class="chs">${stato === 'now' ? '<span class="chp c">In corso</span>' : ''}${mantChip(p, true)}</div></div>`;
   }).join('');
-  const m = f?.mant && f.mant.target != null ? f.mant : null, sopra = sc.modo === 5 ? 'sotto' : 'sopra';
   const ban = run ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>Dalle ${b.dalle}</span></div>
       <div class="bn"><div><b>${b.fase + 1} · ${esc(b.nomeFase)}</b><span>${etichettaFase(sc.modo, f)} · fino alle ${b.finoAlle}</span></div></div>
       <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div></div>`
     : b ? bannerScen(b, false) : '';
   const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
   const fermo = b ? '' : `<div class="nonav"><span class="pl"><i></i>${int ? `Interrotto oggi alle ${int.ora}` : 'Oggi non è in corso'}</span><p>${int ? 'Da domani riparte come da calendario. ' : ''}${cal} Per cambiare i giorni tocca le sue caselle nel calendario, in Programma.</p></div>`;
-  const nPrinc = run ? b.unita.filter(u => u.stato !== 'mant' && !u.aMano).length : 0;
-  const righe = !run || f.tipo === 'off' ? [] : [[nPrinc, 'Principale', f.tipo === 'temp' ? `${MODI[sc.modo]} a ${fmt(f.target)}°` : NO_T[f.tipo] || ''],
-    ...(m ? [[b.inMantenimento, 'Mantenim.', `${m.spegni ? 'Spente' : `${MODI[sc.modo]} a ${fmt(m.temp)}°`} · tornano a ${fmt(f.target)}° ${sopra} ${fmt(m.ritorno)}°`]] : []),
-    ...(b.aMano ? [[b.aMano, 'A mano', `Spente · rientrano al cambio di fase o se le riaccendi`]] : [])];
-  const adesso = righe.length ? `<div class="lb">Unità adesso</div><div class="panel" style="padding:4px 14px">${righe.map(([n, k, t], i) => `<div class="lg"${i === righe.length - 1 ? ' style="border:0"' : ''}><time>${n}</time><span class="k">${k}</span><span>${t}</span></div>`).join('')}</div>` : '';
+  const ora = new Date(), oggi = run ? `<div class="lb">Oggi</div>${barraGiorno(sc, c, ora.getHours() * 60 + ora.getMinutes())}` : '';
+  const aperto = S.acc === sc.id;
+  const chip = (id) => {                         // stato dell'unità: dalla run se lo scenario è in corso, altrimenti dalla lettura
+    const u = run && b.unita.find(x => x.id === id), s = STATO[id];
+    if (u?.aMano) return '<span class="chp">A mano</span>';
+    if (run && f.tipo === 'off') return '<span class="chp">Spenta</span>';
+    if (u?.stato === 'mant') return `<span class="chp">${u.spento ? 'Spenta' : `Mant. ${fmt(u.setpoint)}°`}</span>`;
+    if (run) return `<span class="chp c">${f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(u?.setpoint ?? f.target)}°` : etichettaFase(sc.modo, f)}</span>`;
+    return !s ? '' : s.acceso ? `<span class="chp c">${MODI[s.modo] || ''}${s.setpoint != null && (s.modo === 1 || s.modo === 5) ? ` ${fmt(s.setpoint)}°` : ''}</span>` : '<span class="chp">Spenta</span>';
+  };
+  const impianti = `<div class="lb">Impianti</div><div class="panel acc${aperto ? ' open' : ''}" style="--c:${c}"><button class="acch" data-a="accimp" data-id="${sc.id}" aria-expanded="${aperto}"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><small>${sc.unita.length} unità</small></div><span class="cv">${I(IC.down)}</span></button>
+    ${aperto ? unitaPerId(sc.unita).map(u => `<div class="accu"><div><b>${esc(u.nome)}</b><small>Gruppo ${esc(u.id)}</small></div>${chip(u.id)}<span class="tc">${STATO[u.id]?.temp != null ? fmt(STATO[u.id].temp) + '°' : '—'}</span></div>`).join('') : ''}</div>`;
   const sotto = `${MODI_LUNGO[sc.modo]} · ${sc.unita.length} unità${run ? ' · oggi in corso' : b ? ' · oggi in programma' : ''}`;
   const salta = run && b.fase < nTemp.length ? `<button class="cta g" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.skip)}Salta alla fase ${b.fase + 2}</button>` : '';
   return `${wh(sc.nome, sotto)}
-  ${ban}${adesso}${fermo}
+  ${ban}${oggi}${fermo}
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>
-  <div class="lb">Impianti</div><div class="panel" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><div class="cap" style="margin:2px 0 0">${sc.unita.length} unità</div></div><span class="chp c">${sc.unita.length}</span></div>
+  ${impianti}
   ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
   ${run ? `<div class="two" style="margin-top:14px">${salta}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>`
     : `<div class="two" style="margin-top:14px"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>`}
@@ -686,7 +708,7 @@ function nuovoWz(sc, duplica = false) {
 const wzInizio = (w, i) => i === 0 ? w.fasi[0].inizio : w.fasi[i - 1].fino;
 // Una fase che finisce a un'ora uguale o precedente a quella d'inizio termina il giorno dopo (attraversa la mezzanotte).
 const giornoDopo = (da, a) => !!da && !!a && minuti(a) <= minuti(da);
-const notaNotte = (w, p, i) => giornoDopo(i > 0 ? wzInizio(w, i) : p.inizio, p.fino) ? '<div class="note" style="margin-top:0">La fase finisce il giorno dopo. Può attraversare la mezzanotte.</div>' : '';
+const notaNotte = (w, p, i) => giornoDopo(i > 0 ? wzInizio(w, i) : p.inizio, p.fino) ? `<div class="note" style="margin-top:0">Passa la mezzanotte: dalle 00:00 alle ${p.fino} vale solo se anche il giorno dopo ha questo scenario, altrimenti a mezzanotte parte lo scenario del giorno dopo e, senza scenario, l’impianto si spegne.</div>` : '';
 // Selettore del tipo di fase, con le stesse icone delle modalità: dei due modi a temperatura resta attivo solo quello dello scenario;
 // Vent. e Deum. sono sempre disponibili (anche in uno scenario Vent./Deum., dove Raff. e Risc. sono entrambi disattivati), Spento solo dopo la prima fase.
 function tipiFase(w, i, cur) {
@@ -703,29 +725,21 @@ function vWiz() {
     <div class="note">${w.dup ? `Parti da “${esc(w.da)}”: fasi e impianti restano uguali, puoi cambiare il nome. Se cambi la modalità le fasi vengono azzerate. La copia nasce senza giorni e non viene creata finché non tocchi Salva nell’ultimo passo.` : 'Lo scenario descrive una giornata tipo: l’ora di inizio si sceglie nella prima fase, i giorni toccando le sue caselle nel calendario di Programma. La giornata si ripete: una fase può passare la mezzanotte. Con Risc. o Raff. ogni fase può essere a temperatura, solo Vent., solo Deum. oppure Spento. Con Vent. o Deum. lo scenario fa solo quello, negli orari delle fasi.'}</div>`;
   } else if (w.step === 2) {
     b = `${seg([['tutto', 'Tutto'], ['ambiente', 'Per ambiente'], ['singole', 'Singole']], w.um, 'wzum')}
-    ${w.um === 'ambiente' ? `<div class="lgd">${gruppiVisibili().map(g => { const on = g.unita.every(x => w.unita.includes(x)); return `<button class="${on ? 'on' : ''}" style="--c:var(--warm)" data-a="wzgr" data-id="${g.id}"><i></i>${esc(g.nome)}</button>`; }).join('')}</div>` : ''}
+    ${w.um === 'ambiente' ? `<div class="lgd scx">${gruppiVisibili().map(g => { const on = g.unita.every(x => w.unita.includes(x)); return `<button class="${on ? 'on' : ''}" style="--c:var(--warm)" data-a="wzgr" data-id="${g.id}" aria-pressed="${on}"><i></i>${esc(g.nome)} · ${g.unita.length}</button>`; }).join('')}</div>` : ''}
     ${w.um !== 'tutto' ? `<div class="lgd"><button data-a="wzall" style="--c:var(--warm)"><i></i>${w.unita.length === CFG.unita.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</button></div>` : ''}
-    ${w.um !== 'tutto' ? CFG.unita.map(u => { const on = w.unita.includes(u.id); return `<div class="row ${on ? 'sel' : ''}" style="--c:${c}" data-a="wzun" data-id="${u.id}"><span class="ck ${on ? 'on' : ''}">${on ? I(IC.check) : ''}</span><div><b>${esc(u.nome)}</b><span>${esc(u.stanza || '')}</span></div></div>`; }).join('') : ''}
-    <div class="lb">Unità incluse · ${w.unita.length} di ${CFG.unita.length}</div><div class="note" style="margin-top:0">Le unità non incluse non vengono toccate dallo scenario.</div>`;
+    <div class="lb">Unità incluse · ${w.unita.length} di ${CFG.unita.length}</div>
+    ${w.um !== 'tutto' ? unitaPerId(CFG.unita.map(u => u.id)).map(u => { const on = w.unita.includes(u.id); return `<div class="row ${on ? 'sel' : ''}" style="--c:${c}" data-a="wzun" data-id="${u.id}"><span class="ck ${on ? 'on' : ''}">${on ? I(IC.check) : ''}</span><div><b>${esc(u.nome)}</b><span>Gruppo ${esc(u.id)}</span></div></div>`; }).join('') : ''}
+    <div class="note">Le unità non incluse non vengono toccate dallo scenario.</div>`;
   } else if (w.step === 3) {
-    let t = minuti(w.fasi[0].inizio), seg = '';
     const mov = w.fasi.filter(f => f.tipo !== 'off').length > 1;
-    w.fasi.forEach((f, i) => {
-      if (f.tipo === 'off') return;
-      const a = t; let z = minuti(f.fino); while (z <= t) z += 1440; t = z;
-      const pezzi = z > 1440 ? [[a, 1440], [0, z - 1440]] : [[a, z]];
-      const col = i % 2 ? 'color-mix(in srgb,var(--c) 65%,#000)' : 'var(--c)', et = f.target == null ? '' : (Number.isInteger(f.target) ? f.target : fmt(f.target)) + '°';
-      seg += pezzi.map(([x, y]) => `<i style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;background:${col}">${(y - x) / 14.4 >= 6 ? et : ''}</i>`).join('');
-    });
     const grip = (i, on) => `<span class="gr"${on ? ` data-i="${i}"` : ' style="opacity:0"'}>${I(IC.grip)}</span>`;
     const del = (i, on) => on ? `<button class="ed del" data-a="wzdel" data-i="${i}" aria-label="Elimina fase">${I(IC.trash)}</button>` : '';
     const spegni = (f, i) => `<div class="ph" style="--c:${c}">${mov ? grip(i, false) : ''}<span class="nn off">${I(IC.power).replace('<svg', '<svg style="width:15px;height:15px"')}</span><div class="pb"><b>Spegni impianto</b><span>alle ${wzInizio(w, i)}</span></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, true)}</div>`;
-    b = `<div class="note" style="margin:0 4px 12px">La prima fase parte all’ora che scegli; ogni altra parte quando finisce la precedente.</div>
-    <div class="panel" style="--c:${c};padding:12px 14px"><div class="day">${seg}</div><div class="day-h"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
+    b = `<div class="note" style="margin:0 4px 12px">Le fasi descrivono una giornata di 24 ore che si ripete: la prima parte all’ora che scegli, ogni altra quando finisce la precedente.</div>
+    ${barraGiorno(w, c)}
     <div class="lb">Fasi</div>
-    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · giorno dopo' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
-    <button class="add" style="--c:${c}" data-a="wzadd">${I(IC.plus)}Aggiungi fase</button>
-    <div class="note">Le fasi possono attraversare la mezzanotte (es. dalle 20:00 alle 06:00). Per spegnere l'impianto aggiungi la fase «Spento».</div>`;
+    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · oltre le 24' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
+    <button class="add" style="--c:${c}" data-a="wzadd">${I(IC.plus)}Aggiungi fase</button>`;
   } else {
     const sc = w.id && SC.find(s => s.id === w.id), nota = sc && sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}.` : 'Lo scenario si salva senza giorni. Per farlo girare tocca le sue caselle nel calendario, in Programma.';
     b = `<div class="panel" style="--c:${c}"><div class="sc2" style="--c:${c};border:0;padding:0;margin:0;cursor:default"><div class="ico">${I(IC[w.modo])}</div><div><b style="font-size:19px">${esc(w.nome || 'Senza nome')}</b><span>${MODI_LUNGO[w.modo]} · dalle ${w.fasi[0].inizio} · ${w.fasi.length} ${w.fasi.length === 1 ? 'fase' : 'fasi'}</span></div><button class="ed" data-a="wzstep" data-s="1" aria-label="Modifica">${I(IC.edit)}</button></div>
@@ -797,8 +811,9 @@ function vFase() {
   const base = `<div class="panel" style="--c:${c};display:flex;align-items:center;gap:10px"><div class="chp c" style="--c:${c}">${I(IC[w.modo])}${nome}</div><span class="cap" style="margin:0">Modalità dello scenario</span></div>
   <div class="lb">Cosa fa l'impianto</div>${tipiFase(w, i, p.tipo)}`;
   if (off) return `${wh(`Fase ${i + 1} · Spegnimento`, 'Spegne le unità dello scenario', '<button class="an" data-a="back">Annulla</button>')}${base}
-  <div class="panel"><div class="t"><b>Spegni impianto</b></div><div class="cap" style="margin:0">Le unità dello scenario si spengono quando finisce la fase precedente. Lo scenario resta in attesa del prossimo avvio.</div></div>
-  <div class="fld"><small>Dalle</small><b style="font-size:18px">${wzInizio(w, i)}</b></div><div class="note" style="margin-top:0">Orario di fine dell'ultima fase · non modificabile</div>
+  ${nuova ? `<div class="fld"><small>Spegni alle</small><b style="font-size:18px">${wzInizio(w, i)}</b></div><div class="note" style="margin-top:0">Alle ${wzInizio(w, i)}, quando finisce la fase ${i}, le unità dello scenario si spengono e restano spente fino alle ${w.fasi[0].inizio}, quando riparte la fase 1. Con OFF non serve l’ora di fine.</div>`
+    : `<div class="panel"><div class="t"><b>Spegni impianto</b></div><div class="cap" style="margin:0">Le unità dello scenario si spengono quando finisce la fase precedente. Restano spente fino alla prossima fase 1. A mezzanotte parte lo scenario del giorno dopo; senza scenario restano spente.</div></div>
+  <div class="fld"><small>Dalle</small><b style="font-size:18px">${wzInizio(w, i)}</b></div><div class="note" style="margin-top:0">Orario di fine dell'ultima fase · non modificabile</div>`}
   ${!nuova ? `<button class="cta bad" data-a="phdel">Elimina fase</button>` : ''}<div style="height:90px"></div>
   <div class="foot"><button class="cta" style="--c:${c}" data-a="phsalva">Salva fase</button></div>`;
   const nt = NO_T[p.tipo];
@@ -1246,7 +1261,8 @@ const ACT = {
   scorc(d) { scorciatoia(d.k); render(); },
   mostra() { S.g.applied = true; caricaStorico(); },
   // scenari
-  scd(d) { SUB = { k: 'scd', id: Number(d.id) }; scrollTo(0, 0); LOGSC = []; logScenario(SC.find(s => s.id === Number(d.id))?.nome || ''); render(); },
+  accimp(d) { S.acc = S.acc === Number(d.id) ? null : Number(d.id); render(); },
+  scd(d) { S.acc = null; SUB = { k: 'scd', id: Number(d.id) }; scrollTo(0, 0); LOGSC = []; logScenario(SC.find(s => s.id === Number(d.id))?.nome || ''); render(); },
   nuovo() { nuovoWz(null); render(); },
   modifica(d) { nuovoWz(SC.find(s => s.id === Number(d.id))); render(); },
   duplica(d) { nuovoWz(SC.find(s => s.id === Number(d.id)), true); render(); },

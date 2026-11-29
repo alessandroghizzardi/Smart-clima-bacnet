@@ -364,7 +364,9 @@ function vGrafico() {
   if (g.range === 'c' && !g.applied) return h + vDate();
   const prim = g.sel[0], pts = calcola(prim), p = periodo(), inP = p ? pts.filter(x => x[0] >= p[0]) : [];
   const ult = inP.length ? inP[inP.length - 1] : null;
-  let conf = ''; if (ult) { const prima = pts.reduce((b, x) => Math.abs(x[0] - (ult[0] - 86400e3)) < Math.abs((b || x)[0] - (ult[0] - 86400e3)) ? x : b, null); if (prima && ult[0] - prima[0] > 20 * 3600e3 && ult[0] - prima[0] < 28 * 3600e3) { const d = ult[1] - prima[1]; conf = `<span class="dl ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}° vs ieri</span>`; } }
+  // «vs ieri»: media dell'ultima ora contro la stessa ora di ieri (le letture singole oscillano troppo per un confronto).
+  const mediaOra = (t) => { const v = pts.filter(x => x[0] > t - 3600e3 && x[0] <= t).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  let conf = ''; if (ult) { const ora = mediaOra(ult[0]), ieri = mediaOra(ult[0] - 86400e3); if (ora != null && ieri != null) { const d = Math.round((ora - ieri) * 10) / 10; conf = `<span class="dl ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}° vs ieri</span>`; } }
   const v = inP.map(x => x[1]);
   h += `<div class="panel"><div class="gh"><div><small>${esc(nomeSerie(prim))} · ora</small><b>${ult ? fmt(ult[1]) + '°' : '–'}</b></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div></div>
   <div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
@@ -399,20 +401,56 @@ function colore(k) {
   return P.seq[p];
 }
 function chipSerie(k, l) { const i = S.g.sel.indexOf(k), c = colore(k); return `<button class="${i >= 0 ? 'on' : ''}" style="--c:${c}" data-a="serie" data-k="${k}"><i></i>${esc(l)}</button>`; }
+// Il grafico mostra la media per intervallo (passo), non le singole letture: tra un ciclo e l'altro del compressore
+// la temperatura oscilla e le letture grezze diventano un pettine. Il passo cresce col periodo (~200 punti al massimo)
+// e non scende sotto l'intervallo di lettura.
+const PASSI = [15, 30, 60, 120, 240, 360, 720, 1440].map(m => m * 60e3);
+const passoPer = (p) => Math.max(PASSI.find(x => (p[1] - p[0]) / x <= 200) || PASSI.at(-1), CFG.pollMinutes * 60e3);
+// Stessa griglia di istanti per tutte le serie (null dove una serie non ha letture), così il tocco le mostra tutte insieme.
+function medie(p, passo) {
+  const mm = S.g.sel.map(k => { const m = new Map(); calcola(k).forEach(([ts, t]) => { if (ts < p[0]) return; const b = Math.floor(ts / passo) * passo, e = m.get(b) || [0, 0]; e[0] += t; e[1]++; m.set(b, e); }); return m; });
+  const xs = [...new Set(mm.flatMap(m => [...m.keys()]))].sort((a, b) => a - b);
+  return mm.map(m => xs.map(b => { const e = m.get(b); return { x: b + passo / 2, y: e ? e[0] / e[1] : null }; }));
+}
+// Setpoint della serie principale: la linea tratteggiata compare solo se le sue unità accese all'ultima lettura ne hanno uno solo.
+function setpointSerie(k) {
+  const sp = new Set(idsSerie(k).map(id => S.g.hist.serie[id]?.at(-1)).filter(r => r && r[3] && r[2] != null).map(r => r[2]));
+  return sp.size === 1 ? [...sp][0] : null;
+}
+// Dove mancano letture per più di tre intervalli la linea continua sottile, sbiadita e tratteggiata, senza riempimento.
+const buco = (passo) => (c) => c.p1.parsed.x - c.p0.parsed.x > 3 * passo;
+const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '55'); g.addColorStop(1, c + '00'); return g; };
+// Al tocco: riga verticale tratteggiata sull'istante scelto.
+const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
+const setpointPlugin = (y, col) => ({ id: 'setpoint', afterDatasetsDraw(c) { if (y == null) return; const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`setpoint ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
+// Tacche dell'asse x: ogni 6 ore (24 ore), a mezzanotte (7 giorni: giorno della settimana), ogni lunedì (30 giorni).
+function tacche(p, ore) {
+  const d = new Date(p[0]); d.setMinutes(0, 0, 0); while (d.getHours() % Math.min(ore, 24) || (ore > 24 && d.getDay() !== 1)) d.setHours(d.getHours() + 1);
+  const t = []; for (; d.getTime() <= p[1]; d.setHours(d.getHours() + ore)) t.push({ value: d.getTime() }); return t;
+}
 // Il grafico si ricrea solo se cambiano periodo, serie o canvas; altrimenti si aggiornano i dati (niente lavoro a ogni poll).
 let CHART_KEY = '';
 function disegna() {
   const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
-  const p = S.g.hist.p, key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
-  const dati = () => S.g.sel.map(k => calcola(k).filter(x => x[0] >= p[0]).map(x => ({ x: x[0], y: x[1] })));
-  if (chart && chart.canvas === cv && key === CHART_KEY) { dati().forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
+  const p = S.g.hist.p, passo = passoPer(p), sp = setpointSerie(S.g.sel[0]);
+  const key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key + '#' + sp;
+  if (chart && chart.canvas === cv && key === CHART_KEY) { medie(p, passo).forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
   if (chart) { chart.destroy(); chart = null; }
   CHART_KEY = key;
-  const mu = getComputedStyle(document.body).getPropertyValue('--muted').trim(), ln = getComputedStyle(document.body).getPropertyValue('--line').trim();
-  const dd = dati(), ds = S.g.sel.map((k, i) => ({ label: nomeSerie(k), data: dd[i], borderColor: colore(k), borderWidth: 2.5, pointRadius: 0, tension: .3, fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? colore(k) + '30' : undefined }));
-  chart = new Chart(cv, { type: 'line', data: { datasets: ds }, options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'nearest', intersect: false },
-    scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { color: ln }, ticks: { color: mu, maxTicksLimit: 5, callback: v => new Date(v).toLocaleString('it-IT', S.g.range === '1' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }) } }, y: { grid: { color: ln }, ticks: { color: mu, callback: v => fmt(v) } } },
-    plugins: { legend: { display: false }, tooltip: { callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT'), label: c => `${c.dataset.label}: ${fmt(c.parsed.y)} °C` } } } } });
+  const st = getComputedStyle(document.body), css = (n) => st.getPropertyValue(n).trim(), mu = css('--muted'), ln = css('--line'), cd = css('--card'), tx = css('--text');
+  const gap = buco(passo), dd = medie(p, passo);
+  const ds = S.g.sel.map((k, i) => { const c = colore(k); return { label: nomeSerie(k), data: dd[i], borderColor: c, borderWidth: i ? 2 : 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c,
+    cubicInterpolationMode: 'monotone', spanGaps: true, fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? sfuma(c) : c,
+    segment: { borderDash: s => gap(s) ? [4, 5] : undefined, borderWidth: s => gap(s) ? 1.2 : undefined, borderColor: s => gap(s) ? c + '80' : undefined, backgroundColor: s => gap(s) ? 'transparent' : undefined } }; });
+  const r = S.g.range, ore = { 1: 6, 7: 24, 30: 168 }[r] || 0;
+  const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche(p, ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
+    : { ticks: { color: mu, maxTicksLimit: 5, maxRotation: 0, callback: v => new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } };
+  chart = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), setpointPlugin(sp, mu)],
+    options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'index', intersect: false },
+      scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
+        y: { suggestedMax: sp == null ? undefined : sp + .5, grid: { color: ln }, border: { display: false }, ticks: { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } } },
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
+        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: c => ` ${c.dataset.label}  ${fmt(c.parsed.y)}°`, labelColor: c => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }) } } } } });
 }
 function vDate() {
   const dt = S.dt; if (!dt.m) { const n = new Date(); dt.m = new Date(n.getFullYear(), n.getMonth(), 1); }

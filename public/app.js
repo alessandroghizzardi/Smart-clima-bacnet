@@ -520,7 +520,7 @@ function vProgramma() {
   ${bb.length && lib.length ? `<div class="fr"><span><b>${lib.length === 1 ? '1 unità libera' : lib.length + ' unità libere'} oggi</b>${lib.length <= 4 ? ' · ' + esc(nomiLib.join(', ')) : ''}</span></div>` : ''}
   ${bb.length || pieno ? `<div class="two">${bb.length ? `<button class="cta stop" data-a="sheetOggi">${I(IC.stop)}Interrompi oggi</button>` : ''}${pieno ? `<button class="cta stop" data-a="sheetTutto">Interrompi tutto</button>` : ''}</div>` : ''}
   <div class="lb lbr"><span>Scenari</span><button class="nw" data-a="nuovo">${I(IC.plus)}Nuovo scenario</button></div>
-  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Cancella ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
+  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go dup" data-a="duplica" data-id="${s.id}" aria-label="Duplica ${esc(s.nome)}">${I(IC.copy)}</button><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Cancella ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
 }
 function vScd() {
   const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '');

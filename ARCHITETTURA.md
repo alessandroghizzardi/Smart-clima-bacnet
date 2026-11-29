@@ -6,7 +6,7 @@ PWA per controllare un impianto di climatizzazione LG VRF via BACnet/IP (testata
 | Principio | Come è applicato |
 |---|---|
 | Divisione delle competenze | Ogni strato fa una cosa sola (vedi §2); la logica di decisione è pura e non conosce rete, database o orologio. |
-| Stabilità | L'impianto è l'unica risorsa "pericolosa": scrive solo i comandi *necessari* (diff con lo stato letto), con limiti 16–26 °C. Un solo ciclo di controllo alla volta. Lo stato dello scenario è su disco e sopravvive ai riavvii. |
+| Stabilità | L'impianto è l'unica risorsa "pericolosa": scrive solo i comandi *necessari* (diff con lo stato letto), dentro i limiti di setpoint letti dall'impianto per ogni unità (intersecati con quelli dell'app, 16–26 °C). Un solo ciclo di controllo alla volta. Lo stato dello scenario è su disco e sopravvive ai riavvii. |
 | Velocità | SQLite locale (WAL, `synchronous=NORMAL`, `busy_timeout`), query preparate, nessuna chiamata di rete nelle letture dell'app: la pagina legge l'ultima fotografia in memoria. |
 | Scalabilità | Strati sostituibili: un altro impianto = un altro adapter con la stessa interfaccia; più scenari = solo righe nel DB. Non serve altro: è un'app personale a 13 unità. |
 | Codice pulito | JS semplice senza framework né build, moduli piccoli, nomi in italiano coerenti col dominio, test sulla logica pura. |
@@ -50,7 +50,7 @@ Tabelle: `readings` (storico), `scenari` (nome, modo, unità, fasi come JSON; `g
 
 ## 5. Sicurezza
 - L'app **non ha login**: prima di esporla con un tunnel o un reverse proxy va protetta (autenticazione del proxy, OAuth o basic auth).
-- Input validati lato server (target, modalità 1–5, ventola 1–4, setpoint 16–26 passi 0,5, struttura scenari).
+- Input validati lato server (target, modalità 1–5, ventola 1–4, setpoint nei limiti dell'impianto a passi di 0,5, soglie del mantenimento 10–30 °C, struttura scenari).
 
 ## 6. Limiti noti / scelte
 - **Oscillazione lamelle**: punto BACnet presente (`config/bacnet-map.json`), ma solo binario: Ferma / Su–giù. "Auto" di AC Smart non è esposto via BACnet.

@@ -42,8 +42,12 @@ function valoreDa(entry) {
 async function leggiStato() {
   const unita = Object.keys(mappa);
   const voci = ['startStopStatus', 'setTempStatus', 'roomTemp', 'modeStatus', 'fanStatus', 'swingStatus', 'alarm'];
+  // limiti del setpoint (TempRangeLower/UpperLimitStatus, analog-input in sola lettura): letti solo se la mappa li ha.
+  // Gli oggetti …LimitCommand non sono nella mappa e l'app non li scrive mai.
+  const facoltative = ['tempMin', 'tempMax'];
+  const vociDi = (u) => [...voci, ...facoltative.filter(v => mappa[u][v])];
   const richiesta = [];
-  for (const u of unita) for (const v of voci)
+  for (const u of unita) for (const v of vociDi(u))
     richiesta.push({ objectId: { type: mappa[u][v].type, instance: mappa[u][v].instance }, properties: [{ id: PRESENT_VALUE }] });
   // la lettura è idempotente: un timeout isolato si ritenta una volta (le scritture invece mai). Se l'ultima lettura
   // era già fallita l'impianto è probabilmente giù: niente secondo tentativo, così l'esito arriva in un solo timeout.
@@ -55,7 +59,7 @@ async function leggiStato() {
   for (const o of res.values) if (o?.objectId) perOggetto.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
   const out = {};
   for (const u of unita) {
-    const g = (v) => perOggetto.get(`${mappa[u][v].type}:${mappa[u][v].instance}`) ?? null;
+    const g = (v) => !mappa[u][v] ? null : perOggetto.get(`${mappa[u][v].type}:${mappa[u][v].instance}`) ?? null;
     const num = (v) => { const x = g(v); return typeof x === 'number' && Number.isFinite(x) ? x : null; };
     out[u] = {
       acceso: g('startStopStatus') === 1,
@@ -65,6 +69,8 @@ async function leggiStato() {
       ventola: g('fanStatus'),    // 1 LOW, 2 MIDDLE, 3 HIGH, 4 AUTO
       oscillazione: g('swingStatus') === 1,   // solo on/off: l'impianto non espone "Auto"
       allarme: g('alarm') === 1,
+      tmin: num('tempMin'),       // null se la mappa non ha l'oggetto: vale cfg.setpoint
+      tmax: num('tempMax'),
     };
   }
   return out;

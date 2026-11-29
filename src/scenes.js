@@ -3,7 +3,7 @@ const cfg = require('./config');
 const { risolvi, byId } = require('./units');
 const { addLog } = require('./db');
 const { impianto } = require('./errori');
-const { comandi: diff, limita } = require('./engine/logic');
+const { comandi: diff, limita, limitiDi, arrotonda } = require('./engine/logic');
 const nomi = require('./engine/nomi');
 
 // Costruisce il piano di comandi per unità: le azioni successive sovrascrivono le precedenti
@@ -29,9 +29,13 @@ function daPiano(piano, stato, accendiInRiscaldamento) {
   for (const [u, c] of Object.entries(piano)) {
     const s = stato[u]; if (!s) continue;
     const voluto = { ...c };
-    if (voluto.setpoint !== undefined) voluto.setpoint = limita(voluto.setpoint, cfg.setpoint);
+    // il motore non scrive mai fuori dai limiti letti dall'impianto per questa unità: porta il valore al limite e lo registra
+    if (voluto.setpoint !== undefined) voluto.setpoint = limita(voluto.setpoint, limitiDi({ [u]: s }, [u], cfg.setpoint));
     if (accendiInRiscaldamento && c.power === 'on' && voluto.modo === undefined && !s.modo) voluto.modo = 5;   // accendendo si riparte dall'ultima modalità; riscaldamento solo se sconosciuta
-    out.push(...diff(u, s, voluto));
+    const cmd = diff(u, s, voluto);
+    if (cmd.some(x => x.cosa === 'setpoint') && voluto.setpoint !== arrotonda(Number(c.setpoint)))
+      addLog('avviso', `${byId[u]?.nome || u}: setpoint ${String(c.setpoint).replace('.', ',')} °C fuori dai limiti dell'impianto, inviato ${String(voluto.setpoint).replace('.', ',')} °C`);
+    out.push(...cmd);
     if (voluto.oscillazione !== undefined && !!s.oscillazione !== voluto.oscillazione) out.push({ unita: u, cosa: 'oscillazione', da: !!s.oscillazione, a: voluto.oscillazione });
     if (voluto.ventola !== undefined && s.ventola !== voluto.ventola) out.push({ unita: u, cosa: 'ventola', da: s.ventola, a: voluto.ventola });
   }

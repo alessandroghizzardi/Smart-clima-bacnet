@@ -10,6 +10,8 @@ const VOCI = {
   swingCmd:'SwingCommand', swingStatus:'SwingStatus',
   alarm:'Alarm', malfunction:'MalfunctionCode'
 };
+// Facoltative: limiti del setpoint gestiti da AC Smart, solo in lettura (i …LimitCommand non entrano mai nella mappa).
+const FACOLTATIVE = { tempMin: 'TempRangeLowerLimitStatus', tempMax: 'TempRangeUpperLimitStatus' };
 const unita = {};
 for (const [oid, p] of righe) {
   const m = /^ac_(.+)_(\d+)$/.exec(p['object-name'] || '');
@@ -24,6 +26,7 @@ for (const [addr, oggetti] of Object.entries(unita)) {
     if (!oggetti[nome]) throw new Error(`manca ${nome} per unità ${addr}`);
     mappa[addr][chiave] = oggetti[nome];
   }
+  for (const [chiave, nome] of Object.entries(FACOLTATIVE)) if (oggetti[nome]) mappa[addr][chiave] = oggetti[nome];
 }
 fs.writeFileSync(path.join(__dirname,'..','config','bacnet-map.json'), JSON.stringify(mappa, null, 1));
 console.log('unità:', Object.keys(mappa).join(','), '— voci per unità:', Object.keys(VOCI).length);

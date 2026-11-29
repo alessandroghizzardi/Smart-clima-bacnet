@@ -316,3 +316,19 @@ test('limita: NaN e fuori scala', () => {
   assert.equal(limita(40, r), 30); assert.equal(limita(10, r), 16);
   assert.throws(() => limita(NaN, r));
 });
+
+test('§k: il motore non scrive mai fuori dai limiti letti dall\'impianto per quell\'unità, e lo registra', async () => {
+  const { daPiano } = require('../src/scenes');
+  const u = Object.keys(plant._stato())[0];
+  const stato = { [u]: { acceso: true, setpoint: 20, temp: 19, modo: 5, tmin: 18, tmax: 24 } };
+  const prima = db.prepare("SELECT COUNT(*) n FROM log WHERE tipo='avviso' AND testo LIKE '%fuori dai limiti%'").get().n;
+  assert.deepEqual(daPiano({ [u]: { power: 'on', setpoint: 26 } }, stato, false).find(c => c.cosa === 'setpoint').a, 24);
+  assert.deepEqual(daPiano({ [u]: { power: 'on', setpoint: 15 } }, stato, false).find(c => c.cosa === 'setpoint').a, 18);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM log WHERE tipo='avviso' AND testo LIKE '%fuori dai limiti%'").get().n, prima + 2);
+  // dentro i limiti, o senza limiti letti (vale cfg.setpoint): nessun avviso
+  assert.equal(daPiano({ [u]: { setpoint: 22 } }, stato, false)[0].a, 22);
+  assert.equal(daPiano({ [u]: { setpoint: 26 } }, { [u]: { ...stato[u], tmin: null, tmax: null } }, false)[0].a, 26);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM log WHERE tipo='avviso' AND testo LIKE '%fuori dai limiti%'").get().n, prima + 2);
+  // il simulatore espone gli stessi limiti dell'impianto vero
+  assert.deepEqual([plant._stato()[u].tmin, plant._stato()[u].tmax], [16, 26]);
+});

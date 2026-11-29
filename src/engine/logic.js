@@ -16,6 +16,26 @@ function limita(t, { min, max }) {
   return arrotonda(Math.min(max, Math.max(min, n)));
 }
 
+// Due tipi di valori negli scenari:
+// - setpoint inviati all'impianto (temperatura della fase, temperatura di mantenimento): dentro i limiti letti
+//   dall'impianto (TempRange…LimitStatus, sola lettura), vedi limitiDi;
+// - soglie confrontate con la temperatura della stanza (target del mantenimento, ritorno al programma): mai inviate
+//   all'impianto, quindi libere entro SOGLIA (es. inverno 16 °C con «si spegne» e ritorno a 13 °C).
+const SOGLIA = { min: 10, max: 30, step: 0.5 };
+
+// Limiti del setpoint per un insieme di unità: intersezione dei limiti letti dall'impianto (stato[u].tmin/tmax)
+// con quelli dell'app (base = cfg.setpoint), che restano l'ultima difesa. Un'unità senza limiti letti (mappa senza
+// quegli oggetti, lettura mancante o valori assurdi) conta solo con la base. Mai un intervallo vuoto: in quel caso la base.
+function limitiDi(stato, ids, base) {
+  let min = base.min, max = base.max;
+  for (const u of ids) {
+    const s = stato?.[u], a = Number(s?.tmin), b = Number(s?.tmax);
+    if (s?.tmin == null || s?.tmax == null || !Number.isFinite(a) || !Number.isFinite(b) || a >= b || a < 5 || b > 35) continue;
+    min = Math.max(min, a); max = Math.min(max, b);
+  }
+  return min < max ? { min, max } : { min: base.min, max: base.max };
+}
+
 // Confini delle fasi in minuti dalla mezzanotte. Ogni "fino" è dopo il precedente (se no, giorno dopo: fine > 1440).
 // Le fasi 'vent' e 'deum' (solo ventilazione / deumidificazione) hanno orario ma nessuna temperatura.
 // L'ultima fase di tipo 'off' («Spegni impianto») non ha orario proprio: va dalla fine della precedente fino alla
@@ -85,14 +105,18 @@ function comandi(unitaId, letto, voluto) {
 }
 
 // Validazione di uno scenario ricevuto dall'API. Ritorna lo scenario normalizzato o lancia Error.
-function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
+// `limiti`: {min,max} dei setpoint, oppure una funzione (unità dello scenario) → {min,max}.
+function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   const nome = String(b.nome || '').trim(); if (!nome) throw nonValido('Dai un nome allo scenario');
   const modo = Number(b.modo); if (![1, 2, 3, 5].includes(modo)) throw nonValido('Scegli la modalità dello scenario: riscaldamento, raffrescamento, ventilazione o deumidificazione');
   const unita = [...new Set((b.unita || []).map(String))]; if (!unita.length) throw nonValido('Scegli almeno un\'unità');
   unita.forEach(u => { if (!unitaNote[u]) throw nonValido(`L'unità ${u} non fa parte dell'impianto: ricarica la pagina e riprova`); });
   if (!Array.isArray(b.fasi) || !b.fasi.length) throw nonValido('Aggiungi almeno una fase');
   const ora = (v, c) => { if (!/^\d\d:\d\d$/.test(v || '') || minuti(v) > 1439) throw nonValido(`Orario non valido (${c}): usa il formato ore:minuti, per esempio 07:30`); return v; };
-  const num = (v, c) => { const n = Number(v); if (!(n >= lim.min && n <= lim.max)) throw nonValido(`${c[0].toUpperCase() + c.slice(1)}: la temperatura deve stare tra ${lim.min}–${lim.max} °C`); return arrotonda(n); };
+  const lim = typeof limiti === 'function' ? limiti(unita) : limiti;
+  const gradi = (x) => String(x).replace('.', ',');
+  const entro = (r, perche) => (v, c) => { const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v); if (v === null || typeof v === 'boolean' || !(n >= r.min && n <= r.max)) throw nonValido(`${c[0].toUpperCase() + c.slice(1)}: ${perche} tra ${gradi(r.min)}–${gradi(r.max)} °C`); return arrotonda(n); };
+  const num = entro(lim, 'la temperatura deve stare nei limiti dell\'impianto,'), soglia = entro(SOGLIA, 'la soglia deve stare');
   if (b.fasi[0].tipo === 'off') throw nonValido('La prima fase non può essere solo «Spegni impianto»');
   const fisso = TIPO_MODO[modo];                           // scenario Vent./Deum.: le fasi sono solo vent, deum o off (di default il tipo dello scenario)
   const fasi = b.fasi.map((f, i) => {
@@ -111,10 +135,11 @@ function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
     }
     if (f.mant) {
       const spegni = !!f.mant.spegni;                                                   // "si spegne": nessun setpoint di mantenimento
-      const m = spegni ? { target: num(f.mant.target, 'target mantenimento'), spegni: true, ritorno: num(f.mant.ritorno, 'ritorno al programma') }
-        : { target: num(f.mant.target, 'target mantenimento'), temp: num(f.mant.temp, 'temperatura di mantenimento'), ritorno: num(f.mant.ritorno, 'ritorno al programma') };
+      // target e ritorno sono soglie (10–30 °C); temp è un setpoint (limiti dell'impianto). Il target può anche
+      // stare prima della temperatura della fase (es. fase 20 °C, mantenimento da 19,5 °C).
+      const m = spegni ? { target: soglia(f.mant.target, 'target mantenimento'), spegni: true, ritorno: soglia(f.mant.ritorno, 'ritorno al programma') }
+        : { target: soglia(f.mant.target, 'target mantenimento'), temp: num(f.mant.temp, 'temperatura di mantenimento'), ritorno: soglia(f.mant.ritorno, 'ritorno al programma') };
       const risc = modo === RISC, oltre = (x, y) => risc ? x > y : x < y;                  // "x è più verso il caldo/freddo di y"
-      if (oltre(o.target, m.target)) throw nonValido('Il target del mantenimento non può essere ' + (risc ? 'sotto' : 'sopra') + ' la temperatura della fase');
       if (!oltre(m.target, m.ritorno)) throw nonValido('Il ritorno al programma deve essere ' + (risc ? 'sotto' : 'sopra') + ' il target');
       if (!spegni && oltre(m.temp, m.ritorno)) throw nonValido('La temperatura di mantenimento non può essere ' + (risc ? 'sopra' : 'sotto') + ' il ritorno');
       o.mant = m;
@@ -126,4 +151,4 @@ function valida(b, unitaNote, lim = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { MODO_FASE, TIPO_MODO, RISC, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

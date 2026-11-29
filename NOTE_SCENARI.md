@@ -32,7 +32,11 @@ Un solo flag nell'editor della fase, con tre soglie. Esempio riscaldamento, prog
 - Tutto è per singola unità: ognuna usa la temperatura della propria stanza, le altre non cambiano.
 
 Raffreddamento: stessa logica con segni invertiti (programma 24 → target 23,5 · mantenimento 26,0 · ritorno 25,5).
-Coerenza (validata da app e server): riscaldamento mantenimento ≤ ritorno < target e target ≥ temperatura della fase; raffreddamento specchiato. Solo per Raffreddamento e Riscaldamento. Gli scenari salvati col vecchio formato (Spinta iniziale / Mantenimento con soglia) vanno riaperti e salvati di nuovo: il vecchio mantenimento viene ignorato.
+Due tipi di valori:
+- **setpoint** inviati all'impianto (temperatura della fase, temperatura di mantenimento): dentro i **limiti letti dall'impianto** (`TempRangeLower/UpperLimitStatus` di ogni unità, sola lettura, oggi 16–26 °C). Per uno scenario vale l'intersezione dei limiti delle sue unità; se l'impianto non li espone valgono quelli dell'app. Il motore non scrive mai fuori dai limiti: porta il valore al limite e lo segnala nel registro.
+- **soglie** confrontate con la temperatura della stanza (target del mantenimento, ritorno al programma): mai inviate all'impianto, quindi libere tra **10 e 30 °C**. Esempi: inverno 16 °C con «si spegne» e ritorno a 13 °C; estate 26 °C con «si spegne» e ritorno a 29 °C.
+
+Coerenza (validata da app e server): riscaldamento mantenimento ≤ ritorno < target; raffreddamento target < ritorno ≤ mantenimento. Con «si spegne» il mantenimento non serve. Il target **può stare prima** della temperatura della fase (fase 20 °C, mantenimento da 19,5 °C: l'unità si ferma in anticipo). Solo per Raffreddamento e Riscaldamento. Gli scenari salvati col vecchio formato (Spinta iniziale / Mantenimento con soglia) vanno riaperti e salvati di nuovo: il vecchio mantenimento viene ignorato.
 
 ## Notifiche
 Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvisi.js`, invio in `runner.js`); toccandole si apre lo scenario.

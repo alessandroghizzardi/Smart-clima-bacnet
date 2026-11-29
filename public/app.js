@@ -521,7 +521,7 @@ function vProgramma() {
   ${bb.length && lib.length ? `<div class="fr"><span><b>${lib.length === 1 ? '1 unità libera' : lib.length + ' unità libere'} oggi</b>${lib.length <= 4 ? ' · ' + esc(nomiLib.join(', ')) : ''}</span></div>` : ''}
   ${bb.length || pieno ? `<div class="two">${bb.length ? `<button class="cta stop" data-a="sheetOggi">${I(IC.stop)}Interrompi oggi</button>` : ''}${pieno ? `<button class="cta stop" data-a="sheetTutto">Interrompi tutto</button>` : ''}</div>` : ''}
   <div class="lb lbr"><span>Scenari</span><button class="nw" data-a="nuovo">${I(IC.plus)}Nuovo scenario</button></div>
-  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go dup" data-a="duplica" data-id="${s.id}" aria-label="Duplica ${esc(s.nome)}">${I(IC.copy)}</button><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Cancella ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
+  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go dup" data-a="duplica" data-id="${s.id}" aria-label="Duplica ${esc(s.nome)}">${I(IC.copy)}</button><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Elimina ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
 }
 function vScd() {
   const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '');
@@ -553,7 +553,7 @@ function vScd() {
   ${run ? `<div class="two" style="margin-top:14px">${salta}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>`
     : `<div class="two" style="margin-top:14px"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>`}
   ${b ? `<button class="cta stop" data-a="sheetOggi" data-id="${sc.id}">${I(IC.stop)}Interrompi oggi</button>` : ''}
-  ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Cancella scenario</button>`}<div style="height:20px"></div>`;
+  ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Elimina scenario</button>`}<div style="height:20px"></div>`;
 }
 // Dopo un'azione del Programma: avviso (o conferma), elenco degli scenari ricaricato (i giorni cambiano), rilettura dell'impianto.
 async function dopoProgramma(t, avviso, d = '') {
@@ -1056,10 +1056,10 @@ function foglioProgramma() {
     ${opzSpegni(S0.ids, `Le unità di ${esc(S0.nome)} si spengono subito`)}
     <button class="cta stop" style="margin-top:16px" data-a="togli">Togli da ${GG_LUNGO[S0.g]}</button></div>`;
   }
-  if (S0.k === 'cancella') {         // [07] cancellare uno scenario in corso: si chiede anche se spegnere
-    return `${testaFoglio(`Cancellare “${S0.nome}”?`)}
+  if (S0.k === 'cancella') {         // [07] eliminare uno scenario in corso: si chiede anche se spegnere
+    return `${testaFoglio(`Eliminare “${S0.nome}”?`)}
     <p>${testoCancella(S0.id)}</p>${opzSpegni(S0.ids, `Le unità di ${esc(S0.nome)} si spengono subito`)}
-    <button class="cta stop" style="margin-top:16px" data-a="cancellaOra" data-id="${S0.id}">${I(IC.trash)}Cancella</button></div>`;
+    <button class="cta stop" style="margin-top:16px" data-a="cancellaOra" data-id="${S0.id}">${I(IC.trash)}Elimina</button></div>`;
   }
   if (S0.k === 'wzconfl') {          // [31] modifica: le nuove unità sono già usate in un giorno in cui lo scenario gira
     const w = S.wz, gg = S0.giorni, per = gg.map(g => { const a = S0.altri.filter(x => x.giorno === g), u = [...new Set(a.flatMap(x => x.unita))];
@@ -1276,14 +1276,14 @@ const ACT = {
   cancella(d) {
     const id = Number(d.id), s = SC.find(x => x.id === id), b = oggiDi(id); if (!s) return;
     if (b?.stato === 'in_corso') { SHEET = { k: 'cancella', id, nome: s.nome, ids: s.unita, sel: '1' }; return render(); }
-    conferma(testoCancella(id), () => ACT.cancellaOra({ id, spegni: false }), { titolo: `Cancellare “${s.nome}”?`, ok: 'Cancella', pericolo: true });
+    conferma(testoCancella(id), () => ACT.cancellaOra({ id, spegni: false }), { titolo: `Eliminare “${s.nome}”?`, ok: 'Elimina', pericolo: true });
   },
   async cancellaOra(d) {
     const id = Number(d.id), spegni = d.spegni ?? (SHEET ? spegniScelto(SHEET) : false); SHEET = null;
     try {
       RUN = await api(`/api/scenari/${id}?spegni=${spegni ? 1 : 0}`, 'DELETE');
       if (SUB?.k === 'scd') SUB = null;
-      dopoProgramma('Scenario cancellato', RUN.avviso);
+      dopoProgramma('Scenario eliminato', RUN.avviso);
     } catch (e) { toast(e.message, 'err'); render(); }
   },
   salta(d) { conferma('Lo scenario passa subito alla fase scelta.', async () => { try { RUN = await api('/api/run/salta', 'POST', { scenario_id: Number(d.id), fase: Number(d.i) }); toast('Fase cambiata'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Saltare alla fase?', ok: 'Salta' }); },
@@ -1512,7 +1512,7 @@ function disegnaPin() {
   }
   const tasto = (c) => `<button data-p="cifra" data-c="${c}"${fermo ? ' disabled' : ''}>${c}</button>`;
   const pad = `<div class="pad${fermo ? ' off' : ''}"${p.fino ? ' aria-disabled="true"' : ''}>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(tasto).join('')}<span></span>${tasto(0)}
-    <button class="x" data-p="cancella" aria-label="Cancella l'ultima cifra"${fermo ? ' disabled' : ''}>${PIN_SVG.canc}</button></div>`;
+    <button class="x" data-p="cancella" aria-label="Elimina l'ultima cifra"${fermo ? ' disabled' : ''}>${PIN_SVG.canc}</button></div>`;
   const piede = p.modo === 'crea' ? '<p class="forgot">Il PIN protegge l\'app su tutti i dispositivi</p>'
     : p.modo === 'conferma' ? '<button class="back" data-p="indietro">‹ Indietro</button>'
       : '<button class="forgot" data-p="dimenticato">PIN dimenticato? <b>Reimpostalo dal server</b></button>';

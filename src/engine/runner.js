@@ -237,12 +237,12 @@ const interrompiTutto = ({ spegni = false } = {}) => esclusivo(async () => {
   return { avviso };
 });
 
-// «Cancella scenario» [07]: se è in corso si ferma (e spegne solo con `spegni`), poi si elimina con le sue caselle.
+// «Elimina scenario» [07]: se è in corso si ferma (e spegne solo con `spegni`), poi si elimina con le sue caselle.
 const cancellaScenario = (id, { spegni = false } = {}) => esclusivo(async () => {
   const sc = trova(id), r = run(sc.id);
-  if (r) chiudi(r, 'interrotto: scenario cancellato');
-  const avviso = r && spegni ? await spegniConAvviso(sc.unita, `scenario "${sc.nome}": cancellato, spegni le unità`, 'Scenario cancellato') : null;
-  repo.elimina(sc.id); addLog('comando', `scenario "${sc.nome}" cancellato`);
+  if (r) chiudi(r, 'interrotto: scenario eliminato');
+  const avviso = r && spegni ? await spegniConAvviso(sc.unita, `scenario "${sc.nome}": eliminato, spegni le unità`, 'Scenario eliminato') : null;
+  repo.elimina(sc.id); addLog('comando', `scenario "${sc.nome}" eliminato`);
   invia([A.interruzione('cancellato', [sc.nome], !!r && spegni && !avviso)], '#/programma');
   return { avviso };
 });

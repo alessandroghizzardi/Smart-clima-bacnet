@@ -56,5 +56,5 @@ test('fasi di oggi finite: una notifica, ma non dopo «Spegni impianto» (già a
 test('interruzioni dall\'app', () => {
   assert.deepEqual(interruzione('oggi', ['A', 'B'], true), { titolo: 'Interrotto per oggi', testo: '«A» e «B» · unità spente. Domani si riparte come da calendario' });
   assert.deepEqual(interruzione('tutto', ['A'], false), { titolo: 'Calendario svuotato', testo: '«A» fermo · unità lasciate come sono' });
-  assert.deepEqual(interruzione('cancellato', ['A'], false), { titolo: '«A» · cancellato', testo: 'Scenario eliminato' });
+  assert.deepEqual(interruzione('cancellato', ['A'], false), { titolo: '«A» · eliminato', testo: 'Scenario eliminato' });
 });

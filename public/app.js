@@ -691,6 +691,26 @@ document.addEventListener('touchmove', e => {
   if (PRESS && Math.hypot(t.clientX - PRESS.x, t.clientY - PRESS.y) > 8) premiAnnulla();
 }, { passive: false });
 for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, () => { premiAnnulla(); if (DRAG) dragFine(); });
+// Stato: tirando giù dall'inizio della pagina si aggiorna, come con «Aggiorna ora». Il cerchio segue il dito (a metà
+// velocità) e gira; oltre la soglia, al rilascio, parte l'aggiornamento e il cerchio resta finché non finisce.
+const PTR_SOGLIA = 70; let PTR = null;
+const ptrEl = () => $('#ptr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ptr', innerHTML: I(IC.refresh) }));
+function ptrPos(el, d, giro = d * 4) { el.style.transform = `translate(-50%,${d}px)`; el.firstChild.style.transform = `rotate(${giro}deg)`; el.style.opacity = Math.min(1, d / PTR_SOGLIA); }
+function ptrChiudi() { const el = $('#ptr'); PTR = null; if (!el) return; el.classList.remove('gira', 'ok'); el.classList.add('rit'); ptrPos(el, 0, 0); }
+document.addEventListener('touchstart', e => {
+  if (PTR?.busy || TAB !== 'stato' || SUB || SHEET || scrollY > 0 || e.touches.length > 1) return;
+  const t = e.touches[0]; PTR = { x: t.clientX, y: t.clientY, d: 0, via: false };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!PTR || PTR.busy) return; const t = e.touches[0], dy = t.clientY - PTR.y, dx = t.clientX - PTR.x;
+  if (!PTR.via) { if (Math.hypot(dx, dy) < 8) return; if (dy <= 0 || Math.abs(dx) > dy || scrollY > 0) { PTR = null; return; } PTR.via = true; }
+  const el = ptrEl(); el.classList.remove('rit'); PTR.d = Math.max(0, Math.min(110, dy * .5)); ptrPos(el, PTR.d); el.classList.toggle('ok', PTR.d >= PTR_SOGLIA);
+}, { passive: true });
+for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, () => {
+  if (!PTR || PTR.busy) return; if (!PTR.via || PTR.d < PTR_SOGLIA || ev === 'touchcancel') return ptrChiudi();
+  const el = ptrEl(); PTR.busy = true; el.classList.add('rit', 'gira'); ptrPos(el, PTR_SOGLIA * .8, 0);
+  const t0 = Date.now(); ACT.live().finally(() => setTimeout(ptrChiudi, Math.max(0, 600 - (Date.now() - t0))));
+});
 document.addEventListener('mousedown', e => { const row = inLista() && e.button === 0 && e.target.closest('.amb'); if (row) PRESS = { row, x: e.clientX, y: e.clientY, mouse: true }; });
 document.addEventListener('mousemove', e => {
   if (DRAG) return dragMuovi(e.clientY);
@@ -1258,7 +1278,7 @@ const ACT = {
   live() {
     const bs = [...document.querySelectorAll('[data-a="live"]')]; bs.forEach(b => b.classList.add('busy'));
     const t0 = Date.now(), fine = () => setTimeout(() => bs.forEach(b => b.classList.remove('busy')), Math.max(0, 700 - (Date.now() - t0)));
-    caricaStato(true).then(() => toast('Aggiornato')).finally(fine);
+    return caricaStato(true).then(() => toast('Aggiornato')).finally(fine);
   },
   filtro(d) { FILTRO = d.v; render(); },
   errtutti() { ERR_TUTTI = true; render(); },

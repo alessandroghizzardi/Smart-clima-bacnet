@@ -79,17 +79,39 @@ const raggiunto = (modo, temp, obiettivo) => modo === RISC ? temp >= obiettivo :
 // Tutto è per singola unità: ogni unità usa la temperatura della propria stanza, le altre non cambiano.
 const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.mant.ritorno != null ? fase.mant : null;
 
+// «Evita sbrinamento» (fase.gradini, solo riscaldamento): se all'inizio della fase la stanza è almeno `scarto` sotto il target,
+// l'unità sale a gradini invece di chiedere subito il massimo (compressore più calmo, meno sbrinamenti dell'unità esterna).
+// Primo gradino max(minimo, stanza + scarto); si sale quando la stanza arriva a gradino − anticipo o dopo `minuti`
+// minuti, al gradino max(gradino + passo, stanza + scarto − anticipo): di norma 2° sopra (13° → 16°, 15,5° → 18°, 17,5° → 20°),
+// di più se la stanza è salita più in fretta. Sempre ≤ target; arrivati al target si torna al programma.
+const GRADINI = { scarto: 3, minimo: 16, passo: 2, anticipo: 0.5, minuti: 45 };
+
 // Decide setpoint e stato di UNA unità in una fase 'temp'.
-// prev: stato precedente {stato:'salita'|'target'|'mant'} (per isteresi). Ritorna {stato, setpoint} e, se in mantenimento
-// con "si spegne", {stato:'mant', setpoint:null, spento:true}.
-function decidiUnita(fase, modo, temp, prev) {
-  const t = fase.target, m = mantenimento(fase);
+// prev: stato precedente {stato:'salita'|'target'|'mant'|'gradino', dal} (null all'inizio della fase). ora: minuto assoluto
+// (clock.minutoDi), serve solo ai gradini. Ritorna {stato, setpoint}; in mantenimento con "si spegne"
+// {stato:'mant', setpoint:null, spento:true}; in salita a gradini {stato:'gradino', setpoint, dal} (dal = inizio del gradino).
+function decidiUnita(fase, modo, temp, prev, ora) {
+  const t = fase.target, m = mantenimento(fase), G = GRADINI;
   const mant = () => m.spegni ? { stato: 'mant', setpoint: null, spento: true } : { stato: 'mant', setpoint: m.temp };
-  if (temp === null || temp === undefined) return prev?.stato === 'mant' && m ? mant() : { stato: prev?.stato || 'salita', setpoint: t };   // lettura mancante: stato invariato
+  const gradino = (g, dal) => ({ stato: 'gradino', setpoint: g, dal });
+  const aGradini = fase.gradini && modo === RISC, inGradino = aGradini && prev?.stato === 'gradino';
+  if (temp === null || temp === undefined) {                                   // lettura mancante: stato invariato
+    if (prev?.stato === 'mant' && m) return mant();
+    if (inGradino) return gradino(prev.setpoint, prev.dal);
+    return { stato: prev?.stato === 'gradino' ? 'salita' : prev?.stato || 'salita', setpoint: t };
+  }
   if (m) {
     const tornato = modo === RISC ? temp <= m.ritorno : temp >= m.ritorno;
     const inMant = prev?.stato === 'mant' ? !tornato : raggiunto(modo, temp, m.target);
-    if (inMant) return mant();
+    if (inMant) return mant();                                                // il mantenimento vince anche sui gradini
+  }
+  if (aGradini) {
+    const prossimo = (base, piu) => arrotonda(Math.min(t, Math.max(base, temp + piu)));
+    if (!prev && temp <= t - G.scarto) { const g = prossimo(G.minimo, G.scarto); if (g < t) return gradino(g, ora); }
+    if (inGradino) {
+      if (temp < prev.setpoint - G.anticipo && ora - prev.dal < G.minuti) return gradino(prev.setpoint, prev.dal);
+      const g = prossimo(prev.setpoint + G.passo, G.scarto - G.anticipo); if (g < t) return gradino(g, ora);
+    }
   }
   return { stato: raggiunto(modo, temp, t) ? 'target' : 'salita', setpoint: t };
 }
@@ -133,6 +155,7 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       if (!Number.isInteger(f.ventola) || !Object.hasOwn(VENTOLA, f.ventola)) throw nonValido(`Fase ${i + 1}: velocità del ventilatore non valida`);
       o.ventola = f.ventola;
     }
+    if (f.gradini && modo === RISC) o.gradini = true;        // «Evita sbrinamento»: solo riscaldamento, negli altri modi si scarta
     if (f.mant) {
       const spegni = !!f.mant.spegni;                                                   // "si spegne": nessun setpoint di mantenimento
       // target e ritorno sono soglie (10–30 °C); temp è un setpoint (limiti dell'impianto). Il target può anche
@@ -151,4 +174,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { GRADINI, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

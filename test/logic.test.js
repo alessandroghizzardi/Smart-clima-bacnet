@@ -76,6 +76,53 @@ test('mantenimento nel vecchio formato (senza target/ritorno) è ignorato', () =
 test('lettura mancante: non cambia stato', () => {
   assert.equal(L.decidiUnita(sc.fasi[0], 5, null, { stato: 'mant' }, '11').stato, 'mant');
 });
+test('evita sbrinamento: sale a gradini dalla stanza fredda fino al target, poi programma normale', () => {
+  const f = { tipo: 'temp', target: 20, gradini: true };
+  let p = L.decidiUnita(f, 5, 13, null, 0);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, dal: 0 });                           // max(16, 13 + 3)
+  assert.deepEqual(L.decidiUnita(f, 5, 15, p, 10), p);                                        // sotto 15,5: resta
+  p = L.decidiUnita(f, 5, 15.5, p, 20);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 18, dal: 20 });                          // stanza a mezzo grado: +2
+  assert.deepEqual(L.decidiUnita(f, 5, 17, p, 30), p);
+  assert.deepEqual(L.decidiUnita(f, 5, 17, { stato: 'gradino', setpoint: 16, dal: 0 }, 5), { stato: 'gradino', setpoint: 19.5, dal: 5 });   // stanza corsa avanti: 17 + 2,5
+  p = L.decidiUnita(f, 5, 17.5, p, 40);
+  assert.deepEqual(p, { stato: 'salita', setpoint: 20 });                                     // gradino = target: fine gradini
+  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 50), { stato: 'salita', setpoint: 20 });       // nella stessa fase non ripartono
+  assert.deepEqual(L.decidiUnita(f, 5, 20, p, 60), { stato: 'target', setpoint: 20 });
+});
+test('evita sbrinamento: dopo 45 minuti sale anche se la stanza è ferma; lettura mancante: il gradino resta', () => {
+  const f = { tipo: 'temp', target: 22, gradini: true }, p = L.decidiUnita(f, 5, 14, null, 100);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 17, dal: 100 });
+  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 144), p);
+  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 145), { stato: 'gradino', setpoint: 19, dal: 145 });
+  assert.deepEqual(L.decidiUnita(f, 5, null, p, 200), p);                                     // lettura mancante: stesso gradino, stesso inizio
+  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 200), { stato: 'gradino', setpoint: 19, dal: 200 });   // poi il timer scaduto fa salire
+});
+test('evita sbrinamento: stanza a meno di 3° dal target, raffrescamento o opzione spenta → subito il target', () => {
+  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 18, null, 0), { stato: 'salita', setpoint: 20 });
+  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 17, null, 0), { stato: 'salita', setpoint: 20 });   // primo gradino = target
+  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 24, gradini: true }, 1, 30, null, 0), { stato: 'salita', setpoint: 24 });
+  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20 }, 5, 13, null, 0), { stato: 'salita', setpoint: 20 });
+});
+test('evita sbrinamento con mantenimento: il mantenimento vince durante i gradini, dopo tutto come prima', () => {
+  const f = { tipo: 'temp', target: 21, gradini: true, mant: { target: 17, temp: 16, ritorno: 15 } };
+  const p = L.decidiUnita(f, 5, 13, null, 0);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, dal: 0 });
+  assert.deepEqual(L.decidiUnita(f, 5, 17, p, 5), { stato: 'mant', setpoint: 16 });           // stanza al target del mantenimento
+  assert.deepEqual(L.decidiUnita(f, 5, 15, { stato: 'mant' }, 10), { stato: 'salita', setpoint: 21 });   // ritorno: programma, niente gradini
+  const g = { tipo: 'temp', target: 20, gradini: true, mant: { target: 20.5, temp: 18, ritorno: 18.5 } };
+  const q = L.decidiUnita(g, 5, 17.5, { stato: 'gradino', setpoint: 18, dal: 0 }, 5);
+  assert.deepEqual(q, { stato: 'salita', setpoint: 20 });                                     // gradini finiti
+  assert.deepEqual(L.decidiUnita(g, 5, 20.5, q, 10), { stato: 'mant', setpoint: 18 });
+});
+test('valida: «Evita sbrinamento» si salva solo in riscaldamento, le fasi vecchie restano valide', () => {
+  const note = { 11: 1 }, b = (modo, extra = {}) => ({ nome: 'X', modo, unita: ['11'], fasi: [{ tipo: 'temp', inizio: '07:00', fino: '09:00', target: 20, ...extra }] });
+  assert.equal(L.valida(b(5, { gradini: true }), note).fasi[0].gradini, true);
+  assert.equal('gradini' in L.valida(b(1, { gradini: true }), note).fasi[0], false);
+  assert.equal('gradini' in L.valida(b(5, { gradini: false }), note).fasi[0], false);
+  assert.equal('gradini' in L.valida(b(5), note).fasi[0], false);
+  for (const m of [2, 3]) assert.equal('gradini' in L.valida(b(m, { gradini: true }), note).fasi[0], false);
+});
 test('comandi: nessuna scrittura se già corretto', () => {
   const letto = { acceso: true, setpoint: 20, modo: 5 };
   assert.deepEqual(L.comandi('11', letto, { power: 'on', setpoint: 20, modo: 5 }), []);

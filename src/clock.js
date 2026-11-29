@@ -7,4 +7,6 @@ function adesso(d = new Date()) {
   return { data: `${p.year}-${p.month}-${p.day}`, ora: `${p.hour}:${p.minute}`, giorno: GIORNI[p.weekday] };
 }
 const giorniDa = (d) => Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
-module.exports = { adesso, giorniDa };
+// Minuto assoluto (ora locale dell'impianto) di un istante di adesso(): per misurare durate tra un controllo e l'altro.
+const minutoDi = (n) => giorniDa(n.data) * 1440 + Number(n.ora.slice(0, 2)) * 60 + Number(n.ora.slice(3, 5));
+module.exports = { adesso, giorniDa, minutoDi };

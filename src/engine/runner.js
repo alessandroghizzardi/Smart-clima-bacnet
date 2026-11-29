@@ -61,6 +61,7 @@ const giornoValido = (g) => { const n = Number(g); if (!Number.isInteger(n) || n
 const invia = (ev, vai) => { for (const e of ev) push.invia(e.titolo, e.testo, vai).catch(err => addLog('errore', 'push: ' + err.message)); };
 const notifica = (ev, sc) => invia(ev, `#/programma/${sc.id}`);
 const nomeUnita = (id) => units.byId[id]?.nome || id;
+const gradi = (v) => v.toFixed(1).replace('.', ',');
 
 // Fase da eseguire ora: quella della giornata ciclica, oppure quella scelta con «Salta alla fase» finché l'orario non la raggiunge
 // (il salto vale solo per la data in cui è stato chiesto).
@@ -78,7 +79,7 @@ function faseDi(r, sc, n) {
 // resta spenta fino al cambio di fase; se qualcuno la riaccende rientra subito nel programma.
 async function passoImpianto(r, sc, n, stato) {
   const i = faseDi(r, sc, n);
-  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; r.accese = []; r.mano = []; }
+  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.unita = {}; }
   r.ultimo_controllo = Date.now();
   if (i === -1) { r.unita = {}; return { comandi: [] }; }
   const fase = sc.fasi[i], piano = {};
@@ -94,12 +95,16 @@ async function passoImpianto(r, sc, n, stato) {
     for (const u of sc.unita) if (stato[u] && !mano.has(u)) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
     r.unita = {};
   } else {
-    const nuoveUnita = {};
+    const nuoveUnita = {}, ora = clock.minutoDi(n);
     for (const u of sc.unita) {
-      const s = stato[u]; if (!s) continue;
-      if (mano.has(u)) continue;
-      const d = L.decidiUnita(fase, sc.modo, s.temp, r.unita?.[u]);
-      nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}) };
+      const s = stato[u], prev = r.unita?.[u];
+      if (!s || mano.has(u)) { if (prev) nuoveUnita[u] = prev; continue; }   // saltata: tiene il suo stato (i gradini non ripartono)
+      const d = L.decidiUnita(fase, sc.modo, s.temp, prev, ora);
+      if (d.stato === 'gradino') {
+        d.setpoint = L.limita(d.setpoint, L.limitiDi({ [u]: s }, [u], cfg.setpoint));
+        if (prev?.stato !== 'gradino' || prev.setpoint !== d.setpoint) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} gradino ${gradi(d.setpoint)}° (stanza ${s.temp == null ? '—' : gradi(s.temp) + '°'})`);
+      }
+      nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}), ...(d.dal !== undefined ? { dal: d.dal } : {}) };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
         : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
           ...(fase.ventola !== undefined ? { ventola: fase.ventola } : {}) };
@@ -308,7 +313,7 @@ function banner(sc, r, n) {
   const min = L.minuti(n.ora), c = L.confini(sc);
   const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}), ...(r?.mano?.includes(id) ? { aMano: true } : {}) }));
   const base = { scenario_id: sc.id, nome: sc.nome, modo: sc.modo, zona: sc.gruppo, nFasi: sc.fasi.length, nUnita: sc.unita.length,
-    unita, inMantenimento: unita.filter(u => u.stato === 'mant').length, spente: unita.filter(u => u.spento).length, aMano: unita.filter(u => u.aMano).length,
+    unita, inMantenimento: unita.filter(u => u.stato === 'mant' && !u.aMano).length, spente: unita.filter(u => u.spento && !u.aMano).length, aMano: unita.filter(u => u.aMano).length,
     ultimo_controllo: r?.ultimo_controllo || null, avviato: r?.avviato || null };
   const i = r ? r.fase : -1;
   if (i >= 0 && i < sc.fasi.length) {

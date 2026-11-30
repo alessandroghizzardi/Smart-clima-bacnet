@@ -328,8 +328,8 @@ const ringP = (s) => {
 };
 // ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
 function cardUnita(u, s, ro = false) {
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', p = s.acceso ? 100 : 0, cmd = !ro;
-  return `<div class="u ${s.acceso ? 'on' : ''}${ro ? ' ro' : ''}" style="--c:${c}"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.acceso ? s.setpoint : s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
+  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, p = s.acceso ? 100 : 0, cmd = !ro;
+  return `<div class="u ${s.acceso ? 'on' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.acceso ? s.setpoint : s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
     <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ⚠ allarme' : ''}</span>
       <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>
       ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
@@ -1186,7 +1186,7 @@ function vSheet() {
     const largo = hi - lo > 12, tick = largo ? 2 : 1, ogni = largo ? 4 : 2, pc = (x) => (x - lo) / (hi - lo) * 100, tk = [];
     for (let x = Math.ceil(lo); x <= hi + 1e-9; x += 1) if ((x - Math.ceil(lo)) % tick === 0) tk.push(`<i style="left:${pc(x)}%"></i>`);
     for (let x = Math.ceil(lo); x <= hi + 1e-9; x += 1) if ((x - Math.ceil(lo)) % ogni === 0 || x === hi) tk.push(`<span class="${x === lo || x === hi ? 'sp-lim' : ''}" style="left:${pc(x)}%">${x}°</span>`);
-    return `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${tit}" style="--c:${m ? `var(--c${m})` : 'var(--warm)'}"><div class="grab"></div>
+    return `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${tit}" style="--c:${m ? `var(--c${m});--co:var(--co${m})` : 'var(--warm)'}"><div class="grab"></div>
     <div class="sp-hd"><b>${tit}</b>${m ? `<span class="sp-chip">${MODI[m]}</span>` : ''}<button class="sp-x" data-a="close" aria-label="Chiudi">${I(IC.close)}</button></div>
     <div class="sp-val"></div>
     <div class="sp-row"><button class="sp-pm" data-a="spstep" data-d="-0.5" aria-label="Meno mezzo grado">${I(IC.minus)}</button><div class="sp-sl" role="slider" aria-valuemin="${lo}" aria-valuemax="${hi}"><div class="sp-tr"></div><div class="sp-fi"></div><div class="sp-th"></div></div><button class="sp-pm" data-a="spstep" data-d="0.5" aria-label="Più mezzo grado">${I(IC.plus)}</button></div>
@@ -1491,7 +1491,7 @@ const ACT = {
   },
   ambdel() {
     const a = S.am;
-    conferma(`L'ambiente "${a.nome}" viene eliminato. Le unità non vengono toccate.`, async () => { try { await api('/api/ambienti/' + a.id, 'DELETE'); await caricaAmbienti(); SUB = null; toast('Ambiente eliminato'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Eliminare l\'ambiente?', ok: 'Elimina' });
+    conferma(`L'ambiente "${a.nome}" viene eliminato. Le unità non vengono toccate.`, async () => { try { await api('/api/ambienti/' + a.id, 'DELETE'); await caricaAmbienti(); SUB = null; toast('Ambiente eliminato'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Eliminare l\'ambiente?', ok: 'Elimina', pericolo: true });
   },
   // wizard
   wzmodo(d) {

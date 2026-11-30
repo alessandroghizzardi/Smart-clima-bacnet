@@ -13,6 +13,7 @@ let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = []
 let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
   g: { range: '1', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
+let SPDRAG = null;   // slider del setpoint in trascinamento: niente render finché non si rilascia
 
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
 const IC = {
@@ -25,7 +26,7 @@ const IC = {
   5: '<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
   gradini: '<path d="M4 19h4v-4h4v-4h4V7h4"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
-  power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', powerNo: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
   warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>', err: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.8v.01"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', right: '<path d="M9 5l7 7-7 7"/>', skip: '<path d="M5 5l9 7-9 7zM18 5v14"/>', down: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 5l-7 7 7 7"/>',
@@ -223,7 +224,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => ren
 addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return; } if (!ROTTE_OK) return; applicaRotta(); render(); aPosto(); });
 
 function render() {
-  if (!CFG || DRAG || SW?.oriz) return;   // durante il trascinamento (ambienti, riga scenario) il DOM non va ricostruito
+  if (!CFG || DRAG || SPDRAG || SW?.oriz) return;   // durante il trascinamento (ambienti, riga scenario) il DOM non va ricostruito
   sincronizzaRotta();
   hdr(); navBar();
   let h;
@@ -232,6 +233,7 @@ function render() {
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
   $('#ov').innerHTML = SHEET ? vSheet() : '';
+  if (SHEET?.k === 'sp') spAggiorna();
   if (!SUB && TAB === 'grafico') disegna();
   nonOltre();
 }
@@ -309,8 +311,8 @@ function vStato() {
     <div class="stat"><div><b>${on} / ${CFG.unita.length}</b><span>unità accese</span></div><div><b>${all.filter(s => s.allarme).length}</b><span>allarmi</span></div></div></div>
   ${sezioneOggi(false)}
   ${segFiltro()}
-  <div class="panel"><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
-    <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${k === 'on' ? I(IC.power) : ''}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
+  <div class="panel"${PT.modo ? ` style="--c:var(--c${PT.modo})"` : ''}><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
+    <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
     <div class="lbl">Modalità</div><div class="">${modiGrid(PT.modo, 'ptmodo')}</div>
     <div class="lbl">Ventilatore</div><div class="">${seg(Object.entries(VENT), PT.vent, 'ptvent')}</div>
     <div class="lbl">Oscillazione</div><div class="">${oscSeg(PT.osc, 'ptosc')}</div>
@@ -320,14 +322,25 @@ function vStato() {
 // Anello: quanto manca al setpoint (solo unità accese in Raff./Risc.; negli altri modi resta vuoto)
 const RING_SPAN = 5;
 const ringP = (s) => {
-  if (!s.acceso || s.temp == null || s.setpoint == null || (s.modo !== 1 && s.modo !== 5)) return 0;
-  const manca = s.modo === 5 ? s.setpoint - s.temp : s.temp - s.setpoint;
+  if (!s.acceso || s.temp == null || s.setpoint == null || ![1, 4, 5].includes(s.modo)) return 0;
+  const manca = s.modo === 5 ? s.setpoint - s.temp : s.modo === 1 ? s.temp - s.setpoint : Math.abs(s.temp - s.setpoint);
   return Math.round(Math.max(0, Math.min(1, 1 - manca / RING_SPAN)) * 100);
 };
+// Unità accesa che ha raggiunto la temperatura impostata: card a colore pieno e anello pieno. Finché non la raggiunge la card è
+// in trasparenza e l'anello si riempie man mano. Auto: raggiunta entro mezzo grado. Ventilazione e deumidificazione non
+// inseguono una temperatura, e senza letture non si può dire: in quei casi la card è piena.
+const raggiunta = (s) => {
+  if (s.temp == null || s.setpoint == null) return true;
+  if (s.modo === 5) return s.temp >= s.setpoint;
+  if (s.modo === 1) return s.temp <= s.setpoint;
+  if (s.modo === 4) return Math.abs(s.temp - s.setpoint) <= 0.5;
+  return true;
+};
+const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
 // ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
 function cardUnita(u, s, ro = false) {
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', p = ringP(s), cmd = !ro;
-  return `<div class="u ${s.acceso ? 'on' : ''}${ro ? ' ro' : ''}" style="--c:${c}"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
+  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(s), p = pieno ? 100 : ringP(s), cmd = !ro;
+  return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
     <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ⚠ allarme' : ''}</span>
       <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>
       ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
@@ -344,9 +357,9 @@ function vUnit() {
   const d = S.ud, u = unita(d.id), s = STATO[d.id] || {}, c = d.pw ? `var(--c${d.modo})` : 'var(--muted)', p = ringP(s);
   const mod = d.pw !== !!s.acceso || d.sp !== s.setpoint || d.modo !== s.modo || d.vent !== s.ventola || d.osc !== !!s.oscillazione;   // Applica attivo solo se c'è una modifica
   return `${wh(u.nome, 'Gruppo ' + u.id)}
-  <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
+  <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
     <div class="m" style="cursor:default"><b>${MODI[d.modo]}</b><span>Temperatura attuale · aggiornato ${TS ? hm(TS) : '–'}</span></div></div></div>
-  <div class="panel"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
+  <div class="panel" style="--c:var(--c${d.modo})"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
     <div class="lbl">Modalità</div>${modiGrid(d.modo, 'udmodo')}
     <div class="lbl">Temperatura impostata</div>${bst(d.sp, 'udsp')}
     <div class="lbl">Ventilatore</div>${seg(Object.entries(VENT), d.vent, 'udvent')}
@@ -811,7 +824,7 @@ async function caricaAmbienti() {
 
 // ---- creazione / modifica scenario (4 passi)
 // Fasi di partenza di un nuovo scenario: una fase di giorno nel tipo della modalità, poi lo spegnimento.
-const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: false, ventola: 4 }) }, { tipo: 'off' }];
+const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: true, ventola: 4 }) }, { tipo: 'off' }];
 // sc + duplica: copia di uno scenario esistente, non salvata finché non si preme Salva.
 function nuovoWz(sc, duplica = false) {
   const tutte = CFG.unita.map(u => u.id);
@@ -1161,16 +1174,36 @@ const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot,
 const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 // ===== FOGLI (bottom sheet)
+// Selettore setpoint a slider: limiti e modalità del valore in modifica; il valore si applica solo con «Applica».
+const spLim = () => SPK[SHEET.t] ? SPK[SHEET.t].lim() : LIM();
+const spModo = () => SPK[SHEET.t] ? S.wz?.modo : SHEET.t === 'ptsp' ? S.pt.modo : SHEET.t === 'usp' ? STATO[SHEET.id]?.modo : S.ud?.modo;
+function spAggiorna() {
+  const sh = $('.sheet'), [lo, hi] = spLim(), v = SHEET?.v; if (!sh || v == null || !$('.sp-sl', sh)) return;
+  const p = (v - lo) / (hi - lo) * 100;
+  $('.sp-fi', sh).style.width = p + '%'; $('.sp-th', sh).style.left = p + '%'; $('.sp-sl', sh).setAttribute('aria-valuenow', v);
+  $('.sp-val', sh).innerHTML = `${fmt(v)}<sup>°C</sup>`; $('.sp-cta', sh).textContent = `Applica ${fmt(v)}°`;
+  const [m, pi] = sh.querySelectorAll('.sp-pm'); m.disabled = v <= lo + 1e-9; pi.disabled = v >= hi - 1e-9;
+}
+// trascinamento sullo slider: aggiorna solo il foglio, nessun comando finché non si tocca «Applica»
+const spDa = (e) => { const r = SPDRAG.getBoundingClientRect(), [lo, hi] = spLim(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); SHEET.v = clamp(Math.round((lo + f * (hi - lo)) * 2) / 2, [lo, hi]); spAggiorna(); };
+document.addEventListener('pointerdown', e => { const s = e.target.closest('.sp-sl'); if (!s || !SHEET) return; SPDRAG = s; s.setPointerCapture?.(e.pointerId); spDa(e); e.preventDefault(); });
+document.addEventListener('pointermove', e => { if (SPDRAG) spDa(e); });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { SPDRAG = null; });
 function vSheet() {
   if (SHEET.k === 'sp') {
     filtroValido();
-    const k = SPK[SHEET.t], [lo, hi] = k ? k.lim() : LIM(), cur = SHEET.v, vals = []; for (let x = lo; x <= hi + 1e-9; x += .5) vals.push(x);
-    const tutte = SHEET.t === 'ptsp';
-    const tit = SPK[SHEET.t] ? SPK[SHEET.t].tit : tutte ? (FILTRO === 'tutti' ? 'Temperatura per tutte le unità' : `Temperatura · ${esc(grp(FILTRO)?.nome || '')}`) : `${esc(unita(SHEET.id || S.ud.id).nome)} · temperatura`;
-    return `<div class="dim" data-a="close"></div><div class="sheet"><div class="grab"></div><div class="sh"><b>${tit}</b><button data-a="close">Annulla</button></div>
-    <div class="lim">${I(IC.info || IC.check)} ${k?.soglia ? `Soglia della stanza ${fmt(lo)} – ${fmt(hi)} °C · non viene inviata all'impianto` : `Limiti impianto ${fmt(lo)} – ${fmt(hi)} °C · letti da AC Smart`}</div>
-    <div class="sp">${vals.map(x => `<button class="${cur != null && Math.abs(x - cur) < .01 ? 'on' : ''}" data-a="spval" data-v="${x}">${fmt(x)}°</button>`).join('')}</div>
-    <div class="shint">Tocca un valore per applicarlo subito</div></div>`;
+    const k = SPK[SHEET.t], [lo, hi] = spLim(), tutte = SHEET.t === 'ptsp', m = spModo();
+    const tit = k ? k.tit : tutte ? (FILTRO === 'tutti' ? 'Temperatura per tutte le unità' : `Temperatura · ${esc(grp(FILTRO)?.nome || '')}`) : `${esc(unita(SHEET.id || S.ud.id).nome)} · temperatura`;
+    const largo = hi - lo > 12, tick = largo ? 2 : 1, ogni = largo ? 4 : 2, pc = (x) => (x - lo) / (hi - lo) * 100, tk = [];
+    for (let x = Math.ceil(lo); x <= hi + 1e-9; x += 1) if ((x - Math.ceil(lo)) % tick === 0) tk.push(`<i style="left:${pc(x)}%"></i>`);
+    for (let x = Math.ceil(lo); x <= hi + 1e-9; x += 1) if ((x - Math.ceil(lo)) % ogni === 0 || x === hi) tk.push(`<span class="${x === lo || x === hi ? 'sp-lim' : ''}" style="left:${pc(x)}%">${x}°</span>`);
+    return `<div class="dim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${tit}" style="--c:${m ? `var(--c${m});--co:var(--co${m})` : 'var(--warm)'}"><div class="grab"></div>
+    <div class="sp-hd"><b>${tit}</b>${m ? `<span class="sp-chip">${MODI[m]}</span>` : ''}<button class="sp-x" data-a="close" aria-label="Chiudi">${I(IC.close)}</button></div>
+    <div class="sp-val"></div>
+    <div class="sp-row"><button class="sp-pm" data-a="spstep" data-d="-0.5" aria-label="Meno mezzo grado">${I(IC.minus)}</button><div class="sp-sl" role="slider" aria-valuemin="${lo}" aria-valuemax="${hi}"><div class="sp-tr"></div><div class="sp-fi"></div><div class="sp-th"></div></div><button class="sp-pm" data-a="spstep" data-d="0.5" aria-label="Più mezzo grado">${I(IC.plus)}</button></div>
+    <div class="sp-tk">${tk.join('')}</div>
+    ${k?.soglia ? `<div class="shint" style="margin:-6px 0 12px">Soglia della stanza · non viene inviata all'impianto</div>` : ''}
+    <button class="cta sp-cta" data-a="spval"></button></div>`;
   }
   return foglioProgramma();
 }
@@ -1353,10 +1386,11 @@ const ACT = {
   spsheet(d) {
     const k = SPK[d.k];
     const v = k ? k.get() : d.k === 'ptsp' ? S.pt.sp : d.k === 'usp' ? (STATO[d.id] || {}).setpoint : S.ud.sp;
-    SHEET = { k: 'sp', t: d.k, id: d.id, v }; render();
+    SHEET = { k: 'sp', t: d.k, id: d.id, v: null }; SHEET.v = clamp(v ?? 20, spLim()); render();
   },
-  spval(d) {
-    const t = SHEET.t, x = clamp(Number(d.v), SPK[t] ? SPK[t].lim() : LIM()), id = SHEET.id; SHEET = null;
+  spstep(d) { SHEET.v = clamp(SHEET.v + Number(d.d), spLim()); spAggiorna(); },
+  spval() {
+    const t = SHEET.t, x = clamp(SHEET.v, spLim()), id = SHEET.id; SHEET = null;
     if (SPK[t]) SPK[t].set(x); else if (t === 'ptsp') S.pt.sp = x; else if (t === 'usp') ctl('unit:' + id, { setpoint: x }); else S.ud.sp = x;
     render();
   },
@@ -1468,7 +1502,7 @@ const ACT = {
   },
   ambdel() {
     const a = S.am;
-    conferma(`L'ambiente "${a.nome}" viene eliminato. Le unità non vengono toccate.`, async () => { try { await api('/api/ambienti/' + a.id, 'DELETE'); await caricaAmbienti(); SUB = null; toast('Ambiente eliminato'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Eliminare l\'ambiente?', ok: 'Elimina' });
+    conferma(`L'ambiente "${a.nome}" viene eliminato. Le unità non vengono toccate.`, async () => { try { await api('/api/ambienti/' + a.id, 'DELETE'); await caricaAmbienti(); SUB = null; toast('Ambiente eliminato'); render(); } catch (e) { toast(e.message, 'err'); } }, { titolo: 'Eliminare l\'ambiente?', ok: 'Elimina', pericolo: true });
   },
   // wizard
   wzmodo(d) {
@@ -1479,7 +1513,7 @@ const ACT = {
     // verso uno scenario Vent./Deum. le fasi a temperatura diventano di quel tipo; all'indietro tornano a temperatura
     const w = S.wz, prima = TIPO_MODO[w.modo], ora = TIPO_MODO[Number(d.v)]; w.modo = Number(d.v);
     if (ora) w.fasi.forEach(f => { if (f.tipo === 'temp') f.tipo = ora; });
-    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: false, ventola: 4 }); });
+    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: true, ventola: 4 }); });
     render();
   },
 
@@ -1497,7 +1531,7 @@ const ACT = {
   },
   wzadd() {
     const w = S.wz, temp = w.fasi.filter(f => f.tipo !== 'off'), ult = temp[temp.length - 1], ini = ult ? ult.fino : '08:00', t = w.modo === 5 ? 20 : 24;
-    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: false, ventola: 4 };
+    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: true, ventola: 4 };
     SUB = { k: 'ph', i: temp.length, nuova: true }; scrollTo(0, 0); render();
   },
   wzed(d) { const i = Number(d.i), f = S.wz.fasi[i]; S.ph = JSON.parse(JSON.stringify({ mant: null, oscillazione: false, ventola: 4, fino: hhmm(minuti(wzInizio(S.wz, i)) + 240), ...f, inizio: i === 0 ? f.inizio : wzInizio(S.wz, i) })); SUB = { k: 'ph', i }; scrollTo(0, 0); render(); },

@@ -1605,7 +1605,7 @@ document.addEventListener('input', (e) => {
 // ---- accesso con PIN (server: src/accesso.js). Una risposta 401 con `accesso` apre la schermata PIN; dopo l'accesso
 // la richiesta riparte da sola e si resta nella vista di prima (lo stato dell'app non si tocca).
 const PIN_SVG = {
-  logo: (cls) => `<svg class="logo${cls}" viewBox="0 0 120 120" role="img" aria-label="Icona dell'app"><rect width="120" height="120" rx="27" fill="#0f1a13"/><path d="M60 26 26 56v40h34z" fill="#e0824f"/><path d="M60 26 94 56v40H60z" fill="#5aa9d6"/><rect x="57" y="22" width="6" height="78" fill="#0f1a13"/><rect x="50" y="72" width="20" height="24" rx="3" fill="#0f1a13"/></svg>`,
+  logo: (cls) => `<svg class="logo${cls}" viewBox="0 0 120 120" role="img" aria-label="Icona dell'app"><rect width="120" height="120" rx="27" fill="#15171c"/><path d="M60 26 26 56v40h34z" fill="#ff6f91"/><path d="M60 26 94 56v40H60z" fill="#6aa0ff"/><rect x="57" y="22" width="6" height="78" fill="#15171c"/><rect x="50" y="72" width="20" height="24" rx="3" fill="#15171c"/></svg>`,
   canc: '<svg class="canc" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>',
   spin: '<svg class="spin" viewBox="0 0 24 24" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9"/></svg>',
   lucchetto: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',

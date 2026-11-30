@@ -322,3 +322,17 @@ body.pinv main,body.pinv #nav{display:none}
 @media(prefers-reduced-motion:reduce){#ptr.gira svg{animation:none}}
 /* Dettaglio scenario: pulsanti in fondo, 10 px tra le righe; «Salta alla fase» pieno col colore della fase */
 .azs{display:flex;flex-direction:column;gap:10px;margin-top:14px}.azs>.cta{margin:0}.cta.piena{background:var(--c);color:#fff;border:0}
+/* Programma, lista scenari: riga che scorre a sinistra (180 px) e scopre Modifica, Duplica, Elimina. Duplica ha i colori
+   di --ac/--acT invertiti (scuro nel tema scuro, chiaro nel chiaro) */
+.scwn{margin:-2px 4px 10px}
+.scw{position:relative;margin-bottom:8px;border-radius:18px;user-select:none;-webkit-user-select:none}
+.scw .sc2.k{position:relative;z-index:1;margin:0;touch-action:pan-y;transition:transform .22s ease}
+.scw.mv .sc2.k{transition:none}.scw.ap .sc2.k{transform:translateX(-180px)}
+.scw .sc2 .go{color:var(--muted);background:none;width:24px}.scw .sc2 .go svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.scwa{position:absolute;top:0;bottom:0;right:0;display:flex;align-items:center;gap:10px}
+.scwa button{width:50px;height:60px;border-radius:14px;display:grid;place-items:center;color:#fff;border:0}
+.scwa button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.scwa .modifica{background:var(--c)}.scwa .duplica{background:#2b343c;color:#fff}.scwa .cancella{background:var(--bad)}
+.scwa{opacity:0;transition:opacity .15s}.scw.ap .scwa,.scw.mv .scwa,.scwa:focus-within{opacity:1}   /* opacity e non visibility: i pulsanti restano raggiungibili da tastiera */
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .scwa .duplica{background:#d8dee6;color:#14181c}:root:not([data-theme=dark]) .scwa .cancella{background:#b3231b}}
+:root[data-theme=light] .scwa .duplica{background:#d8dee6;color:#14181c}:root[data-theme=light] .scwa .cancella{background:#b3231b}

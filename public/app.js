@@ -12,7 +12,7 @@ const UNITA_CHIUSE = 4;
 let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { inCorsoOggi: [], interrottiOggi: [], libereOggi: [], settimana: null }, SC = [], LOG = [];
 let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
-  g: { range: '7', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
+  g: { range: '1', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
 
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
 const IC = {
@@ -233,7 +233,14 @@ function render() {
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
   $('#ov').innerHTML = SHEET ? vSheet() : '';
   if (!SUB && TAB === 'grafico') disegna();
+  nonOltre();
 }
+// iPhone: se la pagina nuova è più corta e lo scorrimento è ancora oltre la fine (scorrimento a inerzia in corso, ritorno
+// dall'app in background), lo schermo resta vuoto con la sola barra in basso finché non si tocca. Si riporta dentro la pagina.
+function nonOltre() { const max = Math.max(0, document.documentElement.scrollHeight - innerHeight); if (scrollY > max) scrollTo(0, max); }
+// Cambio scheda: in cima dopo aver disegnato la pagina nuova, e di nuovo al fotogramma dopo (durante lo scorrimento a inerzia
+// iOS ignora il primo scrollTo).
+function inCima() { scrollTo(0, 0); requestAnimationFrame(() => scrollTo(0, 0)); }
 const wh = (t, s, extra = '') => `<div class="wh"><button class="bk" data-a="back">${I(IC.back)}</button><div><b>${esc(t)}</b><span>${esc(s || '')}</span></div>${extra}</div>`;
 
 // ---- elementi comuni
@@ -1207,7 +1214,7 @@ const ACT = {
     } catch (e) { toast(e.message, 'err'); }
     render();
   },
-  tab(d) { TAB = d.t; SUB = null; SHEET = null; scrollTo(0, 0); caricaTab(); render(); },
+  tab(d) { TAB = d.t; SUB = null; SHEET = null; caricaTab(); render(); inCima(); },
   back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; scrollTo(0, 0); if (TAB === 'altro') caricaAltro(); render(); },
   // ---- Altro
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
@@ -1661,7 +1668,8 @@ async function caricaConfig() {
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
   setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !PIN) { caricaStato(true); caricaRun(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
+  addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
 })();
 

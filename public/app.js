@@ -319,8 +319,8 @@ function vStato() {
     <button class="cta" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>
   <div class="list">${ids.map(id => cardUnita(unita(id), STATO[id] || {})).join('')}</div>`;
 }
-// Anello: quanto manca al setpoint (solo unità accese in Raff./Risc.; negli altri modi resta vuoto)
-const RING_SPAN = 5;
+// Anello: quanto manca al setpoint (unità accese in Raff., Risc. o Auto). Vuoto a 10 gradi o più di distanza, pieno al setpoint.
+const RING_SPAN = 10;
 const ringP = (s) => {
   if (!s.acceso || s.temp == null || s.setpoint == null || ![1, 4, 5].includes(s.modo)) return 0;
   const manca = s.modo === 5 ? s.setpoint - s.temp : s.modo === 1 ? s.temp - s.setpoint : Math.abs(s.temp - s.setpoint);

@@ -320,3 +320,5 @@ body.pinv main,body.pinv #nav{display:none}
 #ptr{position:fixed;top:calc(env(safe-area-inset-top) - 40px);left:50%;z-index:30;width:38px;height:38px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--muted);opacity:0;transform:translate(-50%,0);pointer-events:none}
 #ptr svg{width:18px;height:18px}#ptr.ok{color:var(--text)}#ptr.rit{transition:transform .25s,opacity .25s}#ptr.gira svg{animation:gira .8s linear infinite}
 @media(prefers-reduced-motion:reduce){#ptr.gira svg{animation:none}}
+/* Dettaglio scenario: pulsanti in fondo, 10 px tra le righe; «Salta alla fase» pieno col colore della fase */
+.azs{display:flex;flex-direction:column;gap:10px;margin-top:14px}.azs>.cta{margin:0}.cta.piena{background:var(--c);color:#fff;border:0}

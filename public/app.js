@@ -616,16 +616,16 @@ function vScd() {
   const impianti = `<div class="lb">Impianti</div><div class="panel acc${aperto ? ' open' : ''}" style="--c:${c}"><button class="acch" data-a="accimp" data-id="${sc.id}" aria-expanded="${aperto}"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><small>${sc.unita.length} unità</small></div><span class="cv">${I(IC.down)}</span></button>
     ${aperto ? unitaPerId(sc.unita).map(u => `<div class="accu"><div><b>${esc(u.nome)}</b><small>Gruppo ${esc(u.id)}</small></div>${chip(u.id)}<span class="tc">${STATO[u.id]?.temp != null ? fmt(STATO[u.id].temp) + '°' : '—'}</span></div>`).join('') : ''}</div>`;
   const sotto = `${MODI_LUNGO[sc.modo]} · ${sc.unita.length} unità${run ? ' · oggi in corso' : b ? ' · oggi in programma' : ''}`;
-  const salta = run && b.fase < nTemp.length ? `<button class="cta g" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.skip)}Salta alla fase ${b.fase + 2}</button>` : '';
+  const salta = run && b.fase < nTemp.length ? `<button class="cta piena" style="--c:${c}" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.skip)}Salta alla fase ${b.fase + 2}</button>` : '';
   return `${wh(sc.nome, sotto)}
   ${ban}${oggi}${fermo}
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>
   ${impianti}
   ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
-  ${run ? `<div class="two" style="margin-top:14px">${salta}<button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button></div>`
-    : `<div class="two" style="margin-top:14px"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>`}
+  <div class="azs"><div class="two"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>
+  ${salta}
   ${b ? `<button class="cta stop" data-a="sheetOggi" data-id="${sc.id}">${I(IC.stop)}Interrompi oggi</button>` : ''}
-  ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Elimina scenario</button>`}<div style="height:20px"></div>`;
+  ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Elimina scenario</button>`}</div><div style="height:20px"></div>`;
 }
 // Dopo un'azione del Programma: avviso (o conferma), elenco degli scenari ricaricato (i giorni cambiano), rilettura dell'impianto.
 async function dopoProgramma(t, avviso, d = '') {

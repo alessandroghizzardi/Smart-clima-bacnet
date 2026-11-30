@@ -339,15 +339,19 @@ body.pinv main,body.pinv #nav{display:none}
 .q,.seg,.panel,.sel,.row,.u{box-shadow:var(--sh)}.panel .seg{box-shadow:none}
 .cta:not(.g):not(.off):not(.d):not(.o):not(.bad):not(.stop):not(.t){box-shadow:0 8px 20px color-mix(in srgb,var(--c,var(--warm)) 38%,transparent)}
 .hd .lv i{box-shadow:0 0 8px var(--ok)}
-.u.on{background:linear-gradient(135deg,var(--co,var(--c)),color-mix(in srgb,var(--co,var(--c)) 80%,#000));border-color:transparent;box-shadow:0 12px 28px color-mix(in srgb,var(--c) 35%,transparent);color:#fff}
-.u.on .m b{color:#fff}.u.on .m span,.u.on .mf,.u.on .spro{color:rgba(255,255,255,.92)}.u.on .fb i{background:#fff}
-.u.on .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 55%,#000)}.u.on .ring div{background:color-mix(in srgb,var(--co,var(--c)) 80%,#000);color:#fff}
-.u.on .rb{background:#fff;color:var(--co,var(--c));border-color:var(--co,var(--c))}
-.u.on .step{background:rgba(255,255,255,.18)}.u.on .step button{background:rgba(255,255,255,.92);color:var(--co,var(--c))}.u.on .step span{color:#fff}
-.u.on .pwb.on{background:#fff;color:var(--co,var(--c));box-shadow:0 0 0 5px rgba(255,255,255,.22)}
+.u.on:not(.half){background:linear-gradient(135deg,var(--co,var(--c)),color-mix(in srgb,var(--co,var(--c)) 80%,#000));border-color:transparent;box-shadow:0 12px 28px color-mix(in srgb,var(--c) 35%,transparent);color:#fff}
+.u.on:not(.half) .m b{color:#fff}.u.on:not(.half) .m span,.u.on:not(.half) .mf,.u.on:not(.half) .spro{color:rgba(255,255,255,.92)}.u.on:not(.half) .fb i{background:#fff}
+.u.on:not(.half) .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 55%,#000)}.u.on:not(.half) .ring div{background:color-mix(in srgb,var(--co,var(--c)) 80%,#000);color:#fff}
+.u.on:not(.half) .rb{background:#fff;color:var(--co,var(--c));border-color:var(--co,var(--c))}
+.u.on:not(.half) .step{background:rgba(255,255,255,.18)}.u.on:not(.half) .step button{background:rgba(255,255,255,.92);color:var(--co,var(--c))}.u.on:not(.half) .step span{color:#fff}
+.u.on:not(.half) .pwb.on{background:#fff;color:var(--co,var(--c));box-shadow:0 0 0 5px rgba(255,255,255,.22)}
 .u.ro.on{box-shadow:0 12px 28px color-mix(in srgb,var(--c) 35%,transparent)}.u.ro.on .rb{background:#fff}
-@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .u.on .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,#fff)}}
-:root[data-theme=light] .u.on .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,#fff)}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .u.on:not(.half) .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,#fff)}}
+:root[data-theme=light] .u.on:not(.half) .ring{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,#fff)}
+/* unità accesa che non ha ancora raggiunto la temperatura impostata: in trasparenza, testi normali, anello che si riempie */
+.u.on.half{background:color-mix(in srgb,var(--c) 16%,var(--card));border-color:color-mix(in srgb,var(--c) 55%,transparent);box-shadow:var(--sh)}
+.u.on.half .mf:first-child{color:var(--c)}
+.ring div{font-size:16px}
 .ban{border:0;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,var(--card)),color-mix(in srgb,var(--c) 8%,var(--card)));box-shadow:inset 5px 0 0 var(--c),0 12px 28px color-mix(in srgb,var(--c) 26%,transparent)}
 .ban .go{background:var(--c);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--c) 40%,transparent)}
 .ban.wt{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 10%,var(--card)),var(--card));box-shadow:inset 5px 0 0 color-mix(in srgb,var(--c) 55%,transparent),var(--sh)}
@@ -372,3 +376,12 @@ body.pinv main,body.pinv #nav{display:none}
 .sp-tk{position:relative;height:22px;margin:2px 58px 18px}.sp-tk i{position:absolute;top:0;width:1px;height:5px;background:color-mix(in srgb,var(--text) 25%,transparent)}
 .sp-tk span{position:absolute;top:7px;transform:translateX(-50%);font-size:10.5px;color:var(--muted);font-weight:600}.sp-tk span.sp-lim{color:var(--text);font-weight:700}
 .sheet .cta.sp-cta{background:linear-gradient(135deg,var(--co,var(--c)),color-mix(in srgb,var(--co,var(--c)) 80%,#000));color:#fff;box-shadow:0 8px 20px color-mix(in srgb,var(--c) 35%,transparent);margin-top:0}
+
+/* CTA e pulsanti pieni nel colore del modo (o corallo): stesso colore scurito fino a luminosità OKLCH .53, così il testo bianco
+   ha contrasto ≥ 4,5:1 in tutti i modi e temi. Senza la sintassi relativa (browser vecchi) resta il gradiente di prima. */
+.cta{background:linear-gradient(135deg,oklch(from var(--c,var(--warm)) min(l,.53) c h),oklch(from var(--c,var(--warm)) min(l,.45) c h))}
+.cta.piena{background:oklch(from var(--c) min(l,.53) c h)}
+.pwb.on{background:linear-gradient(135deg,oklch(from var(--c,var(--warm)) min(l,.53) c h),oklch(from var(--c,var(--warm)) min(l,.45) c h))}
+.u.on.half .pwb.on{background:var(--co,var(--c))}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .u.on.half .mf:first-child{color:var(--co,var(--c))}}
+:root[data-theme=light] .u.on.half .mf:first-child{color:var(--co,var(--c))}

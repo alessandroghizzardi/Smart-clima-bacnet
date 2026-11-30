@@ -322,14 +322,25 @@ function vStato() {
 // Anello: quanto manca al setpoint (solo unità accese in Raff./Risc.; negli altri modi resta vuoto)
 const RING_SPAN = 5;
 const ringP = (s) => {
-  if (!s.acceso || s.temp == null || s.setpoint == null || (s.modo !== 1 && s.modo !== 5)) return 0;
-  const manca = s.modo === 5 ? s.setpoint - s.temp : s.temp - s.setpoint;
+  if (!s.acceso || s.temp == null || s.setpoint == null || ![1, 4, 5].includes(s.modo)) return 0;
+  const manca = s.modo === 5 ? s.setpoint - s.temp : s.modo === 1 ? s.temp - s.setpoint : Math.abs(s.temp - s.setpoint);
   return Math.round(Math.max(0, Math.min(1, 1 - manca / RING_SPAN)) * 100);
 };
+// Unità accesa che ha raggiunto la temperatura impostata: card a colore pieno e anello pieno. Finché non la raggiunge la card è
+// in trasparenza e l'anello si riempie man mano. Auto: raggiunta entro mezzo grado. Ventilazione e deumidificazione non
+// inseguono una temperatura, e senza letture non si può dire: in quei casi la card è piena.
+const raggiunta = (s) => {
+  if (s.temp == null || s.setpoint == null) return true;
+  if (s.modo === 5) return s.temp >= s.setpoint;
+  if (s.modo === 1) return s.temp <= s.setpoint;
+  if (s.modo === 4) return Math.abs(s.temp - s.setpoint) <= 0.5;
+  return true;
+};
+const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
 // ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
 function cardUnita(u, s, ro = false) {
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, p = s.acceso ? 100 : 0, cmd = !ro;
-  return `<div class="u ${s.acceso ? 'on' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.acceso ? s.setpoint : s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
+  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(s), p = pieno ? 100 : ringP(s), cmd = !ro;
+  return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
     <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ⚠ allarme' : ''}</span>
       <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>
       ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
@@ -346,7 +357,7 @@ function vUnit() {
   const d = S.ud, u = unita(d.id), s = STATO[d.id] || {}, c = d.pw ? `var(--c${d.modo})` : 'var(--muted)', p = ringP(s);
   const mod = d.pw !== !!s.acceso || d.sp !== s.setpoint || d.modo !== s.modo || d.vent !== s.ventola || d.osc !== !!s.oscillazione;   // Applica attivo solo se c'è una modifica
   return `${wh(u.nome, 'Gruppo ' + u.id)}
-  <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${fmt(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
+  <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
     <div class="m" style="cursor:default"><b>${MODI[d.modo]}</b><span>Temperatura attuale · aggiornato ${TS ? hm(TS) : '–'}</span></div></div></div>
   <div class="panel" style="--c:var(--c${d.modo})"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
     <div class="lbl">Modalità</div>${modiGrid(d.modo, 'udmodo')}
@@ -813,7 +824,7 @@ async function caricaAmbienti() {
 
 // ---- creazione / modifica scenario (4 passi)
 // Fasi di partenza di un nuovo scenario: una fase di giorno nel tipo della modalità, poi lo spegnimento.
-const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: false, ventola: 4 }) }, { tipo: 'off' }];
+const fasiBase = (m) => [{ tipo: TIPO_MODO[m] || 'temp', nome: 'Giorno', inizio: '08:00', fino: '17:00', ...(TIPO_MODO[m] ? {} : { target: m === 5 ? 20 : 24, oscillazione: true, ventola: 4 }) }, { tipo: 'off' }];
 // sc + duplica: copia di uno scenario esistente, non salvata finché non si preme Salva.
 function nuovoWz(sc, duplica = false) {
   const tutte = CFG.unita.map(u => u.id);
@@ -1502,7 +1513,7 @@ const ACT = {
     // verso uno scenario Vent./Deum. le fasi a temperatura diventano di quel tipo; all'indietro tornano a temperatura
     const w = S.wz, prima = TIPO_MODO[w.modo], ora = TIPO_MODO[Number(d.v)]; w.modo = Number(d.v);
     if (ora) w.fasi.forEach(f => { if (f.tipo === 'temp') f.tipo = ora; });
-    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: false, ventola: 4 }); });
+    else if (prima) w.fasi.forEach(f => { if (f.tipo !== 'off') Object.assign(f, { tipo: 'temp', target: w.modo === 5 ? 20 : 24, mant: null, oscillazione: true, ventola: 4 }); });
     render();
   },
 
@@ -1520,7 +1531,7 @@ const ACT = {
   },
   wzadd() {
     const w = S.wz, temp = w.fasi.filter(f => f.tipo !== 'off'), ult = temp[temp.length - 1], ini = ult ? ult.fino : '08:00', t = w.modo === 5 ? 20 : 24;
-    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: false, ventola: 4 };
+    S.ph = { tipo: TIPO_MODO[w.modo] || 'temp', nome: `Fase ${temp.length + 1}`, target: t, inizio: ini, fino: hhmm(minuti(ini) + 240), mant: null, oscillazione: true, ventola: 4 };
     SUB = { k: 'ph', i: temp.length, nuova: true }; scrollTo(0, 0); render();
   },
   wzed(d) { const i = Number(d.i), f = S.wz.fasi[i]; S.ph = JSON.parse(JSON.stringify({ mant: null, oscillazione: false, ventola: 4, fino: hhmm(minuti(wzInizio(S.wz, i)) + 240), ...f, inizio: i === 0 ? f.inizio : wzInizio(S.wz, i) })); SUB = { k: 'ph', i }; scrollTo(0, 0); render(); },

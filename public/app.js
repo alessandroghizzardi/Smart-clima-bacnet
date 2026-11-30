@@ -223,7 +223,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => ren
 addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return; } if (!ROTTE_OK) return; applicaRotta(); render(); });
 
 function render() {
-  if (!CFG || DRAG) return;   // durante il trascinamento il DOM non va ricostruito
+  if (!CFG || DRAG || SW?.oriz) return;   // durante il trascinamento (ambienti, riga scenario) il DOM non va ricostruito
   sincronizzaRotta();
   hdr(); navBar();
   let h;
@@ -583,7 +583,10 @@ function vProgramma() {
   ${bb.length && lib.length ? `<div class="fr"><span><b>${lib.length === 1 ? '1 unità libera' : lib.length + ' unità libere'} oggi</b>${lib.length <= 4 ? ' · ' + esc(nomiLib.join(', ')) : ''}</span></div>` : ''}
   ${bb.length || pieno ? `<div class="two">${bb.length ? `<button class="cta stop" data-a="sheetOggi">${I(IC.stop)}Interrompi oggi</button>` : ''}${pieno ? `<button class="cta stop" data-a="sheetTutto">Interrompi tutto</button>` : ''}</div>` : ''}
   <div class="lb lbr"><span>Scenari</span><button class="nw" data-a="nuovo">${I(IC.plus)}Nuovo scenario</button></div>
-  ${SC.map(s => `<div class="sc2 k" style="--c:var(--c${s.modo})" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><button class="go dup" data-a="duplica" data-id="${s.id}" aria-label="Duplica ${esc(s.nome)}">${I(IC.copy)}</button><button class="go del" data-a="cancella" data-id="${s.id}" aria-label="Elimina ${esc(s.nome)}">${I(IC.trash)}</button></div>`).join('')}`;
+  ${SC.length ? '<div class="note scwn">Scorri uno scenario verso sinistra per modificarlo, duplicarlo o eliminarlo.</div>' : ''}
+  ${SC.map(s => `<div class="scw${SW_APERTA === s.id ? ' ap' : ''}" style="--c:var(--c${s.modo})" data-sw="${s.id}">
+    <div class="scwa">${[['modifica', 'edit', 'Modifica'], ['duplica', 'copy', 'Duplica'], ['cancella', 'trash', 'Elimina']].map(([a, ic, l]) => `<button class="${a}" data-a="${a}" data-id="${s.id}" aria-label="${l} ${esc(s.nome)}">${I(IC[ic])}</button>`).join('')}</div>
+    <div class="sc2 k" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><span class="go">${I(IC.chev)}</span></div></div>`).join('')}`;
 }
 function vScd() {
   const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '');
@@ -703,6 +706,44 @@ for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, () =
 // Stato: tirando giù dall'inizio della pagina si aggiorna, come con «Aggiorna ora». Il cerchio segue il dito (a metà
 // velocità) e gira; oltre la soglia, al rilascio, parte l'aggiornamento e il cerchio resta finché non finisce.
 const PTR_SOGLIA = 70; let PTR = null;
+// Programma, lista scenari: scorrendo una riga verso sinistra compaiono Modifica, Duplica, Elimina (eventi pointer).
+// Una sola riga aperta (SW_APERTA, ridisegnata aperta anche dagli aggiornamenti automatici); si chiude toccando fuori,
+// toccando la riga o scorrendo la pagina. Il gesto parte solo se è soprattutto orizzontale.
+const SW_LARGO = 180;
+let SW = null, SW_APERTA = null;
+function swChiudi() { SW_APERTA = null; for (const el of document.querySelectorAll('.scw.ap')) el.classList.remove('ap'); }
+function swApri(el) { swChiudi(); SW_APERTA = Number(el.dataset.sw); el.classList.add('ap'); }
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.scw'); if (!el || e.target.closest('.scwa') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  SW = { el, id: e.pointerId, x: e.clientX, y: e.clientY, base: el.classList.contains('ap') ? -SW_LARGO : 0, oriz: false, dx: 0 };
+});
+document.addEventListener('pointermove', e => {
+  if (!SW || e.pointerId !== SW.id) return; const dx = e.clientX - SW.x, dy = e.clientY - SW.y;
+  if (!SW.oriz) {
+    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { SW = null; return; }   // gesto verticale: scorre la pagina
+    if (Math.abs(dx) < 8) return;
+    SW.oriz = true; SW.el.classList.add('mv'); if (SW_APERTA !== null && SW_APERTA !== Number(SW.el.dataset.sw)) swChiudi();
+    try { SW.el.setPointerCapture(e.pointerId); } catch { /* puntatore già rilasciato */ }
+  }
+  SW.dx = Math.max(-SW_LARGO - 30, Math.min(0, SW.base + dx));
+  SW.el.querySelector('.sc2').style.transform = `translateX(${SW.dx}px)`;
+});
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => {
+  if (!SW || e.pointerId !== SW.id) return; const s = SW; SW = null; if (!s.oriz) return;
+  s.el.classList.remove('mv'); s.el.querySelector('.sc2').style.transform = '';
+  if (ev === 'pointerup' && s.dx < -SW_LARGO / 2) swApri(s.el); else { s.el.classList.remove('ap'); if (SW_APERTA === Number(s.el.dataset.sw)) SW_APERTA = null; }
+  SOPPRIMI = Date.now();                      // il clic che segue il gesto non apre il dettaglio
+});
+// Clic: dopo un gesto non conta; con una riga aperta, un tocco fuori dai suoi pulsanti la chiude e basta.
+document.addEventListener('click', e => {
+  if (e.target.closest('.scwa')) { swChiudi(); return; }          // un pulsante della riga: l'azione parte, la riga si richiude
+  const dopoGesto = Date.now() - SOPPRIMI < 400 && e.target.closest('.scw');
+  if (!dopoGesto && SW_APERTA === null) return;
+  e.stopPropagation(); e.preventDefault(); if (!dopoGesto) swChiudi();
+}, true);
+addEventListener('scroll', () => { if (SW_APERTA !== null && !SW?.oriz) swChiudi(); }, { passive: true });
+// Tastiera e lettore di schermo: i pulsanti dietro la riga sono raggiungibili anche senza scorrere; col fuoco la riga si apre.
+document.addEventListener('focusin', e => { const a = e.target.closest('.scwa'); if (a && !a.closest('.scw').classList.contains('ap')) swApri(a.closest('.scw')); });
 const ptrEl = () => $('#ptr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ptr', innerHTML: I(IC.refresh) }));
 function ptrPos(el, d, giro = d * 4) { el.style.transform = `translate(-50%,${d}px)`; el.firstChild.style.transform = `rotate(${giro}deg)`; el.style.opacity = Math.min(1, d / PTR_SOGLIA); }
 function ptrChiudi() { const el = $('#ptr'); PTR = null; if (!el) return; el.classList.remove('gira', 'ok'); el.classList.add('rit'); ptrPos(el, 0, 0); }
@@ -1214,7 +1255,7 @@ const ACT = {
     } catch (e) { toast(e.message, 'err'); }
     render();
   },
-  tab(d) { TAB = d.t; SUB = null; SHEET = null; caricaTab(); render(); inCima(); },
+  tab(d) { TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; caricaTab(); render(); inCima(); },
   back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; scrollTo(0, 0); if (TAB === 'altro') caricaAltro(); render(); },
   // ---- Altro
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },

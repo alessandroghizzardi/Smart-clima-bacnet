@@ -216,11 +216,11 @@ function applicaRotta() {
     const k = a === 'altro' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === id);
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
-  scrollTo(0, 0); caricaTab();
+  caricaTab();
 }
 // Tema del telefono cambiato (chiaro / scuro): si ridisegna, così grafico e legenda prendono i colori nuovi.
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => render());
-addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return; } if (!ROTTE_OK) return; applicaRotta(); render(); });
+addEventListener('popstate', () => { if (SALTA_POP) { SALTA_POP = false; return; } if (!ROTTE_OK) return; applicaRotta(); render(); aPosto(); });
 
 function render() {
   if (!CFG || DRAG || SW?.oriz) return;   // durante il trascinamento (ambienti, riga scenario) il DOM non va ricostruito
@@ -241,6 +241,13 @@ function nonOltre() { const max = Math.max(0, document.documentElement.scrollHei
 // Cambio scheda: in cima dopo aver disegnato la pagina nuova, e di nuovo al fotogramma dopo (durante lo scorrimento a inerzia
 // iOS ignora il primo scrollTo).
 function inCima() { scrollTo(0, 0); requestAnimationFrame(() => scrollTo(0, 0)); }
+// Posizione di scorrimento di ogni pagina: si torna in cima solo dal menu in basso; tornando indietro (pulsante, Annulla, Salva,
+// gesto del telefono) la pagina riappare dov'era. La chiave distingue le pagine con la stessa rotta (dettaglio e editor).
+// Il browser non rimette lui la posizione al «indietro» della cronologia: la sua arriva dopo la nostra e la annulla.
+history.scrollRestoration = 'manual';
+const POS = {}, vista = () => rotta() + '|' + (SUB?.k || '');
+addEventListener('scroll', () => { if (CFG) POS[vista()] = scrollY; }, { passive: true });
+function aPosto() { const y = POS[vista()] || 0, f = () => scrollTo(0, y); f(); requestAnimationFrame(f); }
 const wh = (t, s, extra = '') => `<div class="wh"><button class="bk" data-a="back">${I(IC.back)}</button><div><b>${esc(t)}</b><span>${esc(s || '')}</span></div>${extra}</div>`;
 
 // ---- elementi comuni
@@ -1256,7 +1263,7 @@ const ACT = {
     render();
   },
   tab(d) { TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; caricaTab(); render(); inCima(); },
-  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; scrollTo(0, 0); if (TAB === 'altro') caricaAltro(); render(); },
+  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'altro') caricaAltro(); render(); aPosto(); },
   // ---- Altro
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
   esci() {
@@ -1457,7 +1464,7 @@ const ACT = {
   ambtutti() { const a = S.am; a.unita = a.unita.length === CFG.unita.length ? [] : CFG.unita.map(u => u.id); render(); },
   async ambsalva() {
     const a = S.am; if (!a.nome.trim()) return toast('Dai un nome all\'ambiente', 'warn'); if (!a.unita.length) return toast('Scegli almeno un\'unità', 'warn');
-    try { const b = { nome: a.nome, unita: a.unita }; if (a.id) await api('/api/ambienti/' + a.id, 'PUT', b); else await api('/api/ambienti', 'POST', b); await caricaAmbienti(); SUB = null; toast('Ambiente salvato'); render(); } catch (e) { toast(e.message, 'err'); }
+    try { const b = { nome: a.nome, unita: a.unita }; if (a.id) await api('/api/ambienti/' + a.id, 'PUT', b); else await api('/api/ambienti', 'POST', b); await caricaAmbienti(); SUB = null; toast('Ambiente salvato'); render(); aPosto(); } catch (e) { toast(e.message, 'err'); }
   },
   ambdel() {
     const a = S.am;
@@ -1517,7 +1524,7 @@ const ACT = {
       const o = { ...p }; if (NO_T[o.tipo]) { delete o.target; delete o.mant; delete o.oscillazione; delete o.ventola; } if (i > 0) delete o.inizio; if (!o.mant) delete o.mant;
       if (nuova) { const k = w.fasi.findIndex(f => f.tipo === 'off'); w.fasi.splice(k < 0 ? w.fasi.length : k, 0, o); } else w.fasi[i] = o;
     }
-    SUB = { k: 'wiz' }; scrollTo(0, 0); render();
+    SUB = { k: 'wiz' }; render(); aPosto();
   },
   // Modifica di uno scenario che è in calendario: se le nuove unità sono già usate in uno dei suoi giorni il server chiede [31].
   async wzsalva() {
@@ -1531,11 +1538,11 @@ const ACT = {
       return toast(e.message, 'err');
     }
     const tolti = r.tolti || w.togliDa || []; delete w.togliDa;
-    SUB = null; TAB = 'programma'; scrollTo(0, 0);
+    SUB = null; TAB = 'programma'; aPosto();
     await caricaRun();
     try { SC = await api('/api/scenari'); } catch { /* l'elenco si riallinea al prossimo caricamento */ }
     toast('Scenario salvato', 'ok', tolti.length === 1 ? Maiusc(`tolto ${dalG(tolti[0].giorno ?? tolti[0])}`) : tolti.length ? `Tolto da ${elencoE(tolti.map(g => GG_LUNGO[g.giorno ?? g]))}` : '');
-    render();
+    render(); aPosto();
   },
   // notifiche
   async pushon() {

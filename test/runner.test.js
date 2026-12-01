@@ -364,6 +364,23 @@ test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le un
   assert.equal(runner.run(id).fase, 1);
 });
 
+test('«Poi:» dopo l\'ultima fase: la fase 1 se la giornata ricomincia e lo scenario gira quel giorno, altrimenti fine', async () => {
+  const id = crea('M', ['11'], [temp('08:00', '20:00', 19, { nome: 'Giorno' }), { tipo: 'off' }], [1, 2]);   // lunedì e martedì
+  const poi = () => runner.situazione().inCorsoOggi.find(b => b.scenario_id === id).poi;
+  a(LUN, '08:12'); await runner.tick();
+  assert.equal(poi().nome, 'Spegni impianto');
+  a(LUN, '21:00'); await runner.tick();                         // finisce martedì alle 08:00, martedì è in calendario
+  assert.deepEqual(poi(), { nome: 'Giorno', tipo: 'temp', target: 19 });
+  a(MAR, '07:40'); await runner.tick();                         // dopo mezzanotte: finisce oggi, riparte la fase 1
+  assert.equal(runner.run(id).fase, 1);
+  assert.equal(poi().nome, 'Giorno');
+  a(MAR, '21:00'); await runner.tick();                         // mercoledì non è in calendario
+  assert.equal(poi(), null);
+  const id2 = crea('Sera', ['12'], [temp('08:00', '20:00', 19)], [1]);   // ultima fase a orario con un buco dopo: fine
+  a(LUN, '10:00'); await runner.tick();
+  assert.equal(runner.situazione().inCorsoOggi.find(b => b.scenario_id === id2).poi, null);
+});
+
 test('azioni in parallelo passano in coda, una alla volta', async () => {
   const ordine = [];
   await Promise.all([1, 2, 3].map(n => runner.esclusivo(async () => { ordine.push('in' + n); await new Promise(r => setTimeout(r, 5)); ordine.push('out' + n); })));

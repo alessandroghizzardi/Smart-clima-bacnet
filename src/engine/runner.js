@@ -339,7 +339,11 @@ function banner(sc, r, n) {
     ultimo_controllo: r?.ultimo_controllo || null, avviato: r?.avviato || null };
   const i = r ? r.fase : -1;
   if (i >= 0 && i < sc.fasi.length) {
-    const f = sc.fasi[i], m = L.minutoInFase(sc, i, min), prossima = sc.fasi[i + 1];
+    const f = sc.fasi[i], m = L.minutoInFase(sc, i, min);
+    // Dopo l'ultima fase: se finisce dove ricomincia la giornata (es. «Spegni impianto» fino alle 08:00) riparte la fase 1,
+    // purché lo scenario giri il giorno in cui finisce: oggi se siamo dopo mezzanotte, altrimenti domani (calendario).
+    const giro = i === sc.fasi.length - 1 && c[i].fine >= c[0].inizio + 1440 && (m >= 1440 || calendario.scenariDel((n.giorno + 1) % 7).includes(sc.id));
+    const prossima = sc.fasi[i + 1] || (giro ? sc.fasi[0] : null);
     return { ...base, stato: 'in_corso', fase: i, nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null,
       dalle: L.hhmm(c[i].inizio), finoAlle: L.hhmm(c[i].fine), progresso: Math.min(1, Math.max(0, (m - c[i].inizio) / (c[i].fine - c[i].inizio))),
       poi: prossima ? { nome: prossima.tipo === 'off' ? 'Spegni impianto' : prossima.nome, tipo: prossima.tipo, target: prossima.target ?? null } : null };

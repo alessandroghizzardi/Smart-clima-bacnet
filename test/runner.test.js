@@ -328,10 +328,10 @@ test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al camb
   assert.equal(plant._stato()['12'].setpoint, 21);                                           // quasi al target: subito il target
   plant._forza('11', 15.5); a(LUN, '08:17'); await runner.tick();
   assert.equal(plant._stato()['11'].setpoint, 17);                                           // mezzo grado dal gradino: +1
-  plant._forza('11', 16.2); a(LUN, '08:22'); await runner.tick();                             // a meno di 1° dal gradino: parte il conteggio
-  a(LUN, '09:02'); await runner.tick();
+  plant._forza('11', 16.2); a(LUN, '08:22'); await runner.tick();                             // nella fascia dal salto delle 08:17
+  a(LUN, '08:57'); await runner.tick();
   assert.equal(plant._stato()['11'].setpoint, 17);
-  a(LUN, '09:07'); await runner.tick();                                                       // 45 minuti fermo nella fascia: gradino dopo
+  a(LUN, '09:02'); await runner.tick();                                                       // 45 minuti fermo nella fascia: gradino dopo
   assert.equal(plant._stato()['11'].setpoint, 18);
   await plant.accendi('11', false); a(LUN, '09:12'); await runner.tick();                     // spenta a mano: resta spenta
   await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:17'); await runner.tick();

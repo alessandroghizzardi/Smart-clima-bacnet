@@ -85,7 +85,9 @@ const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.man
 // Si sale al gradino dopo quando la stanza arriva a `anticipo` dal gradino (19,5° col gradino a 20°); se la stanza resta ferma
 // a meno di `fascia` dal gradino per `minuti` minuti si sale lo stesso. I minuti contano solo mentre la stanza è nella fascia:
 // si azzerano se ne esce e a ogni cambio di gradino. L'ultimo gradino è il target: lì si torna al programma.
-const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fascia: 1, minuti: 45 };
+// La fascia è passo + anticipo: subito dopo un salto la stanza è proprio a quella distanza dal gradino nuovo (15,5° col gradino
+// passato da 16° a 17°), quindi i minuti partono già lì; con una fascia più stretta una stanza che non sale più resterebbe ferma.
+const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fascia: 1.5, minuti: 45 };
 
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente all'inizio della fase
 // partono a gruppi di `unita`, dalla stanza più lontana dal target (più fredda in riscaldamento, più calda in raffrescamento).

@@ -931,14 +931,14 @@ function gradPannello(t, c) {                  // esempio con i numeri della fas
   while (g < t) {                               // il passaggio al penultimo gradino mostra la regola dei 45 minuti (stanza ferma)
     const ferma = st.length >= 3 && g + 1 < t && g + 2 >= t, r = ferma ? g - 1 : g - .5;
     g = Math.min(t, g + 1);
-    st.push([r, g, g >= t ? 'L’ultimo gradino è il target della fase' : ferma ? 'A meno di 1° dal gradino da più di 45 minuti: si sale' : 'Mezzo grado sotto il gradino: si sale', ferma]);
+    st.push([r, g, g >= t ? 'L’ultimo gradino è il target della fase' : ferma ? 'A meno di 1,5° dal gradino da più di 45 minuti: si sale' : 'Mezzo grado sotto il gradino: si sale', ferma]);
   }
   const riga = ([r, g, sub, ferma], k) => `<div class="mps"><span class="mn">${k + 1}</span><div class="mb"><b>Stanza ${ferma ? 'ferma ' : ''}a ${fmt(r)}°</b><span>${sub}</span></div><span class="chp c">${fmt(g)}°</span></div>`;
   return `<div class="lb">Come sale · esempio</div><div class="panel" style="--c:${c};padding:16px 16px 12px">${gradDiagramma(st, t)}
     <div class="chs"><span class="chp c">Temperatura dell’unità</span><span class="chp">Stanza</span></div>
     <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti.</div></div>
   <div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
-    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 2° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza resta a più di 1° dal gradino, l’unità non sale: aspetta. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
+    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 2° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza resta a più di 1,5° dal gradino, l’unità non sale: aspetta. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
 }
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente partono a gruppi
 // (regole in logic.codaDifferita / avanzaDifferita). Slider 5–60 minuti a passi di 5; da 1 alle unità dell'impianto alla volta.

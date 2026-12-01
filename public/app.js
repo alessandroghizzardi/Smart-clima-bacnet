@@ -134,12 +134,26 @@ function applicaAttese(stato) {
   return stato;
 }
 let VERIFICA = false;   // server appena riavviato: primo tentativo di lettura in corso
+// Schermata di caricamento (#boot in index.html, visibile prima ancora del JS): resta finché il server dà il
+// primo stato dell'impianto, al massimo BOOT_S secondi; poi, se non ha risposto, «Impianto non raggiungibile».
+const BOOT_S = 10;
+let BOOT = true;
+function fineBoot() {
+  if (!BOOT) return; BOOT = false;
+  const b = document.getElementById('boot'); if (b) { b.classList.add('via'); setTimeout(() => b.remove(), 300); }
+}
+setTimeout(() => {
+  if (!BOOT) return;
+  if (CFG && (VERIFICA || !TS) && !ERR) ERR = `Nessuna risposta dall'impianto in ${BOOT_S} secondi`;
+  fineBoot(); rerender();
+}, BOOT_S * 1000);
 async function caricaStato(live) {
   try {
     const s = await api('/api/state' + (live === true ? '?live=1' : ''));
     STATO = applicaAttese(s.stato || {}); ORA = s.ora; TS = s.ts; ERR = s.errore || null; VERIFICA = !!s.inVerifica;
     CONN = s.connessione || null; ERRORI = s.erroriRecenti || []; if (!ERR) ERR_TUTTI = false;
   } catch (e) { ERR = e.message; CONN = null; }   // server irraggiungibile: restano gli ultimi valori ricevuti
+  if (ROTTE_OK && (ERR || !VERIFICA)) fineBoot();   // all'avvio lo toglie il primo disegno completo
   rerender();
 }
 async function caricaRun() {
@@ -533,6 +547,8 @@ function barraGiorno(sc, c, ora = null) {
 }
 // Unità in ordine di id, con il numero di gruppo dell'impianto.
 const unitaPerId = (ids) => [...ids].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))).map(unita);
+// colore del chip di una riga del registro (DS-Pannello-Colori): avviso, accesso, lettura (--ok), comando (--warn)
+const clsLog = (t) => (t === 'avviso' || t === 'errore' || t === 'accesso-errore' ? 'a' : t === 'accesso' ? 'p' : t === 'lettura' ? 'ok' : t === 'comando' || t === 'avvio' ? 'cm' : '');
 const TAG_LOG = { comando: 'Comando', avvio: 'Comando', lettura: 'Lettura', avviso: 'Avviso', errore: 'Avviso', accesso: 'Accesso', 'accesso-errore': 'Accesso', impostazioni: 'Sistema' };
 const etichettaFase = (modo, f) => f.tipo === 'off' ? 'Spento' : NO_T[f.tipo] || `${MODI[modo]} ${fmt(f.target)}°`;
 // Velocità ventola di una fase a temperatura (solo se impostata: le fasi salvate prima non la comandano).
@@ -635,7 +651,7 @@ function vScd() {
     if (run && f.tipo === 'off') return '<span class="chp">Spenta</span>';
     if (u?.attesa) return `<span class="chp o">${I(IC.orologio)}In attesa · gruppo ${u.attesa}</span>`;
     if (u?.stato === 'gradino') return `<span class="chp">${I(IC.gradini)}Gradino ${fmt(u.setpoint)}°</span>`;
-    if (u?.stato === 'mant') return `<span class="chp">${u.spento ? 'Spenta' : `Mant. ${fmt(u.setpoint)}°`}</span>`;
+    if (u?.stato === 'mant') return `<span class="chp">${u.spento ? 'Mant. · spenta' : `Mant. ${fmt(u.setpoint)}°`}</span>`;
     if (run) return `<span class="chp c">${f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(u?.setpoint ?? f.target)}°` : etichettaFase(sc.modo, f)}</span>`;
     return !s ? '' : s.acceso ? `<span class="chp c">${MODI[s.modo] || ''}${s.setpoint != null && (s.modo === 1 || s.modo === 5) ? ` ${fmt(s.setpoint)}°` : ''}</span>` : '<span class="chp">Spenta</span>';
   };
@@ -647,7 +663,7 @@ function vScd() {
   ${ban}${oggi}${fermo}
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>
   ${impianti}
-  ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${l.tipo === 'avviso' || l.tipo === 'errore' ? 'a' : ''}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
+  ${LOGSC.length ? `<div class="lb">Cronologia</div><div class="panel" style="padding:4px 14px">${LOGSC.map(l => `<div class="lg"><time>${hm(l.ts)}</time><span class="k ${clsLog(l.tipo)}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('')}</div>` : ''}
   <div class="azs"><div class="two"><button class="cta g" data-a="modifica" data-id="${sc.id}">${I(IC.edit)}Modifica</button><button class="cta g" data-a="duplica" data-id="${sc.id}">${I(IC.copy)}Duplica</button></div>
   ${salta}
   ${b ? `<button class="cta stop" data-a="sheetOggi" data-id="${sc.id}">${I(IC.stop)}Interrompi oggi</button>` : ''}
@@ -908,16 +924,20 @@ function gradDiagramma(st, t) {               // gradini dell'unità (scalini) e
   ${st.map(([, g], k) => `<text x="${x(k) + 5}" y="${y(g) - 8}" style="fill:var(--c)">${fmt(g)}°</text>`).join('')}
   <text x="9" y="${y(r0) + 4}">${fmt(r0)}°</text><text x="0" y="166">Inizio fase</text><text x="${W}" y="166" text-anchor="end">Target raggiunto</text></svg>`;
 }
-function gradPannello(t, c) {                  // esempio con i numeri della fase: stanza 7° sotto il target, si sale a mezzo grado dal gradino
-  const st = [], r0 = t - 7; let g = Math.min(t, Math.max(16, r0 + 3));
-  st.push([r0, g, 'L’unità parte a stanza + 3°, almeno 16°']);
-  while (g < t) { const r = g - .5; g = Math.min(t, Math.max(g + 2, Math.round((r + 2.5) * 2) / 2)); st.push([r, g, g < t ? 'Mezzo grado sotto il gradino: si sale' : 'L’ultimo gradino è il target della fase']); }
-  const riga = ([r, g, sub], k) => `<div class="mps"><span class="mn">${k + 1}</span><div class="mb"><b>Stanza a ${fmt(r)}°</b><span>${sub}</span></div><span class="chp c">${fmt(g)}°</span></div>`;
+function gradPannello(t, c) {                  // esempio con i numeri della fase: stanza 7° sotto il target, gradini di 1° (logic.GRADINI)
+  const st = [], r0 = t - 7; let g = Math.min(t, Math.max(16, Math.ceil(r0 + 2)));
+  st.push([r0, g, 'L’unità parte a stanza + 2°, almeno 16°']);
+  while (g < t) {                               // il passaggio al penultimo gradino mostra la regola dei 45 minuti (stanza ferma)
+    const ferma = st.length >= 3 && g + 1 < t && g + 2 >= t, r = ferma ? g - 1 : g - .5;
+    g = Math.min(t, g + 1);
+    st.push([r, g, g >= t ? 'L’ultimo gradino è il target della fase' : ferma ? 'A meno di 1° dal gradino da più di 45 minuti: si sale' : 'Mezzo grado sotto il gradino: si sale', ferma]);
+  }
+  const riga = ([r, g, sub, ferma], k) => `<div class="mps"><span class="mn">${k + 1}</span><div class="mb"><b>Stanza ${ferma ? 'ferma ' : ''}a ${fmt(r)}°</b><span>${sub}</span></div><span class="chp c">${fmt(g)}°</span></div>`;
   return `<div class="lb">Come sale · esempio</div><div class="panel" style="--c:${c};padding:16px 16px 12px">${gradDiagramma(st, t)}
     <div class="chs"><span class="chp c">Temperatura dell’unità</span><span class="chp">Stanza</span></div>
-    <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Ogni gradino dura finché la stanza non arriva a mezzo grado sotto, al massimo 45 minuti.</div></div>
+    <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti.</div></div>
   <div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
-    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 3° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza non sale, dopo 45 minuti passa comunque al gradino dopo. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
+    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 2° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza resta a più di 1° dal gradino, l’unità non sale: aspetta. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
 }
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente partono a gruppi
 // (regole in logic.codaDifferita / avanzaDifferita). Slider 5–60 minuti a passi di 5; da 1 alle unità dell'impianto alla volta.
@@ -1169,10 +1189,9 @@ function vNot() {
 }
 
 function vReg() {
-  const cls = (t) => (t === 'avviso' || t === 'errore' || t === 'accesso-errore' ? 'a' : t === 'accesso' ? 'p' : '');
   return `${tit('Registro')}
   <div class="segw"><div class="seg x">${Object.entries(LOG_FILTRI).map(([k, [l]]) => `<button class="${LOGF === k ? 'on' : ''}" data-a="logFiltro" data-v="${k}">${l}</button>`).join('')}</div></div>
-  <div class="panel ls reg">${LOG.map(l => `<div class="lg"><time>${quandoLog(l.ts)}</time><span class="k ${cls(l.tipo)}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('') || '<div class="note" style="margin:12px 16px">Nessun evento.</div>'}</div>
+  <div class="panel ls reg">${LOG.map(l => `<div class="lg"><time>${quandoLog(l.ts)}</time><span class="k ${clsLog(l.tipo)}">${TAG_LOG[l.tipo] || 'Comando'}</span><span>${esc(l.testo)}</span></div>`).join('') || '<div class="note" style="margin:12px 16px">Nessun evento.</div>'}</div>
   ${LOGBUSY ? '<div class="note c">Caricamento…</div>' : ''}`;
 }
 
@@ -1718,6 +1737,7 @@ const PIN_AZ = {
 };
 function disegnaPin() {
   const p = PIN; if (!p) return;
+  fineBoot();
   const crea = p.modo !== 'pin', n = p.cifre.length, fermo = p.busy || !!p.fino;
   const gruppo = (g) => `<div class="g">${[0, 1, 2, 3].map(i => `<i${g * 4 + i < n ? ' class="f"' : ''}></i>`).join('')}</div>`;
   const testa = crea
@@ -1779,6 +1799,7 @@ async function caricaConfig() {
   await Promise.all([caricaStato(), caricaRun(), caricaMe()]);
   try { SC = await api('/api/scenari'); } catch {}
   applicaRotta(); ROTTE_OK = true; history.replaceState(null, '', rotta()); render();
+  if (ERR || !VERIFICA) fineBoot();
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;

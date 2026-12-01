@@ -76,42 +76,60 @@ test('mantenimento nel vecchio formato (senza target/ritorno) è ignorato', () =
 test('lettura mancante: non cambia stato', () => {
   assert.equal(L.decidiUnita(sc.fasi[0], 5, null, { stato: 'mant' }, '11').stato, 'mant');
 });
-test('evita sbrinamento: sale a gradini dalla stanza fredda fino al target, poi programma normale', () => {
+test('evita sbrinamento: primo gradino a stanza + 2°, almeno 16°, arrotondato al grado sopra', () => {
+  const f = { tipo: 'temp', target: 20, gradini: true }, g = (temp) => L.decidiUnita(f, 5, temp, null, 0);
+  assert.deepEqual(g(13), { stato: 'gradino', setpoint: 16, fascia: null });
+  assert.deepEqual(g(14), { stato: 'gradino', setpoint: 16, fascia: null });
+  assert.deepEqual(g(15), { stato: 'gradino', setpoint: 17, fascia: null });
+  assert.deepEqual(g(14.5), { stato: 'gradino', setpoint: 17, fascia: null });
+  assert.deepEqual(g(17), { stato: 'gradino', setpoint: 19, fascia: null });
+  assert.deepEqual(g(17.9), { stato: 'salita', setpoint: 20 });                               // 19,9 → 20 = target: niente gradini
+});
+test('evita sbrinamento: sale di 1° quando la stanza arriva a mezzo grado dal gradino; l\'ultimo gradino è il target', () => {
   const f = { tipo: 'temp', target: 20, gradini: true };
-  let p = L.decidiUnita(f, 5, 13, null, 0);
-  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, dal: 0 });                           // max(16, 13 + 3)
-  assert.deepEqual(L.decidiUnita(f, 5, 15, p, 10), p);                                        // sotto 15,5: resta
-  p = L.decidiUnita(f, 5, 15.5, p, 20);
-  assert.deepEqual(p, { stato: 'gradino', setpoint: 18, dal: 20 });                          // stanza a mezzo grado: +2
-  assert.deepEqual(L.decidiUnita(f, 5, 17, p, 30), p);
-  assert.deepEqual(L.decidiUnita(f, 5, 17, { stato: 'gradino', setpoint: 16, dal: 0 }, 5), { stato: 'gradino', setpoint: 19.5, dal: 5 });   // stanza corsa avanti: 17 + 2,5
-  p = L.decidiUnita(f, 5, 17.5, p, 40);
-  assert.deepEqual(p, { stato: 'salita', setpoint: 20 });                                     // gradino = target: fine gradini
+  let p = L.decidiUnita(f, 5, 14, null, 0);
+  assert.deepEqual(L.decidiUnita(f, 5, 14.9, p, 5), p);                                       // ancora a più di 1°: niente conta
+  p = L.decidiUnita(f, 5, 15.5, p, 10);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 17, fascia: null });                     // 16 − 0,5: sale a 17
+  p = L.decidiUnita(f, 5, 16.5, p, 20);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 18, fascia: null });
+  p = L.decidiUnita(f, 5, 17.5, p, 30);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 19, fascia: null });
+  p = L.decidiUnita(f, 5, 18.5, p, 40);
+  assert.deepEqual(p, { stato: 'salita', setpoint: 20 });                                     // gradino dopo = target: fine gradini
   assert.deepEqual(L.decidiUnita(f, 5, 14, p, 50), { stato: 'salita', setpoint: 20 });       // nella stessa fase non ripartono
   assert.deepEqual(L.decidiUnita(f, 5, 20, p, 60), { stato: 'target', setpoint: 20 });
+  assert.deepEqual(L.decidiUnita(f, 5, 18.2, { stato: 'gradino', setpoint: 16, fascia: null }, 5), { stato: 'gradino', setpoint: 19, fascia: 5 });   // stanza corsa avanti: salta 17 e 18, ed è già nella fascia del 19
 });
-test('evita sbrinamento: dopo 45 minuti sale anche se la stanza è ferma; lettura mancante: il gradino resta', () => {
+test('evita sbrinamento: stanza ferma a più di 1° dal gradino non sale mai, a meno di 1° sale dopo 45 minuti', () => {
   const f = { tipo: 'temp', target: 22, gradini: true }, p = L.decidiUnita(f, 5, 14, null, 100);
-  assert.deepEqual(p, { stato: 'gradino', setpoint: 17, dal: 100 });
-  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 144), p);
-  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 145), { stato: 'gradino', setpoint: 19, dal: 145 });
-  assert.deepEqual(L.decidiUnita(f, 5, null, p, 200), p);                                     // lettura mancante: stesso gradino, stesso inizio
-  assert.deepEqual(L.decidiUnita(f, 5, 14, p, 200), { stato: 'gradino', setpoint: 19, dal: 200 });   // poi il timer scaduto fa salire
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, fascia: null });
+  assert.deepEqual(L.decidiUnita(f, 5, 14.9, p, 100 + 600), p);                               // dopo ore, fuori dalla fascia: resta
+  let q = L.decidiUnita(f, 5, 15, p, 200);
+  assert.deepEqual(q, { stato: 'gradino', setpoint: 16, fascia: 200 });                      // entra nella fascia
+  assert.deepEqual(L.decidiUnita(f, 5, 15.2, q, 244), q);
+  assert.deepEqual(L.decidiUnita(f, 5, null, q, 244), q);                                     // lettura mancante: stesso gradino, stessa fascia
+  assert.deepEqual(L.decidiUnita(f, 5, 15.2, q, 245), { stato: 'gradino', setpoint: 17, fascia: null });   // 45 minuti nella fascia: sale
+  q = L.decidiUnita(f, 5, 14.8, q, 230);
+  assert.deepEqual(q, { stato: 'gradino', setpoint: 16, fascia: null });                     // esce dalla fascia: il conteggio si azzera
+  q = L.decidiUnita(f, 5, 15.1, q, 240);
+  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 280), q);                                     // 40 minuti dal rientro: resta
+  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 285).setpoint, 17);
 });
-test('evita sbrinamento: stanza a meno di 3° dal target, raffrescamento o opzione spenta → subito il target', () => {
+test('evita sbrinamento: stanza a meno di 2° dal target, raffrescamento o opzione spenta → subito il target', () => {
   assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 18, null, 0), { stato: 'salita', setpoint: 20 });
-  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 17, null, 0), { stato: 'salita', setpoint: 20 });   // primo gradino = target
+  assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 19, null, 0), { stato: 'salita', setpoint: 20 });
   assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 24, gradini: true }, 1, 30, null, 0), { stato: 'salita', setpoint: 24 });
   assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20 }, 5, 13, null, 0), { stato: 'salita', setpoint: 20 });
 });
 test('evita sbrinamento con mantenimento: il mantenimento vince durante i gradini, dopo tutto come prima', () => {
   const f = { tipo: 'temp', target: 21, gradini: true, mant: { target: 17, temp: 16, ritorno: 15 } };
   const p = L.decidiUnita(f, 5, 13, null, 0);
-  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, dal: 0 });
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 16, fascia: null });
   assert.deepEqual(L.decidiUnita(f, 5, 17, p, 5), { stato: 'mant', setpoint: 16 });           // stanza al target del mantenimento
   assert.deepEqual(L.decidiUnita(f, 5, 15, { stato: 'mant' }, 10), { stato: 'salita', setpoint: 21 });   // ritorno: programma, niente gradini
   const g = { tipo: 'temp', target: 20, gradini: true, mant: { target: 20.5, temp: 18, ritorno: 18.5 } };
-  const q = L.decidiUnita(g, 5, 17.5, { stato: 'gradino', setpoint: 18, dal: 0 }, 5);
+  const q = L.decidiUnita(g, 5, 19.5, { stato: 'gradino', setpoint: 19, fascia: 0 }, 5);
   assert.deepEqual(q, { stato: 'salita', setpoint: 20 });                                     // gradini finiti
   assert.deepEqual(L.decidiUnita(g, 5, 20.5, q, 10), { stato: 'mant', setpoint: 18 });
 });
@@ -273,7 +291,7 @@ test('partenza differita: target raggiunto, spenta a mano, raffrescamento, unit�
 
 test('partenza differita con gradini: i gradini partono quando parte l\'unità', () => {
   const f = { tipo: 'temp', target: 20, gradini: true, differita: { minuti: 30, unita: 1 } };
-  assert.deepEqual(L.decidiUnita(f, 5, 13, null, 90), { stato: 'gradino', setpoint: 16, dal: 90 });   // primo ciclo dell'unità, dopo 90 minuti
+  assert.deepEqual(L.decidiUnita(f, 5, 13, null, 90), { stato: 'gradino', setpoint: 16, fascia: null });   // primo ciclo dell'unità, dopo 90 minuti
 });
 
 test('valida: partenza differita in riscaldamento e raffrescamento, scartata negli altri modi, limiti', () => {

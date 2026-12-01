@@ -121,7 +121,7 @@ async function passoImpianto(r, sc, n, stato) {
         d.setpoint = L.limita(d.setpoint, L.limitiDi({ [u]: s }, [u], cfg.setpoint));
         if (prev?.stato !== 'gradino' || prev.setpoint !== d.setpoint) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} gradino ${gradi(d.setpoint)}° (stanza ${s.temp == null ? '—' : gradi(s.temp) + '°'})`);
       }
-      nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}), ...(d.dal !== undefined ? { dal: d.dal } : {}) };
+      nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}), ...(d.fascia !== undefined ? { fascia: d.fascia } : {}) };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
         : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
           ...(fase.ventola !== undefined ? { ventola: fase.ventola } : {}) };

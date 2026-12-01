@@ -298,14 +298,17 @@ test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al camb
   assert.equal(plant._stato()['11'].setpoint, 16);                                           // stanza fredda: primo gradino
   assert.equal(plant._stato()['12'].setpoint, 21);                                           // quasi al target: subito il target
   plant._forza('11', 15.5); a(LUN, '08:17'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 17);                                           // mezzo grado dal gradino: +1
+  plant._forza('11', 16.2); a(LUN, '08:22'); await runner.tick();                             // a meno di 1° dal gradino: parte il conteggio
+  a(LUN, '09:02'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 17);
+  a(LUN, '09:07'); await runner.tick();                                                       // 45 minuti fermo nella fascia: gradino dopo
   assert.equal(plant._stato()['11'].setpoint, 18);
-  a(LUN, '09:02'); await runner.tick();                                                       // 45 minuti senza salire: gradino dopo
-  assert.equal(plant._stato()['11'].setpoint, 20);
-  await plant.accendi('11', false); a(LUN, '09:07'); await runner.tick();                     // spenta a mano: resta spenta
-  await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:12'); await runner.tick();
-  assert.equal(plant._stato()['11'].setpoint, 20);                                           // riaccesa: tiene il suo gradino (una rampa da capo darebbe 17)
+  await plant.accendi('11', false); a(LUN, '09:12'); await runner.tick();                     // spenta a mano: resta spenta
+  await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:17'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 18);                                           // riaccesa: tiene il suo gradino (una rampa da capo darebbe 16)
   plant._forza('11', 15); plant._forza('12', 15); a(LUN, '12:00'); await runner.tick();
-  assert.deepEqual([plant._stato()['11'].setpoint, plant._stato()['12'].setpoint], [18, 18]);   // nuova fase: gradini da capo
+  assert.deepEqual([plant._stato()['11'].setpoint, plant._stato()['12'].setpoint], [17, 17]);   // nuova fase: gradini da capo
   assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'gradino');
 });
 
@@ -327,8 +330,8 @@ test('partenza differita: gruppi dalla stanza più fredda, il dopo per tempo o s
   assert.equal(runner.situazione().inCorsoOggi[0].prossimoGruppo, 10);
   a(LUN, '08:42'); await runner.tick();                                                       // 30 minuti: parte il gruppo 2
   assert.deepEqual(accese(), sette);
-  assert.equal(plant._stato()['11'].setpoint, 18);                                            // stanza a 15°: primo gradino da adesso
-  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').dal, clock.minutoDi(ora));
+  assert.equal(plant._stato()['11'].setpoint, 17);                                            // stanza a 15°: primo gradino da adesso
+  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'gradino');
   b = runner.situazione().inCorsoOggi[0];
   assert.deepEqual([b.inAttesa, b.prossimoGruppo], [0, null]);
   const log = db.prepare("SELECT testo FROM log WHERE testo LIKE '%gruppo%' ORDER BY rowid").all().map(r => r.testo);
@@ -350,6 +353,22 @@ test('partenza differita: salita di 1° anticipa il gruppo; accesa durante l\'at
   a(LUN, '12:00'); await runner.tick();                                                       // fase 2: in coda le spente (11, 12), 13 subito
   assert.deepEqual(['11', '12', '13'].map(u => plant._stato()[u].acceso), [true, false, true]);
   assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '12').attesa, 2);
+});
+
+test('partenza differita: 13 unità a gruppi di 4 → 4 gruppi, parte anche l\'ultima; se la sua stanza è già al target va in mantenimento', async () => {
+  const tutte = plant.unita();
+  crea('D13', tutte, [temp('07:00', '19:00', 20, { differita: { minuti: 15, unita: 4 }, mant: { target: 20, spegni: true, ritorno: 17 } })], [1]);
+  tutte.forEach((u, k) => plant._forza(u, 12 + k * 0.5));                                       // l'ultima (più calda) a 18°
+  plant._forza(tutte.at(-1), 20.5);                                                               // …anzi già al target
+  await runner.tick();
+  const b = () => runner.situazione().inCorsoOggi[0];
+  assert.equal(b().inAttesa, 9);
+  for (const [hhmm, attesa] of [['08:27', 5], ['08:42', 1], ['08:57', 0]]) { a(LUN, hhmm); await runner.tick(); assert.equal(b().inAttesa, attesa); }
+  const ultima = b().unita.find(u => u.id === tutte.at(-1));
+  assert.deepEqual([ultima.attesa, ultima.stato, ultima.spento], [undefined, 'mant', true]);      // è partita: stanza al target, «si spegne»
+  assert.ok(tutte.slice(0, -1).every(u => plant._stato()[u].acceso));
+  const log = db.prepare("SELECT testo FROM log WHERE testo LIKE '%gruppo%' ORDER BY rowid").all().map(r => r.testo);
+  assert.match(log.at(-1), /parte il gruppo 4 di 4/);
 });
 
 test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le unità come sono', async () => {

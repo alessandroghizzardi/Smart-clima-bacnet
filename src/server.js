@@ -207,7 +207,7 @@ app.get('/api/log', (req, res) => {
 // index.html e manifest.json portano il nome configurato (SITE_NAME)
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const conNome = (file, fmt) => { const t = fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8').replaceAll('{{NOME}}', fmt(cfg.siteName)); return t; };
-const pagina = { html: conNome('index.html', esc), manifest: conNome('manifest.json', s => JSON.stringify(s).slice(1, -1)) };
+const pagina = { html: conNome('index.html', esc).replaceAll('{{UNITA}}', String(units.unita.length)), manifest: conNome('manifest.json', s => JSON.stringify(s).slice(1, -1)) };
 app.get(['/', '/index.html'], (req, res) => res.type('html').send(pagina.html));
 app.get('/manifest.json', (req, res) => res.type('application/manifest+json').send(pagina.manifest));
 // Versione della cache del service worker: impronta dei file statici, così cambia da sola a ogni modifica (niente vNN a mano).

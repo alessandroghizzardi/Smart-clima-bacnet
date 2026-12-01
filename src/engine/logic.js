@@ -79,12 +79,13 @@ const raggiunto = (modo, temp, obiettivo) => modo === RISC ? temp >= obiettivo :
 // Tutto è per singola unità: ogni unità usa la temperatura della propria stanza, le altre non cambiano.
 const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.mant.ritorno != null ? fase.mant : null;
 
-// «Evita sbrinamento» (fase.gradini, solo riscaldamento): se all'inizio della fase la stanza è almeno `scarto` sotto il target,
-// l'unità sale a gradini invece di chiedere subito il massimo (compressore più calmo, meno sbrinamenti dell'unità esterna).
-// Primo gradino max(minimo, stanza + scarto); si sale quando la stanza arriva a gradino − anticipo o dopo `minuti`
-// minuti, al gradino max(gradino + passo, stanza + scarto − anticipo): di norma 2° sopra (13° → 16°, 15,5° → 18°, 17,5° → 20°),
-// di più se la stanza è salita più in fretta. Sempre ≤ target; arrivati al target si torna al programma.
-const GRADINI = { scarto: 3, minimo: 16, passo: 2, anticipo: 0.5, minuti: 45 };
+// «Evita sbrinamento» (fase.gradini, solo riscaldamento): l'unità sale a gradini di `passo` invece di chiedere subito il target
+// (compressore più calmo, meno sbrinamenti dell'unità esterna). Al primo ciclo dell'unità nella fase il primo gradino è
+// max(minimo, stanza + scarto) arrotondato al grado sopra: 13° e 14° → 16°, 15° → 17°. Se arriva al target non ci sono gradini.
+// Si sale al gradino dopo quando la stanza arriva a `anticipo` dal gradino (19,5° col gradino a 20°); se la stanza resta ferma
+// a meno di `fascia` dal gradino per `minuti` minuti si sale lo stesso. I minuti contano solo mentre la stanza è nella fascia:
+// si azzerano se ne esce e a ogni cambio di gradino. L'ultimo gradino è il target: lì si torna al programma.
+const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fascia: 1, minuti: 45 };
 
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente all'inizio della fase
 // partono a gruppi di `unita`, dalla stanza più lontana dal target (più fredda in riscaldamento, più calda in raffrescamento).
@@ -137,17 +138,20 @@ function avanzaDifferita(coda, fase, modo, stato, ora, mano = new Set()) {
 }
 
 // Decide setpoint e stato di UNA unità in una fase 'temp'.
-// prev: stato precedente {stato:'salita'|'target'|'mant'|'gradino', dal} (null all'inizio della fase). ora: minuto assoluto
+// prev: stato precedente {stato:'salita'|'target'|'mant'|'gradino', fascia} (null all'inizio della fase). ora: minuto assoluto
 // (clock.minutoDi), serve solo ai gradini. Ritorna {stato, setpoint}; in mantenimento con "si spegne"
-// {stato:'mant', setpoint:null, spento:true}; in salita a gradini {stato:'gradino', setpoint, dal} (dal = inizio del gradino).
+// {stato:'mant', setpoint:null, spento:true}; in salita a gradini {stato:'gradino', setpoint, fascia}
+// (fascia = minuto in cui la stanza è arrivata a meno di GRADINI.fascia dal gradino, null se è più lontana).
 function decidiUnita(fase, modo, temp, prev, ora) {
   const t = fase.target, m = mantenimento(fase), G = GRADINI;
   const mant = () => m.spegni ? { stato: 'mant', setpoint: null, spento: true } : { stato: 'mant', setpoint: m.temp };
-  const gradino = (g, dal) => ({ stato: 'gradino', setpoint: g, dal });
+  // Stato di un gradino: setpoint e minuto in cui la stanza è entrata nella fascia (null se è fuori).
+  const gradino = (g, fascia) => ({ stato: 'gradino', setpoint: g, fascia });
+  const nellaFascia = (g) => temp >= g - G.fascia;
   const aGradini = fase.gradini && modo === RISC, inGradino = aGradini && prev?.stato === 'gradino';
   if (temp === null || temp === undefined) {                                   // lettura mancante: stato invariato
     if (prev?.stato === 'mant' && m) return mant();
-    if (inGradino) return gradino(prev.setpoint, prev.dal);
+    if (inGradino) return gradino(prev.setpoint, prev.fascia ?? null);
     return { stato: prev?.stato === 'gradino' ? 'salita' : prev?.stato || 'salita', setpoint: t };
   }
   if (m) {
@@ -155,13 +159,18 @@ function decidiUnita(fase, modo, temp, prev, ora) {
     const inMant = prev?.stato === 'mant' ? !tornato : raggiunto(modo, temp, m.target);
     if (inMant) return mant();                                                // il mantenimento vince anche sui gradini
   }
-  if (aGradini) {
-    const prossimo = (base, piu) => arrotonda(Math.min(t, Math.max(base, temp + piu)));
-    if (!prev && temp <= t - G.scarto) { const g = prossimo(G.minimo, G.scarto); if (g < t) return gradino(g, ora); }
-    if (inGradino) {
-      if (temp < prev.setpoint - G.anticipo && ora - prev.dal < G.minuti) return gradino(prev.setpoint, prev.dal);
-      const g = prossimo(prev.setpoint + G.passo, G.scarto - G.anticipo); if (g < t) return gradino(g, ora);
+  if (aGradini && (!prev || inGradino)) {
+    let g;
+    if (!prev) g = Math.max(G.minimo, Math.ceil(temp + G.scarto - 1e-9));    // primo ciclo: almeno `scarto` sopra la stanza
+    else {
+      g = prev.setpoint;
+      const fascia = nellaFascia(g) ? prev.fascia ?? ora : null;
+      const sale = temp >= g - G.anticipo || (fascia !== null && ora - fascia >= G.minuti);
+      if (!sale) return gradino(g, fascia);
+      g += G.passo;
+      while (temp >= g - G.anticipo && g < t) g += G.passo;                  // stanza corsa avanti: salta i gradini già raggiunti
     }
+    if (g < t) return gradino(g, nellaFascia(g) ? ora : null);
   }
   return { stato: raggiunto(modo, temp, t) ? 'target' : 'salita', setpoint: t };
 }

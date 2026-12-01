@@ -215,7 +215,7 @@ const pub = path.join(__dirname, '..', 'public');
 const impronta = crypto.createHash('sha1');
 for (const f of fs.readdirSync(pub).filter(f => fs.statSync(path.join(pub, f)).isFile()).sort()) impronta.update(f).update(fs.readFileSync(path.join(pub, f)));
 const CHART_JS = path.join(__dirname, '..', 'node_modules', 'chart.js', 'dist', 'chart.umd.js');
-impronta.update(cfg.siteName).update(fs.readFileSync(CHART_JS));
+impronta.update(cfg.siteName).update(String(units.unita.length)).update(fs.readFileSync(CHART_JS));   // nome e unità sono nella pagina in cache
 const VERSIONE = impronta.digest('hex').slice(0, 10);
 const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8').replaceAll('{{VER}}', VERSIONE).replaceAll("'{{NOME}}'", JSON.stringify(cfg.siteName));
 app.get('/sw.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').send(sw));

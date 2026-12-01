@@ -5,6 +5,13 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promi
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.pathname.startsWith('/api/') || e.request.method !== 'GET') return;
+  // File dell'app (FILES): prima la cache, così l'app si apre subito anche se il Raspberry risponde lento. La cache ha
+  // l'impronta dei file nel nome: a ogni deploy cambia sw.js e la cache si rifà (app.js ricarica la pagina una volta).
+  // Il resto: prima la rete, la cache solo se la rete non risponde.
+  if (FILES.includes(u.pathname) && u.origin === self.location.origin) {
+    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(c => c || fetch(e.request)));
+    return;
+  }
   e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
 });
 self.addEventListener('push', e => {

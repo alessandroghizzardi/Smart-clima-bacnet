@@ -9,6 +9,7 @@ const MES = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott
 // Lista «Singole unità» del grafico: quante se ne vedono a lista chiusa.
 const UNITA_CHIUSE = 4;
 
+let SALVO = false;   // salvataggio dello scenario in corso (pulsante Salva fermo)
 let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { inCorsoOggi: [], interrottiOggi: [], libereOggi: [], settimana: null }, SC = [], LOG = [];
 let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
@@ -896,7 +897,7 @@ function vWiz() {
     <div class="note">${nota}</div>`;
   }
   const foot = w.step < 4 ? `${w.step > 1 ? '<button class="cta g" data-a="wzprev">Indietro</button>' : ''}<button class="cta" style="--c:${c}" data-a="wznext">Avanti${w.step === 2 ? ` · ${w.unita.length} unità` : ''}</button>`
-    : `<button class="cta g back" data-a="wzprev" aria-label="Indietro">${I(IC.back)}</button><button class="cta" style="--c:${c}" data-a="wzsalva">Salva</button>`;
+    : `<button class="cta g back" data-a="wzprev" aria-label="Indietro">${I(IC.back)}</button><button class="cta${SALVO ? ' busy' : ''}" style="--c:${c}" data-a="wzsalva"${SALVO ? ' aria-busy="true"' : ''}>${SALVO ? 'Salvataggio…' : 'Salva'}</button>`;
   return `${wh(w.step === 1 ? (w.id ? 'Modifica scenario' : w.dup ? 'Duplica scenario' : 'Nuovo scenario') : titoli[w.step - 1], `Passo ${w.step} di 4`, '<button class="an" data-a="back">Annulla</button>')}
   <div class="stp" style="--c:${c}">${[1, 2, 3, 4].map(i => `<i class="${i <= w.step ? 'on' : ''}"></i>`).join('')}</div>${b}<div style="height:90px"></div><div class="foot">${foot}</div>`;
 }
@@ -1605,22 +1606,12 @@ const ACT = {
     SUB = { k: 'wiz' }; render(); aPosto();
   },
   // Modifica di uno scenario che è in calendario: se le nuove unità sono già usate in uno dei suoi giorni il server chiede [31].
+  // Una sola richiesta alla volta: con uno scenario in corso il server manda subito i comandi all'impianto e può metterci
+  // qualche secondo (un'unità che non risponde); intanto il pulsante è fermo e i tocchi in più non salvano di nuovo.
   async wzsalva() {
-    const w = S.wz, body = wzBody(); let r;
-    try {
-      if (w.id) r = await api('/api/scenari/' + w.id, 'PUT', w.togliDa ? { ...body, togliDa: w.togliDa } : body);
-      else { r = await api('/api/scenari', 'POST', body); w.id = r.id; w.dup = false; }
-    } catch (e) {
-      delete w.togliDa;
-      if (e.dati?.chiedi === 'conflitto_unita') { SHEET = { k: 'wzconfl', giorni: e.dati.giorni, altri: e.dati.altri, sel: 'togli' }; return render(); }
-      return toast(e.message, 'err');
-    }
-    const tolti = r.tolti || w.togliDa || []; delete w.togliDa;
-    SUB = null; TAB = 'programma'; aPosto();
-    await caricaRun();
-    try { SC = await api('/api/scenari'); } catch { /* l'elenco si riallinea al prossimo caricamento */ }
-    toast('Scenario salvato', 'ok', tolti.length === 1 ? Maiusc(`tolto ${dalG(tolti[0].giorno ?? tolti[0])}`) : tolti.length ? `Tolto da ${elencoE(tolti.map(g => GG_LUNGO[g.giorno ?? g]))}` : '');
-    render(); aPosto();
+    if (SALVO) return;
+    SALVO = true; render();
+    try { await salvaWz(); } finally { SALVO = false; if (SUB?.k === 'wiz') render(); }   // ancora nel wizard (errore o conflitto): pulsante di nuovo attivo
   },
   // notifiche
   async pushon() {
@@ -1633,6 +1624,24 @@ const ACT = {
   },
   async pushtest() { try { await api('/api/push/test', 'POST'); toast('Notifica inviata'); } catch (e) { toast(e.message, 'err'); } },
 };
+// Salvataggio del wizard (ACT.wzsalva, una richiesta alla volta).
+async function salvaWz() {
+  const w = S.wz, body = wzBody(); let r;
+  try {
+    if (w.id) r = await api('/api/scenari/' + w.id, 'PUT', w.togliDa ? { ...body, togliDa: w.togliDa } : body);
+    else { r = await api('/api/scenari', 'POST', body); w.id = r.id; w.dup = false; }
+  } catch (e) {
+    delete w.togliDa;
+    if (e.dati?.chiedi === 'conflitto_unita') { SHEET = { k: 'wzconfl', giorni: e.dati.giorni, altri: e.dati.altri, sel: 'togli' }; return; }
+    return toast(e.message, 'err');
+  }
+  const tolti = r.tolti || w.togliDa || []; delete w.togliDa;
+  SUB = null; TAB = 'programma'; aPosto();
+  await caricaRun();
+  try { SC = await api('/api/scenari'); } catch { /* l'elenco si riallinea al prossimo caricamento */ }
+  toast('Scenario salvato', 'ok', tolti.length === 1 ? Maiusc(`tolto ${dalG(tolti[0].giorno ?? tolti[0])}`) : tolti.length ? `Tolto da ${elencoE(tolti.map(g => GG_LUNGO[g.giorno ?? g]))}` : '');
+  render(); aPosto();
+}
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a && !a.classList.contains('dis') && !a.closest('.dis') && ACT[a.dataset.a]) ACT[a.dataset.a](a.dataset, a); });
 document.addEventListener('input', (e) => {
   const fk = e.target.dataset.f;

@@ -111,10 +111,13 @@ test('evita sbrinamento: stanza ferma a più di 1,5° dal gradino non sale mai, 
   assert.deepEqual(L.decidiUnita(f, 5, null, q, 244), q);                                     // lettura mancante: stesso gradino, stessa fascia
   assert.deepEqual(L.decidiUnita(f, 5, 15.2, q, 245), { stato: 'gradino', setpoint: 17, fascia: null });   // 45 minuti nella fascia: sale
   q = L.decidiUnita(f, 5, 14.3, q, 230);
-  assert.deepEqual(q, { stato: 'gradino', setpoint: 16, fascia: null });                     // esce dalla fascia: il conteggio si azzera
-  q = L.decidiUnita(f, 5, 15.1, q, 240);
-  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 280), q);                                     // 40 minuti dal rientro: resta
-  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 285).setpoint, 17);
+  assert.deepEqual(q, { stato: 'gradino', setpoint: 16, fascia: null, dentro: 30 });         // esce dalla fascia: il conteggio si ferma a 30
+  assert.deepEqual(L.decidiUnita(f, 5, 14.3, q, 300), q);                                     // fuori: i minuti non contano
+  q = L.decidiUnita(f, 5, 15.1, q, 300);
+  assert.deepEqual(q, { stato: 'gradino', setpoint: 16, fascia: 300, dentro: 30 });          // rientra: riprende da 30
+  assert.deepEqual(L.decidiUnita(f, 5, null, q, 310), q);                                     // lettura mancante: invariato
+  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 314), q);                                     // 30 + 14: resta
+  assert.deepEqual(L.decidiUnita(f, 5, 15.1, q, 315), { stato: 'gradino', setpoint: 17, fascia: null });   // 30 + 15 = 45: sale e si azzera
 });
 test('evita sbrinamento: dopo un salto la stanza che non sale più passa al gradino dopo in 45 minuti', () => {
   const f = { tipo: 'temp', target: 18, gradini: true };
@@ -123,6 +126,14 @@ test('evita sbrinamento: dopo un salto la stanza che non sale più passa al grad
   p = L.decidiUnita(f, 5, 15.5, p, 144);
   assert.equal(p.setpoint, 17);
   assert.deepEqual(L.decidiUnita(f, 5, 15.5, p, 145), { stato: 'salita', setpoint: 18 });    // 45 minuti ferma: sale (18 è il target)
+});
+test('evita sbrinamento: stanza che oscilla sul bordo della fascia sale lo stesso in 45 minuti di fascia', () => {
+  const f = { tipo: 'temp', target: 18, gradini: true };
+  let p = { stato: 'gradino', setpoint: 17, fascia: 0 };
+  for (const [ora, temp] of [[5, 15.5], [10, 15], [15, 15.5], [20, 15], [25, 15.5], [30, 14], [45, 15.5]]) p = L.decidiUnita(f, 5, temp, p, ora);
+  assert.deepEqual(p, { stato: 'gradino', setpoint: 17, fascia: 45, dentro: 20 });           // tratti nella fascia: 0–10, 15–20, 25–30
+  assert.equal(L.decidiUnita(f, 5, 15.5, p, 69).setpoint, 17);                                // 20 + 24: resta
+  assert.deepEqual(L.decidiUnita(f, 5, 15.5, p, 70), { stato: 'salita', setpoint: 18 });     // 20 + 25 = 45: sale (18 è il target)
 });
 test('evita sbrinamento: stanza a meno di 2° dal target, raffrescamento o opzione spenta → subito il target', () => {
   assert.deepEqual(L.decidiUnita({ tipo: 'temp', target: 20, gradini: true }, 5, 18, null, 0), { stato: 'salita', setpoint: 20 });

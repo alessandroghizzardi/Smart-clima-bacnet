@@ -84,7 +84,8 @@ const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.man
 // max(minimo, stanza + scarto) arrotondato al grado sopra: 13° e 14° → 16°, 15° → 17°. Se arriva al target non ci sono gradini.
 // Si sale al gradino dopo quando la stanza arriva a `anticipo` dal gradino (19,5° col gradino a 20°); se la stanza resta ferma
 // a meno di `fascia` dal gradino per `minuti` minuti si sale lo stesso. I minuti contano solo mentre la stanza è nella fascia:
-// si azzerano se ne esce e a ogni cambio di gradino. L'ultimo gradino è il target: lì si torna al programma.
+// se ne esce il conteggio si ferma (non si azzera) e riprende quando rientra, così una lettura bassa isolata (il sensore va a
+// mezzi gradi) non fa perdere l'attesa. Si azzera solo a ogni cambio di gradino. L'ultimo gradino è il target: lì si torna al programma.
 // La fascia è passo + anticipo: subito dopo un salto la stanza è proprio a quella distanza dal gradino nuovo (15,5° col gradino
 // passato da 16° a 17°), quindi i minuti partono già lì; con una fascia più stretta una stanza che non sale più resterebbe ferma.
 const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fascia: 1.5, minuti: 45 };
@@ -147,13 +148,14 @@ function avanzaDifferita(coda, fase, modo, stato, ora, mano = new Set()) {
 function decidiUnita(fase, modo, temp, prev, ora) {
   const t = fase.target, m = mantenimento(fase), G = GRADINI;
   const mant = () => m.spegni ? { stato: 'mant', setpoint: null, spento: true } : { stato: 'mant', setpoint: m.temp };
-  // Stato di un gradino: setpoint e minuto in cui la stanza è entrata nella fascia (null se è fuori).
-  const gradino = (g, fascia) => ({ stato: 'gradino', setpoint: g, fascia });
+  // Stato di un gradino: setpoint, minuto in cui la stanza è entrata nella fascia (null se è fuori) e minuti già passati
+  // nella fascia nei tratti precedenti (`dentro`, solo se > 0).
+  const gradino = (g, fascia, dentro = 0) => ({ stato: 'gradino', setpoint: g, fascia, ...(dentro > 0 ? { dentro } : {}) });
   const nellaFascia = (g) => temp >= g - G.fascia;
   const aGradini = fase.gradini && modo === RISC, inGradino = aGradini && prev?.stato === 'gradino';
   if (temp === null || temp === undefined) {                                   // lettura mancante: stato invariato
     if (prev?.stato === 'mant' && m) return mant();
-    if (inGradino) return gradino(prev.setpoint, prev.fascia ?? null);
+    if (inGradino) return gradino(prev.setpoint, prev.fascia ?? null, prev.dentro || 0);
     return { stato: prev?.stato === 'gradino' ? 'salita' : prev?.stato || 'salita', setpoint: t };
   }
   if (m) {
@@ -166,9 +168,12 @@ function decidiUnita(fase, modo, temp, prev, ora) {
     if (!prev) g = Math.max(G.minimo, Math.ceil(temp + G.scarto - 1e-9));    // primo ciclo: almeno `scarto` sopra la stanza
     else {
       g = prev.setpoint;
-      const fascia = nellaFascia(g) ? prev.fascia ?? ora : null;
-      const sale = temp >= g - G.anticipo || (fascia !== null && ora - fascia >= G.minuti);
-      if (!sale) return gradino(g, fascia);
+      const prima = prev.fascia ?? null, accumulati = prev.dentro || 0;
+      const fascia = nellaFascia(g) ? prima ?? ora : null;
+      // Uscita dalla fascia: i minuti del tratto finito restano in `dentro`; dentro la fascia si aggiungono quelli del tratto in corso.
+      const dentro = fascia === null && prima !== null ? accumulati + (ora - prima) : accumulati;
+      const sale = temp >= g - G.anticipo || dentro + (fascia !== null ? ora - fascia : 0) >= G.minuti;
+      if (!sale) return gradino(g, fascia, dentro);
       g += G.passo;
       while (temp >= g - G.anticipo && g < t) g += G.passo;                  // stanza corsa avanti: salta i gradini già raggiunti
     }

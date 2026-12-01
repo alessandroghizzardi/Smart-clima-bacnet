@@ -47,17 +47,17 @@ Interruttore «Evita sbrinamento» nell'editor della fase, sopra «Partenza diff
 **Perché:** se la fase parte con la stanza fredda e un target alto, l'unità chiede il massimo. Il compressore va ad alta frequenza, la batteria esterna gela e l'impianto fa molti sbrinamenti. Salendo a gradini il compressore spinge meno; il prezzo è che il target arriva più tardi.
 
 Regole (costanti `GRADINI` in `src/engine/logic.js`), per singola unità, a ogni ciclo, con la temperatura della sua stanza:
-1. **Quando parte:** alla prima decisione della fase per quell'unità, solo se `stanza ≤ target − 3`. Altrimenti l'unità va subito al target.
-2. **Primo gradino:** `max(16, stanza + 3)`.
-3. **Gradino dopo:** `max(gradino + 2, stanza + 2,5)`, cioè di norma 2° sopra, di più se la stanza è salita più in fretta. Si sale quando la stanza arriva a `gradino − 0,5`, oppure dopo **45 minuti** dall'inizio del gradino anche se la stanza è ferma.
-4. **Fine:** i gradini non superano mai il target. Quando il gradino sarebbe il target, l'unità torna al comportamento normale (programma e mantenimento). Nella stessa fase i gradini non ripartono, neanche per un'unità spenta a mano e riaccesa o rimasta un ciclo senza lettura: il suo stato resta nella run.
+1. **Primo gradino:** alla prima decisione della fase per quell'unità, `max(16, stanza + 2)` arrotondato al grado sopra (stanza 13° o 14° → 16°, 15° → 17°, 14,5° → 17°). Se il primo gradino arriva al target, cioè la stanza è a meno di 2° dal target, niente gradini: l'unità va subito al target.
+2. **Gradini di 1°:** si sale al gradino dopo quando la stanza arriva a `gradino − 0,5`. Se nel frattempo la stanza è corsa avanti, si saltano i gradini già superati.
+3. **Stanza ferma:** se la stanza resta **a meno di 1° dal gradino** per più di **45 minuti**, si sale comunque. I minuti contano solo dentro questa fascia: si azzerano quando la stanza ne esce e a ogni cambio di gradino. Se la stanza resta a più di 1° dal gradino, l'unità non sale: aspetta. Nello stato dell'unità il campo `fascia` è il minuto di ingresso nella fascia (`null` se fuori).
+4. **Fine:** l'ultimo gradino è il target. Quando il gradino dopo sarebbe il target, l'unità torna al comportamento normale (programma e mantenimento). Nella stessa fase i gradini non ripartono, neanche per un'unità spenta a mano e riaccesa o rimasta un ciclo senza lettura: il suo stato resta nella run.
 5. **Mantenimento:** ha la precedenza. Se durante i gradini la stanza raggiunge il target del mantenimento, l'unità passa al mantenimento come sempre.
-6. **Lettura mancante:** il gradino resta e il timer continua.
+6. **Lettura mancante:** il gradino resta e il conteggio nella fascia continua.
 7. **Cambio di fase:** lo stato delle unità si azzera, quindi i gradini possono ripartire con la fase nuova.
 
-I setpoint dei gradini sono arrotondati a 0,5 e tenuti nei limiti dell'impianto. Ogni cambio di gradino va nel registro (`Cucina gradino 18,0° (stanza 15,5°)`). Nel dettaglio dello scenario l'unità mostra il chip «Gradino 18,0°»; le fasi con l'opzione hanno il chip «Evita sbrinamento».
+I setpoint dei gradini sono gradi interi, tenuti nei limiti dell'impianto. Ogni cambio di gradino va nel registro (`Cucina gradino 17,0° (stanza 15,5°)`). Nel dettaglio dello scenario l'unità mostra il chip «Gradino 17,0°»; le fasi con l'opzione hanno il chip «Evita sbrinamento».
 
-Esempio, target 20°: stanza 13,0° → 16,0°; stanza 15,5° → 18,0°; stanza 17,5° → 20,0° (target), poi tutto come prima.
+Esempio, target 20°: stanza 13,0° → 16°; stanza 15,5° → 17°; stanza 16,5° → 18°; stanza ferma a 17,0° per più di 45 minuti → 19°; stanza 18,5° → 20° (target), poi tutto come prima.
 
 Lo stato di sbrinamento dell'unità esterna **non** è leggibile: gli oggetti BACnet `outdoor_*` del gateway valgono sempre 0. La logica usa solo la temperatura delle stanze.
 

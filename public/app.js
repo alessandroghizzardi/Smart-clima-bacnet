@@ -1794,7 +1794,13 @@ async function caricaConfig() {
 }
 (async () => {
   CFG = await caricaConfig();
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    // Dopo un deploy il service worker nuovo prende il controllo: ricarica una volta per avere subito i file nuovi
+    // (non alla prima installazione, quando prima non c'era nessun service worker).
+    const cera = !!navigator.serviceWorker.controller; let ricaricata = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (cera && !ricaricata) { ricaricata = true; location.reload(); } });
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
   const t = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; if (TABS.includes(t)) TAB = t; else if (t === 'scenari') TAB = 'programma';   // la scheda giusta già dal primo disegno
   await Promise.all([caricaStato(), caricaRun(), caricaMe()]);
   try { SC = await api('/api/scenari'); } catch {}

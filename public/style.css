@@ -406,7 +406,7 @@ body.pinv main,body.pinv #nav{display:none}
 .nx{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}.nx b{color:var(--text)}.nx svg{color:var(--c);flex:none;width:14px;height:14px}
 
 /* Caricamento all'apertura dell'app: copre la pagina finché il server non risponde (max 10 s) */
-.boot{position:fixed;inset:0;z-index:90;background:linear-gradient(160deg,var(--bgA),var(--bg) 45%,var(--bgB));color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:40px;transition:opacity .25s}.boot.via{opacity:0;pointer-events:none}
+.boot{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:40px;transition:opacity .25s}.boot.via{opacity:0;pointer-events:none}
 .boot{--lsh:0 0 0 1px rgba(255,255,255,.16),0 0 40px rgba(255,111,145,.25)}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]) .boot{--lsh:0 14px 30px rgba(30,36,50,.22)}}:root[data-theme=light] .boot{--lsh:0 14px 30px rgba(30,36,50,.22)}
 .boot .wv{position:relative;width:96px;height:96px;margin-bottom:64px}.boot .wv i{position:absolute;inset:0;border-radius:50%;border:2px solid var(--wc);opacity:0;animation:bwave 2.4s cubic-bezier(.2,.6,.35,1) infinite}.boot .wv i:nth-child(1){--wc:var(--warm)}.boot .wv i:nth-child(2){--wc:var(--m1);animation-delay:.8s}.boot .wv i:nth-child(3){--wc:var(--warm);animation-delay:1.6s}

@@ -292,6 +292,35 @@ test('spenta dal mantenimento «si spegne»: non conta come spenta a mano, si ri
   assert.equal(plant._stato()['11'].acceso, true);
 });
 
+test('spegnimento in errore (timeout) ma arrivato: al controllo dopo non conta come spenta a mano', async () => {
+  crea('M', ['11', '12'], [temp('07:00', '19:00', 20, { mant: { target: 18, spegni: true, ritorno: 16 } })], [1]);
+  plant._forza('11', 15); plant._forza('12', 15); await runner.tick();
+  const vero = plant.accendi;
+  plant.accendi = async (u, on) => { await vero(u, on); if (u === '11' && !on) throw new Error('ERR_TIMEOUT'); };   // eseguito, ma senza risposta
+  try { plant._forza('11', 18); a(LUN, '08:17'); await runner.tick(); } finally { plant.accendi = vero; }
+  assert.equal(plant._stato()['11'].acceso, false);
+  a(LUN, '08:22'); await runner.tick();
+  assert.equal(runner.situazione().inCorsoOggi[0].aMano, 0);
+  plant._forza('11', 16); a(LUN, '08:27'); await runner.tick();            // al ritorno si riaccende: è ancora nel programma
+  assert.equal(plant._stato()['11'].acceso, true);
+});
+
+test('spegnimento in errore e non arrivato: al controllo dopo si ritenta, poi una spenta a mano resta a mano', async () => {
+  crea('M', ['11'], [temp('07:00', '19:00', 20, { mant: { target: 18, spegni: true, ritorno: 16 } })], [1]);
+  plant._forza('11', 15); await runner.tick();
+  const vero = plant.accendi;
+  plant.accendi = async (u, on) => { if (!on) throw new Error('ERR_TIMEOUT'); await vero(u, on); };   // non eseguito
+  try { plant._forza('11', 18); a(LUN, '08:17'); await runner.tick(); } finally { plant.accendi = vero; }
+  assert.equal(plant._stato()['11'].acceso, true);
+  a(LUN, '08:22'); await runner.tick();                                     // ritenta e riesce
+  assert.equal(plant._stato()['11'].acceso, false);
+  plant._forza('11', 15); a(LUN, '08:27'); await runner.tick();            // ritorno: riaccesa dal programma
+  assert.equal(plant._stato()['11'].acceso, true);
+  await vero('11', false); a(LUN, '08:32'); await runner.tick();           // spenta davvero a mano
+  assert.equal(runner.situazione().inCorsoOggi[0].aMano, 1);
+  assert.equal(plant._stato()['11'].acceso, false);
+});
+
 test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al cambio di fase ripartono', async () => {
   crea('G', ['11', '12'], [temp('07:00', '12:00', 21, { gradini: true }), temp(null, '19:00', 22, { gradini: true })], [1]);
   plant._forza('11', 13); plant._forza('12', 19); await runner.tick();

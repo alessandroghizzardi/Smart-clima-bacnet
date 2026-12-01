@@ -76,13 +76,15 @@ function faseDi(r, sc, n) {
 // Senza fase (prima della prima o dopo l'ultima senza «Spegni impianto») non manda nulla: le unità restano come sono.
 // «Spegni impianto» spegne una volta all'ingresso nella fase (ritenta solo i comandi non riusciti), poi lascia stare.
 // Spenta a mano: un'unità che in questa fase era accesa e adesso risulta spenta, senza che l'abbia spenta il programma,
-// resta spenta fino al cambio di fase; se qualcuno la riaccende rientra subito nel programma.
+// resta spenta fino al cambio di fase; se qualcuno la riaccende rientra subito nel programma. Uno spegnimento del programma
+// finito in errore (timeout o altro) resta «in sospeso» (r.sospesi): se al controllo dopo l'unità risulta spenta, il comando
+// era arrivato lo stesso e non conta come spenta a mano.
 async function passoImpianto(r, sc, n, stato) {
   const i = faseDi(r, sc, n);
   const ora = clock.minutoDi(n);
   if (i !== r.fase) {
     addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`);
-    r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.unita = {};
+    r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.sospesi = []; r.unita = {};
     // Partenza differita: la coda si decide una volta sola, con lo stato letto all'inizio della fase.
     const f = sc.fasi[i];
     r.differita = f?.tipo === 'temp' ? L.codaDifferita(f, sc.modo, sc.unita, stato, ora) : null;
@@ -132,17 +134,21 @@ async function passoImpianto(r, sc, n, stato) {
   const accese = new Set(r.accese);                 // accese o spente dal programma: non contano come «a mano»
   for (const c of esito.comandi) if (c.cosa === 'power' && c.ok) { if (c.a === 'on') accese.add(c.unita); else accese.delete(c.unita); }
   r.accese = [...accese];
+  r.sospesi = esito.comandi.filter(c => c.cosa === 'power' && c.a === 'off' && !c.ok).map(c => c.unita);   // spegnimenti non confermati
   return esito;
 }
 
 // Aggiorna r.accese / r.mano con lo stato letto e ritorna le unità spente a mano (da lasciare stare).
 function aMano(r, sc, stato) {
-  const accese = new Set(r.accese || []), mano = new Set(r.mano || []);
+  const accese = new Set(r.accese || []), mano = new Set(r.mano || []), sospesi = new Set(r.sospesi || []);
   for (const u of sc.unita) {
     const s = stato[u]; if (!s) continue;
     if (s.acceso) {
       accese.add(u);
       if (mano.delete(u)) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} riaccesa a mano, rientra nel programma`);
+    } else if (accese.has(u) && sospesi.has(u)) {      // spenta dal programma: il comando dato per fallito era arrivato
+      accese.delete(u);
+      addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} risulta spenta, lo spegnimento era arrivato nonostante l'errore`);
     } else if (accese.has(u)) {
       accese.delete(u); mano.add(u);
       addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} spenta a mano, resta spenta fino al cambio di fase`);

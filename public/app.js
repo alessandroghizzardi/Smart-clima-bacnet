@@ -25,6 +25,7 @@ const IC = {
   4: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
   5: '<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
   gradini: '<path d="M4 19h4v-4h4v-4h4V7h4"/>',
+  orologio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', powerNo: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -545,7 +546,7 @@ function bannerScen(b, tap = true) {
   const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
   const testa = (st) => `<div class="bt"><span>${I(IC[b.modo])} ${MODI_LUNGO[b.modo]}</span><span class="live"><i></i>${st}</span></div>`;
   const att = `style="--c:var(--c${b.modo})"${tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button"` : ''}`, go = tap ? `<div class="go">${I(IC.chev)}</div>` : '';
-  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}${b.aMano ? `<span class="chp">${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''}</div>`;
+  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}${b.aMano ? `<span class="chp">${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''}${b.inAttesa ? `<span class="chp">${I(IC.orologio)}${b.inAttesa} in attesa</span>` : ''}</div>`;
   if (b.stato === 'in_corso') {
     const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
     return `<div class="ban${tap ? ' tap' : ''}" ${att}>${testa('In corso')}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(b.nomeFase)}</span></div>${go}</div>${chips}
@@ -617,10 +618,11 @@ function vScd() {
     const stato = run ? (i === b.fase ? 'now' : i < b.fase ? 'ok' : '') : '', dt = stato === 'ok' ? ico14('check') : p.tipo === 'off' ? ico14('power') : i + 1;
     if (p.tipo === 'off') return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>Spegni impianto</b><span class="s">alle ${inizioFase(sc, i)}</span></div>`;
     return `<div class="tp ${stato}"><span class="dt">${dt}</span><b>${esc(p.nome)}</b><span class="s">${inizioFase(sc, i)} → ${p.fino} · ${etichettaFase(sc.modo, p)}${ventFase(p) ? ` · vent. ${ventFase(p)}` : ''}</span>
-      <div class="chs">${stato === 'now' ? '<span class="chp c">In corso</span>' : ''}${gradChip(p, sc.modo)}${mantChip(p, true)}</div></div>`;
+      <div class="chs">${stato === 'now' ? '<span class="chp c">In corso</span>' : ''}${gradChip(p, sc.modo)}${mantChip(p, true)}${diffChip(p)}</div></div>`;
   }).join('');
   const ban = run ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>Dalle ${b.dalle}</span></div>
       <div class="bn"><div><b>${b.fase + 1} · ${esc(b.nomeFase)}</b><span>${etichettaFase(sc.modo, f)} · fino alle ${b.finoAlle}</span></div></div>
+      ${b.inAttesa && b.prossimoGruppo != null ? `<div class="nx">${I(IC.orologio)}Prossimo gruppo entro <b>${durataMin(b.prossimoGruppo)}</b></div>` : ''}
       <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div></div>`
     : b ? bannerScen(b, false) : '';
   const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
@@ -631,6 +633,7 @@ function vScd() {
     const u = run && b.unita.find(x => x.id === id), s = STATO[id];
     if (u?.aMano) return '<span class="chp">A mano</span>';
     if (run && f.tipo === 'off') return '<span class="chp">Spenta</span>';
+    if (u?.attesa) return `<span class="chp o">${I(IC.orologio)}In attesa · gruppo ${u.attesa}</span>`;
     if (u?.stato === 'gradino') return `<span class="chp">${I(IC.gradini)}Gradino ${fmt(u.setpoint)}°</span>`;
     if (u?.stato === 'mant') return `<span class="chp">${u.spento ? 'Spenta' : `Mant. ${fmt(u.setpoint)}°`}</span>`;
     if (run) return `<span class="chp c">${f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(u?.setpoint ?? f.target)}°` : etichettaFase(sc.modo, f)}</span>`;
@@ -866,14 +869,14 @@ function vWiz() {
     b = `<div class="note" style="margin:0 4px 12px">Le fasi descrivono una giornata di 24 ore che si ripete: la prima parte all’ora che scegli, ogni altra quando finisce la precedente.</div>
     ${barraGiorno(w, c)}
     <div class="lb">Fasi</div>
-    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · oltre le 24' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${gradChip(f, w.modo)}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
+    ${w.fasi.map((f, i) => f.tipo === 'off' ? spegni(f, i) : `<div class="ph" style="--c:${c}" data-fi="${i}">${mov ? grip(i, true) : ''}<span class="nn">${i + 1}</span><div class="pb"><b>${esc(f.nome)}</b><span>${wzInizio(w, i)} → ${f.fino}${giornoDopo(wzInizio(w, i), f.fino) ? ' · oltre le 24' : ''}</span><div class="chs"><span class="chp c">${etichettaFase(w.modo, f)}</span>${ventFase(f) ? `<span class="chp">Vent. ${ventFase(f)}</span>` : ''}${gradChip(f, w.modo)}${diffChip(f)}${mantChip(f)}${f.oscillazione ? '<span class="chp">Su–giù</span>' : ''}</div></div><button class="ed" data-a="wzed" data-i="${i}" aria-label="Modifica">${I(IC.edit)}</button>${del(i, mov)}</div>`).join('')}
     <button class="add" style="--c:${c}" data-a="wzadd">${I(IC.plus)}Aggiungi fase</button>`;
   } else {
     const sc = w.id && SC.find(s => s.id === w.id), nota = sc && sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}.` : 'Lo scenario si salva senza giorni. Per farlo girare tocca le sue caselle nel calendario, in Programma.';
     b = `<div class="panel" style="--c:${c}"><div class="sc2" style="--c:${c};border:0;padding:0;margin:0;cursor:default"><div class="ico">${I(IC[w.modo])}</div><div><b style="font-size:19px">${esc(w.nome || 'Senza nome')}</b><span>${MODI_LUNGO[w.modo]} · dalle ${w.fasi[0].inizio} · ${w.fasi.length} ${w.fasi.length === 1 ? 'fase' : 'fasi'}</span></div><button class="ed" data-a="wzstep" data-s="1" aria-label="Modifica">${I(IC.edit)}</button></div>
     <div class="lb" style="margin:16px 0 6px">Impianti</div><div style="font-size:14px;font-weight:600">${esc(nomeGruppoDi(w.unita))} · ${w.unita.length} unità</div>
     <div class="lb" style="margin:14px 0 6px">Fasi</div>
-    <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${ventFase(f) ? ` · vent. ${ventFase(f)}` : ''}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
+    <div class="tl" style="margin-top:6px">${w.fasi.map((f, i) => f.tipo === 'off' ? `<div class="tp"><span class="dt">${I(IC.power).replace('<svg', '<svg style="width:14px;height:14px"')}</span><b>${wzInizio(w, i)}</b><span class="s">Spegni impianto</span></div>` : `<div class="tp"><span class="dt">${i + 1}</span><b>${wzInizio(w, i)} → ${f.fino}</b><span class="s">${etichettaFase(w.modo, f)}${ventFase(f) ? ` · vent. ${ventFase(f)}` : ''}${f.mant ? ` · arriva a ${fmt(f.mant.target)}° → ${f.mant.spegni ? 'spenta' : `mantenimento ${fmt(f.mant.temp)}°`} fino a ${fmt(f.mant.ritorno)}°` : ''}${f.differita ? ` · ${f.differita.unita} unità ogni ${f.differita.minuti} min` : ''}${f.oscillazione ? ' · su–giù' : ''}</span></div>`).join('')}</div></div>
     <div class="note">${nota}</div>`;
   }
   const foot = w.step < 4 ? `${w.step > 1 ? '<button class="cta g" data-a="wzprev">Indietro</button>' : ''}<button class="cta" style="--c:${c}" data-a="wznext">Avanti${w.step === 2 ? ` · ${w.unita.length} unità` : ''}</button>`
@@ -915,6 +918,25 @@ function gradPannello(t, c) {                  // esempio con i numeri della fas
     <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Ogni gradino dura finché la stanza non arriva a mezzo grado sotto, al massimo 45 minuti.</div></div>
   <div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
     <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 3° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza non sale, dopo 45 minuti passa comunque al gradino dopo. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
+}
+// «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente partono a gruppi
+// (regole in logic.codaDifferita / avanzaDifferita). Slider 5–60 minuti a passi di 5; da 1 alle unità dell'impianto alla volta.
+const DIFF = { minuti: 30, unita: 3, min: 5, max: 60, passo: 5, tacche: [5, 15, 30, 45, 60] };
+const diffChip = (f) => !NO_T[f.tipo] && f.differita ? `<span class="chp">${I(IC.orologio)}Partenza differita · ${f.differita.unita} ogni ${f.differita.minuti} min</span>` : '';
+const durataMin = (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+const pdPerc = (v) => `${((v - DIFF.min) / (DIFF.max - DIFF.min) * 100).toFixed(2)}%`;
+function pdCalcolo(d, n) {                       // riga calcolata sulle unità dello scenario
+  const g = Math.ceil(n / d.unita), u = n === 1 ? '1 unità' : `${n} unità`;
+  return n <= d.unita ? `Con ${u}: partono tutte insieme` : `Con ${u}: <b>${g} gruppi</b>, l’ultimo parte entro ${durataMin((g - 1) * d.minuti)}`;
+}
+function diffPannello(d, c) {
+  const max = CFG.unita.length;
+  return `<div class="pd-sep"></div><div class="pd-hd"><small>Avvia nuove unità ogni</small><b data-pd="v">${d.minuti}<span>min</span></b></div>
+    <div class="pd-sl" style="--p:${pdPerc(d.minuti)}"><input type="range" data-pd="minuti" min="${DIFF.min}" max="${DIFF.max}" step="${DIFF.passo}" value="${d.minuti}" aria-label="Avvia nuove unità ogni, in minuti"></div>
+    <div class="pd-tk">${DIFF.tacche.map(t => `<span style="left:${pdPerc(t)}"${t === d.minuti ? ' class="on"' : ''}>${t}</span>`).join('')}</div>
+    <div class="pd-sep"></div><div class="pd-n"><div><b>Avvia ${d.unita} unità alla volta</b><small>Da 1 a ${max}, le unità dell’impianto</small></div>
+      <div class="bst"><button data-a="pdn" data-d="-1"${d.unita <= 1 ? ' class="dis" disabled' : ''} aria-label="Una unità in meno">${I(IC.minus)}</button><b>${d.unita}</b><button data-a="pdn" data-d="1"${d.unita >= max ? ' class="dis" disabled' : ''} aria-label="Una unità in più">${I(IC.plus)}</button></div></div>
+    <div class="pd-sep"></div><div class="pd-calc" data-pd="calc">${I(IC.orologio)}<span>${pdCalcolo(d, S.wz.unita.length)}</span></div>`;
 }
 // Mantieni temperatura: tre soglie per fase (per singola unità). Riscaldamento: ritorno < target del mantenimento; raffrescamento: specchiato.
 // Con "si spegne" (mant.spegni) l'unità si spegne invece di tenere un setpoint, e si riaccende al ritorno.
@@ -987,7 +1009,8 @@ function vFase() {
   <div class="lb">Ventilatore</div>${seg(Object.entries(VENT), p.ventola ?? 4, 'phvent')}
   <div class="lb">Oscillazione</div>${oscSeg(!!p.oscillazione, 'phosc')}
   <div class="lb">Opzionale</div>${risc ? `<div class="row" style="--c:${c}"><div><b>Evita sbrinamento</b><span>Se all’inizio della fase la stanza è fredda, l’unità sale a gradini fino al target invece di partire al massimo. Il compressore spinge meno e l’unità esterna fa meno sbrinamenti.</span></div><button class="sw ${p.gradini ? 'on' : ''}" data-a="phgrad" aria-label="Evita sbrinamento"></button></div>
-  ${p.gradini ? gradPannello(p.target, c) : ''}` : ''}<div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
+  ${p.gradini ? gradPannello(p.target, c) : ''}` : ''}<div class="panel pd" style="--c:${c}"><div class="pd-t"><div><b>Partenza differita</b><span>Le unità non partono tutte insieme ma a gruppi, dalla stanza più ${risc ? 'fredda' : 'calda'}. Il gruppo dopo parte allo scadere del tempo, o prima se le stanze del gruppo precedente sono già ${risc ? 'salite' : 'scese'} di 1°. Le unità già accese passano subito alla fase.</span></div><button class="sw ${p.differita ? 'on' : ''}" data-a="phdiff" aria-label="Partenza differita"></button></div>${p.differita ? diffPannello(p.differita, c) : ''}</div>
+  <div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
   ${p.mant ? mantPannello(p, risc, c) : ''}
   ${nTemp > 1 && !nuova ? `<button class="cta bad" data-a="phdel">Elimina fase</button>` : ''}<div style="height:90px"></div>
   <div class="foot"><button class="cta" style="--c:${c}" data-a="phsalva">Salva fase</button></div>`;
@@ -997,7 +1020,7 @@ function wzBody() {
     if (p.tipo === 'off') return { tipo: 'off' };
     if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino }; if (i === 0) v.inizio = p.inizio; return v; }
     const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
-    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.mant) o.mant = { ...p.mant }; return o;
+    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.mant) o.mant = { ...p.mant }; return o;
   });
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, unita: w.unita, fasi: f };
 }
@@ -1538,6 +1561,8 @@ const ACT = {
   phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
   phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d), LIMSC()); render(); },
   phgrad() { S.ph.gradini = !S.ph.gradini; render(); },
+  phdiff() { const p = S.ph; if (p.differita) delete p.differita; else p.differita = { minuti: DIFF.minuti, unita: Math.min(DIFF.unita, CFG.unita.length) }; render(); },
+  pdn(d) { const x = S.ph.differita; x.unita = Math.min(CFG.unita.length, Math.max(1, x.unita + Number(d.d))); render(); },
   phmant() { const p = S.ph; p.mant = p.mant ? null : mantIniziale(p.target, S.wz.modo === 5); render(); },
   mttarget(d) { S.ph.mant.target = clamp(S.ph.mant.target + Number(d.d), SOG()); render(); },
   mttemp(d) { S.ph.mant.temp = clamp(S.ph.mant.temp + Number(d.d), LIMSC()); render(); },
@@ -1555,7 +1580,7 @@ const ACT = {
       if (!p.fino) return toast('Scegli l\'ora di fine', 'warn');
       if (i === 0 && !p.inizio) return toast('Scegli l\'ora di inizio', 'warn');
       if (!NO_T[p.tipo] && p.mant) { const e = mantErrore(p, w.modo === 5); if (e) return toast(e, 'warn'); }
-      const o = { ...p }; if (NO_T[o.tipo]) { delete o.target; delete o.mant; delete o.oscillazione; delete o.ventola; } if (i > 0) delete o.inizio; if (!o.mant) delete o.mant;
+      const o = { ...p }; if (NO_T[o.tipo]) { delete o.target; delete o.mant; delete o.oscillazione; delete o.ventola; delete o.differita; } if (i > 0) delete o.inizio; if (!o.mant) delete o.mant;
       if (nuova) { const k = w.fasi.findIndex(f => f.tipo === 'off'); w.fasi.splice(k < 0 ? w.fasi.length : k, 0, o); } else w.fasi[i] = o;
     }
     SUB = { k: 'wiz' }; render(); aPosto();
@@ -1598,6 +1623,14 @@ document.addEventListener('input', (e) => {
     f[k] = e.target.value; const c = document.querySelector(`[data-conta="${k}"]`); if (c) c.textContent = f[k].length ? `${f[k].length} di 8` : '';
     if (f.err?.campo === k) { f.err = null; e.target.closest('.pf')?.classList.remove('err'); e.target.closest('.pf')?.nextElementSibling?.matches('.hint.err') && e.target.closest('.pf').nextElementSibling.remove(); }
     if (o === 'ON' && k === 'data') render();
+    return;
+  }
+  if (e.target.dataset.pd === 'minuti' && S.ph?.differita) {     // slider della partenza differita: aggiorna sul posto (il dito resta sul cursore)
+    const d = S.ph.differita, v = Number(e.target.value); d.minuti = v;
+    e.target.parentElement.style.setProperty('--p', pdPerc(v));
+    document.querySelector('[data-pd="v"]').innerHTML = `${v}<span>min</span>`;
+    document.querySelectorAll('.pd-tk span').forEach(t => t.classList.toggle('on', Number(t.textContent) === v));
+    document.querySelector('[data-pd="calc"] span').innerHTML = pdCalcolo(d, S.wz.unita.length);
     return;
   }
   if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; });

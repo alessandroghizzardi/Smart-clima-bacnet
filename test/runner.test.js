@@ -309,6 +309,49 @@ test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al camb
   assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'gradino');
 });
 
+test('partenza differita: gruppi dalla stanza più fredda, il dopo per tempo o salita, accese subito, gradini dalla partenza', async () => {
+  const sette = ['11', '12', '13', '14', '15', '16', '17'];
+  crea('D', sette, [temp('07:00', '12:00', 20, { gradini: true, differita: { minuti: 30, unita: 3 } }), temp(null, '19:00', 20, { differita: { minuti: 15, unita: 3 } })], [1]);
+  [15, 13, 17, 14, 16, 12, 18].forEach((t, k) => plant._forza(sette[k], t));
+  await plant.accendi('17', true);                                                           // già accesa: passa subito alla fase
+  await runner.tick();
+  const accese = () => sette.filter(u => plant._stato()[u].acceso);
+  assert.deepEqual(accese(), ['12', '14', '16', '17']);                                       // gruppo 1: 16 (12°), 12 (13°), 14 (14°)
+  assert.equal(plant._stato()['16'].setpoint, 16);                                            // gradini insieme alla differita
+  let b = runner.situazione().inCorsoOggi[0];
+  assert.deepEqual([b.inAttesa, b.prossimoGruppo], [3, 30]);
+  assert.deepEqual(b.unita.filter(u => u.attesa).map(u => [u.id, u.attesa]), [['11', 2], ['13', 2], ['15', 2]]);
+  assert.equal(b.unita.find(u => u.id === '11').stato, undefined);                           // in attesa: nessuno stato
+  svuota(); a(LUN, '08:32'); await runner.tick();
+  assert.deepEqual(inviati, []);                                                              // 20 minuti, stanze ferme: nessun comando
+  assert.equal(runner.situazione().inCorsoOggi[0].prossimoGruppo, 10);
+  a(LUN, '08:42'); await runner.tick();                                                       // 30 minuti: parte il gruppo 2
+  assert.deepEqual(accese(), sette);
+  assert.equal(plant._stato()['11'].setpoint, 18);                                            // stanza a 15°: primo gradino da adesso
+  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').dal, clock.minutoDi(ora));
+  b = runner.situazione().inCorsoOggi[0];
+  assert.deepEqual([b.inAttesa, b.prossimoGruppo], [0, null]);
+  const log = db.prepare("SELECT testo FROM log WHERE testo LIKE '%gruppo%' ORDER BY rowid").all().map(r => r.testo);
+  assert.match(log.at(-2), /6 unità in 2 gruppi · parte il gruppo 1/);
+  assert.match(log.at(-1), /parte il gruppo 2 di 2 \(.*\) · passati 30 minuti/);
+});
+
+test('partenza differita: salita di 1° anticipa il gruppo; accesa durante l\'attesa entra; al cambio di fase la coda si rifà', async () => {
+  crea('D', ['11', '12', '13'], [temp('07:00', '12:00', 21, { differita: { minuti: 60, unita: 1 } }), temp(null, '19:00', 21, { differita: { minuti: 60, unita: 1 } })], [1]);
+  plant._forza('11', 14); plant._forza('12', 15); plant._forza('13', 16);
+  await runner.tick();
+  assert.deepEqual(['11', '12', '13'].map(u => plant._stato()[u].acceso), [true, false, false]);
+  plant._forza('11', 15); a(LUN, '08:17'); await runner.tick();                              // 11 salita di 1°: parte 12
+  assert.deepEqual(['11', '12', '13'].map(u => plant._stato()[u].acceso), [true, true, false]);
+  await plant.accendi('13', true); await plant.imposta('13', 25); a(LUN, '08:22'); await runner.tick();   // accesa dall'app: passa alla fase
+  assert.equal(plant._stato()['13'].setpoint, 21);
+  assert.equal(runner.situazione().inCorsoOggi[0].inAttesa, 0);
+  for (const u of ['11', '12']) await plant.accendi(u, false);
+  a(LUN, '12:00'); await runner.tick();                                                       // fase 2: in coda le spente (11, 12), 13 subito
+  assert.deepEqual(['11', '12', '13'].map(u => plant._stato()[u].acceso), [true, false, true]);
+  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '12').attesa, 2);
+});
+
 test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le unità come sono', async () => {
   const id = crea('S', ['11'], [temp('07:00', '19:00', 20), { tipo: 'off' }], [1]);
   await runner.tick();

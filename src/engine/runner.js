@@ -79,7 +79,15 @@ function faseDi(r, sc, n) {
 // resta spenta fino al cambio di fase; se qualcuno la riaccende rientra subito nel programma.
 async function passoImpianto(r, sc, n, stato) {
   const i = faseDi(r, sc, n);
-  if (i !== r.fase) { addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`); r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.unita = {}; }
+  const ora = clock.minutoDi(n);
+  if (i !== r.fase) {
+    addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`);
+    r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.unita = {};
+    // Partenza differita: la coda si decide una volta sola, con lo stato letto all'inizio della fase.
+    const f = sc.fasi[i];
+    r.differita = f?.tipo === 'temp' ? L.codaDifferita(f, sc.modo, sc.unita, stato, ora) : null;
+    if (r.differita) addLog('comando', `scenario "${sc.nome}": partenza differita, ${r.differita.gruppi.flat().length} unità in ${r.differita.gruppi.length} gruppi · parte il gruppo 1 (${r.differita.gruppi[0].map(nomeUnita).join(', ')})`);
+  }
   r.ultimo_controllo = Date.now();
   if (i === -1) { r.unita = {}; return { comandi: [] }; }
   const fase = sc.fasi[i], piano = {};
@@ -95,8 +103,17 @@ async function passoImpianto(r, sc, n, stato) {
     for (const u of sc.unita) if (stato[u] && !mano.has(u)) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
     r.unita = {};
   } else {
-    const nuoveUnita = {}, ora = clock.minutoDi(n);
+    if (!fase.differita) r.differita = null;          // opzione tolta a fase in corso: partono tutte
+    else if (r.differita) {
+      const a = L.avanzaDifferita(r.differita, fase, sc.modo, stato, ora, mano);
+      for (const u of a.uscite) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} accesa durante l'attesa, passa subito alla fase`);
+      if (a.partito) { const p = a.partito, prima = p.gruppo - 1;
+        addLog('comando', `scenario "${sc.nome}": parte il gruppo ${p.gruppo} di ${p.di} (${p.unita.map(nomeUnita).join(', ')}) · ${p.motivo === 'salita' ? `stanze del gruppo ${prima} ${sc.modo === L.RISC ? 'salite' : 'scese'} di ${L.DIFFERITA.salita}°` : `passati ${fase.differita.minuti} minuti`}`); }
+      r.differita = L.ultimoGruppo(a.coda) ? null : a.coda;   // partito l'ultimo gruppo: nessuno aspetta più
+    }
+    const nuoveUnita = {};
     for (const u of sc.unita) {
+      if (L.inAttesa(r.differita, u)) continue;       // in attesa del suo gruppo: nessun comando e nessuno stato (i gradini partono quando parte)
       const s = stato[u], prev = r.unita?.[u];
       if (!s || mano.has(u)) { if (prev) nuoveUnita[u] = prev; continue; }   // saltata: tiene il suo stato (i gradini non ripartono)
       const d = L.decidiUnita(fase, sc.modo, s.temp, prev, ora);
@@ -311,9 +328,14 @@ const salta = (id, fase) => esclusivo(async () => {
 // Banner di uno scenario di oggi (vedi situazione).
 function banner(sc, r, n) {
   const min = L.minuti(n.ora), c = L.confini(sc);
-  const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}), ...(r?.mano?.includes(id) ? { aMano: true } : {}) }));
+  const coda = r?.differita || null, att = (id) => L.gruppoInAttesa(coda, id);
+  const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}), ...(r?.mano?.includes(id) ? { aMano: true } : {}), ...(att(id) ? { attesa: att(id) } : {}) }));
+  const inAttesa = unita.filter(u => u.attesa).length, fd = r && sc.fasi[r.fase]?.differita;
+  // Minuti al prossimo gruppo della partenza differita (al più tardi: può partire prima se le stanze salgono).
+  const prossimoGruppo = inAttesa && fd ? Math.max(0, fd.minuti - (clock.minutoDi(n) - coda.dal)) : null;
   const base = { scenario_id: sc.id, nome: sc.nome, modo: sc.modo, zona: sc.gruppo, nFasi: sc.fasi.length, nUnita: sc.unita.length,
     unita, inMantenimento: unita.filter(u => u.stato === 'mant' && !u.aMano).length, spente: unita.filter(u => u.spento && !u.aMano).length, aMano: unita.filter(u => u.aMano).length,
+    inAttesa, prossimoGruppo,
     ultimo_controllo: r?.ultimo_controllo || null, avviato: r?.avviato || null };
   const i = r ? r.fase : -1;
   if (i >= 0 && i < sc.fasi.length) {

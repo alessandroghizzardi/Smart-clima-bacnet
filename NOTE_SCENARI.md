@@ -42,7 +42,7 @@ Due tipi di valori:
 Coerenza (validata da app e server): riscaldamento mantenimento ≤ ritorno < target; raffreddamento target < ritorno ≤ mantenimento. Con «si spegne» il mantenimento non serve. Il target **può stare prima** della temperatura della fase (fase 20 °C, mantenimento da 19,5 °C: l'unità si ferma in anticipo). Solo per Raffreddamento e Riscaldamento. Gli scenari salvati col vecchio formato (Spinta iniziale / Mantenimento con soglia) vanno riaperti e salvati di nuovo: il vecchio mantenimento viene ignorato.
 
 ## Evita sbrinamento (opzionale, per fase, solo riscaldamento)
-Interruttore «Evita sbrinamento» nell'editor della fase, sopra «Mantieni temperatura»; nelle fasi è il campo `gradini: true` (JSON delle fasi, nessuna migrazione). Esiste solo in riscaldamento: negli altri modi il server lo scarta senza errore. Le fasi salvate prima non lo hanno.
+Interruttore «Evita sbrinamento» nell'editor della fase, sopra «Partenza differita» e «Mantieni temperatura»; nelle fasi è il campo `gradini: true` (JSON delle fasi, nessuna migrazione). Esiste solo in riscaldamento: negli altri modi il server lo scarta senza errore. Le fasi salvate prima non lo hanno.
 
 **Perché:** se la fase parte con la stanza fredda e un target alto, l'unità chiede il massimo. Il compressore va ad alta frequenza, la batteria esterna gela e l'impianto fa molti sbrinamenti. Salendo a gradini il compressore spinge meno; il prezzo è che il target arriva più tardi.
 
@@ -60,6 +60,24 @@ I setpoint dei gradini sono arrotondati a 0,5 e tenuti nei limiti dell'impianto.
 Esempio, target 20°: stanza 13,0° → 16,0°; stanza 15,5° → 18,0°; stanza 17,5° → 20,0° (target), poi tutto come prima.
 
 Lo stato di sbrinamento dell'unità esterna **non** è leggibile: gli oggetti BACnet `outdoor_*` del gateway valgono sempre 0. La logica usa solo la temperatura delle stanze.
+
+## Partenza differita (opzionale, per fase, riscaldamento e raffreddamento)
+Sezione «Partenza differita» nell'editor della fase, tra «Evita sbrinamento» e «Mantieni temperatura»; nelle fasi è il campo `differita: {minuti, unita}` (JSON delle fasi, nessuna migrazione). Solo in riscaldamento e raffreddamento: negli altri modi il server lo scarta senza errore. È indipendente da «Evita sbrinamento» e si può accendere insieme.
+
+**Perché:** non chiedere il massimo a tutte le unità nello stesso momento, per avere meno carico sulle unità esterne e sulla linea elettrica.
+
+Controlli: **«Avvia nuove unità ogni»** da 5 a 60 minuti a passi di 5 (predefinito 30) e **«Avvia N unità alla volta»** da 1 al numero di unità dell'impianto (predefinito 3). Sotto, una riga calcolata sulle unità dello scenario: «Con 7 unità: **3 gruppi**, l'ultimo parte entro 1 h», oppure «partono tutte insieme».
+
+Regole (funzioni `codaDifferita` e `avanzaDifferita` in `src/engine/logic.js`):
+1. **Coda:** si calcola una volta, al primo ciclo della fase. Ci entrano le unità dello scenario **spente** in quel momento; quelle già accese passano subito alla fase. Se le spente sono al massimo `unita`, non serve coda.
+2. **Ordine:** in riscaldamento dalla stanza più fredda, in raffreddamento dalla più calda; a parità l'ordine dello scenario; le unità senza lettura vanno in fondo.
+3. **Gruppi** di `unita` unità. Il gruppo 1 parte subito.
+4. **Gruppo dopo:** parte quando sono passati `minuti` dalla partenza del gruppo prima, oppure prima se tutte le stanze del gruppo prima sono **salite di 1°** (raffreddamento: **scese di 1°**) o hanno raggiunto il target. Un'unità senza lettura non conta come arrivata (resta il timer); un'unità spenta a mano conta come arrivata. Al massimo un gruppo per ciclo.
+5. **Unità in attesa:** il programma non le accende e non le comanda. Se qualcuno la accende durante l'attesa, esce dalla coda e passa subito alla fase.
+6. **Con «Evita sbrinamento»:** un'unità in attesa non ha stato, quindi quando parte i gradini si valutano con la stanza di quel momento.
+7. **Cambio di fase:** la coda si azzera e, se la fase nuova ha l'opzione, si ricalcola. La coda è nella run, quindi sopravvive al riavvio del server.
+
+Registro: una riga quando si crea la coda e una per ogni gruppo che parte (`parte il gruppo 2 di 3 (…) · stanze del gruppo 1 salite di 1°`, oppure `· passati 30 minuti`). Nel dettaglio dello scenario il banner della fase mostra «Prossimo gruppo entro 18 min» e le unità in attesa il chip «In attesa · gruppo 2»; in Stato il banner dello scenario ha il chip «N in attesa»; le fasi con l'opzione hanno il chip «Partenza differita · 3 ogni 30 min».
 
 ## Notifiche
 Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvisi.js`, invio in `runner.js`); toccandole si apre lo scenario.

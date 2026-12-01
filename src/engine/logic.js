@@ -86,6 +86,56 @@ const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.man
 // di più se la stanza è salita più in fretta. Sempre ≤ target; arrivati al target si torna al programma.
 const GRADINI = { scarto: 3, minimo: 16, passo: 2, anticipo: 0.5, minuti: 45 };
 
+// «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente all'inizio della fase
+// partono a gruppi di `unita`, dalla stanza più lontana dal target (più fredda in riscaldamento, più calda in raffrescamento).
+// Il gruppo dopo parte dopo `minuti` dalla partenza del gruppo prima, o prima se ogni stanza di quel gruppo ha fatto `salita` gradi
+// verso il target (o lo ha raggiunto). Le unità già accese passano subito alla fase. Indipendente dai gradini: un'unità in attesa
+// non ha stato, quindi quando parte è il suo primo ciclo (prev = null) e i gradini partono da lì.
+const DIFFERITA = { minuti: 30, unita: 3, salita: 1, min: 5, max: 60, passo: 5 };
+const tempDi = (stato, u) => { const t = stato?.[u]?.temp; return t === null || t === undefined || !Number.isFinite(Number(t)) ? null : Number(t); };
+const basi = (ids, stato) => Object.fromEntries(ids.map(u => [u, tempDi(stato, u)]));
+
+// Coda al primo ciclo della fase: {gruppi: [[id,…],…], corrente, dal, base: {id: temp alla partenza del gruppo}},
+// oppure null se non serve (opzione spenta o tutte le unità spente stanno in un gruppo). `ora`: minuto assoluto (clock.minutoDi).
+// In coda vanno le unità spente o non lette; prima quelle con lettura, dalla più lontana dal target; a parità l'ordine di `unita`.
+function codaDifferita(fase, modo, unita, stato, ora) {
+  const d = fase.differita; if (!d) return null;
+  const ferme = unita.filter(u => !stato?.[u]?.acceso);
+  if (ferme.length <= d.unita) return null;
+  const verso = modo === RISC ? 1 : -1, t = (u) => tempDi(stato, u);
+  const ord = [...ferme].sort((a, b) => (t(a) === null) - (t(b) === null) || (t(a) === null ? 0 : verso * (t(a) - t(b))));
+  const gruppi = [];
+  for (let k = 0; k < ord.length; k += d.unita) gruppi.push(ord.slice(k, k + d.unita));
+  return { gruppi, corrente: 0, dal: ora, base: basi(gruppi[0], stato) };
+}
+// Gruppo (da 1) in cui l'unità aspetta, 0 se non aspetta.
+const gruppoInAttesa = (coda, u) => { if (!coda) return 0; const k = coda.gruppi.findIndex((g, i) => i > coda.corrente && g.includes(u)); return k + 1; };
+const inAttesa = (coda, u) => gruppoInAttesa(coda, u) > 0;
+const ultimoGruppo = (coda) => !coda || coda.corrente >= coda.gruppi.length - 1;
+
+// Cicli dopo il primo. Ritorna {coda, uscite, partito}: `uscite` sono le unità in attesa che qualcuno ha acceso (passano subito
+// alla fase), `partito` = {gruppo (da 1), di, unita, motivo: 'salita'|'tempo'} se è partito un gruppo. Una stanza senza lettura
+// non è «arrivata» (vale solo il timer); un'unità spenta a mano (`mano`) sì. Al più un gruppo per ciclo.
+function avanzaDifferita(coda, fase, modo, stato, ora, mano = new Set()) {
+  if (!coda) return { coda: null, uscite: [], partito: null };
+  const c = { ...coda, base: { ...coda.base } }, uscite = [];
+  c.gruppi = coda.gruppi.map((g, i) => i <= coda.corrente ? g : g.filter(u => { if (stato?.[u]?.acceso) { uscite.push(u); return false; } return true; }))
+    .filter((g, i) => i <= coda.corrente || g.length);
+  if (ultimoGruppo(c)) return { coda: c, uscite, partito: null };
+  const arrivata = (u) => {
+    if (mano.has(u)) return true;
+    const t = tempDi(stato, u), b = c.base[u];
+    if (t === null) return false;
+    if (raggiunto(modo, t, fase.target)) return true;
+    return b !== null && b !== undefined && (modo === RISC ? t >= b + DIFFERITA.salita : t <= b - DIFFERITA.salita);
+  };
+  const tempo = ora - c.dal >= fase.differita.minuti, salita = c.gruppi[c.corrente].every(arrivata);
+  if (!tempo && !salita) return { coda: c, uscite, partito: null };
+  c.corrente += 1; c.dal = ora;
+  const g = c.gruppi[c.corrente]; Object.assign(c.base, basi(g, stato));
+  return { coda: c, uscite, partito: { gruppo: c.corrente + 1, di: c.gruppi.length, unita: g, motivo: salita ? 'salita' : 'tempo' } };
+}
+
 // Decide setpoint e stato di UNA unità in una fase 'temp'.
 // prev: stato precedente {stato:'salita'|'target'|'mant'|'gradino', dal} (null all'inizio della fase). ora: minuto assoluto
 // (clock.minutoDi), serve solo ai gradini. Ritorna {stato, setpoint}; in mantenimento con "si spegne"
@@ -156,6 +206,12 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       o.ventola = f.ventola;
     }
     if (f.gradini && modo === RISC) o.gradini = true;        // «Evita sbrinamento»: solo riscaldamento, negli altri modi si scarta
+    if (f.differita) {                                       // «Partenza differita»: riscaldamento e raffrescamento (le sole fasi a temperatura)
+      const D = DIFFERITA, min = Number(f.differita.minuti), n = Number(f.differita.unita), max = Object.keys(unitaNote).length;
+      if (!Number.isInteger(min) || min < D.min || min > D.max || min % D.passo) throw nonValido(`Fase ${i + 1}: l'intervallo della partenza differita va da ${D.min} a ${D.max} minuti, a passi di ${D.passo}`);
+      if (!Number.isInteger(n) || n < 1 || n > max) throw nonValido(`Fase ${i + 1}: le unità da avviare alla volta vanno da 1 a ${max}`);
+      o.differita = { minuti: min, unita: n };
+    }
     if (f.mant) {
       const spegni = !!f.mant.spegni;                                                   // "si spegne": nessun setpoint di mantenimento
       // target e ritorno sono soglie (10–30 °C); temp è un setpoint (limiti dell'impianto). Il target può anche
@@ -174,4 +230,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { GRADINI, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { GRADINI, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

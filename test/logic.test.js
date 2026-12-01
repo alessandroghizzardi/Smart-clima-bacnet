@@ -211,3 +211,80 @@ test('limitiDi: intersezione con i limiti dell\'app, valori assurdi ignorati', (
   assert.deepEqual(L.limitiDi({ 11: { tmin: 0, tmax: 99 } }, ['11'], base), base);               // fuori scala
   assert.deepEqual(L.limitiDi({ 11: { tmin: 16, tmax: 18 }, 12: { tmin: 20, tmax: 26 } }, ['11', '12'], base), base);   // vuoto → base
 });
+
+// Partenza differita: stato {id: {acceso, temp}}, ora in minuti assoluti.
+const st = (t, accese = []) => Object.fromEntries(Object.entries(t).map(([u, v]) => [u, { acceso: accese.includes(u), temp: v }]));
+const fD = (minuti = 30, unita = 3, target = 20) => ({ tipo: 'temp', target, differita: { minuti, unita } });
+const sette = ['1', '2', '3', '4', '5', '6', '7'];
+
+test('partenza differita: 7 unità spente, 3 alla volta → gruppi 3-3-1 dalla stanza più fredda', () => {
+  const s = st({ 1: 15, 2: 13, 3: 17, 4: 14, 5: 16, 6: 12, 7: 18 });
+  const c = L.codaDifferita(fD(), 5, sette, s, 100);
+  assert.deepEqual(c.gruppi, [['6', '2', '4'], ['1', '5', '3'], ['7']]);
+  assert.deepEqual([c.corrente, c.dal, c.base], [0, 100, { 6: 12, 2: 13, 4: 14 }]);
+  assert.equal(L.inAttesa(c, '6'), false);
+  assert.deepEqual(['1', '7'].map(u => L.gruppoInAttesa(c, u)), [2, 3]);
+  assert.deepEqual(L.codaDifferita(fD(30, 1), 5, sette, s, 0).gruppi.length, 7);
+  assert.equal(L.codaDifferita(fD(30, 7), 5, sette, s, 0), null);                       // tutte in un gruppo: nessuna attesa
+  assert.equal(L.codaDifferita({ tipo: 'temp', target: 20 }, 5, sette, s, 0), null);    // opzione spenta
+});
+
+test('partenza differita: raffrescamento dalla più calda; accese subito alla fase; senza lettura in fondo; parità nell\'ordine', () => {
+  const s = st({ 1: 26, 2: 30, 3: null, 4: 28, 5: 30, 6: 27, 7: 29 }, ['7']);
+  const c = L.codaDifferita(fD(30, 2, 24), 1, sette, s, 0);
+  assert.deepEqual(c.gruppi, [['2', '5'], ['4', '6'], ['1', '3']]);                      // 7 accesa: fuori dalla coda; 3 senza lettura in fondo
+  assert.equal(L.inAttesa(c, '7'), false);
+  assert.equal(L.codaDifferita(fD(30, 3), 5, sette, st({ 1: 15, 2: 15, 3: 15, 4: 15 }, ['1', '2', '3', '4']), 0), null);   // restano 3 spente: un gruppo
+});
+
+test('partenza differita: il gruppo dopo parte per salita di 1° o allo scadere del tempo, uno per ciclo', () => {
+  const f = fD(30, 3), c = L.codaDifferita(f, 5, sette, st({ 1: 15, 2: 13, 3: 17, 4: 14, 5: 16, 6: 12, 7: 18 }), 0);
+  let a = L.avanzaDifferita(c, f, 5, st({ 6: 12.5, 2: 14, 4: 15 }), 10);                 // 6 non è ancora salita
+  assert.equal(a.partito, null);
+  a = L.avanzaDifferita(c, f, 5, st({ 6: 13, 2: 14, 4: 15, 1: 15.2, 5: 16, 3: 17 }), 15);
+  assert.deepEqual(a.partito, { gruppo: 2, di: 3, unita: ['1', '5', '3'], motivo: 'salita' });
+  assert.deepEqual([a.coda.corrente, a.coda.dal, a.coda.base['1']], [1, 15, 15.2]);
+  assert.equal(L.ultimoGruppo(a.coda), false);
+  const b = L.avanzaDifferita(a.coda, f, 5, st({ 1: 15.2, 5: 16, 3: 17 }), 44);          // 29 minuti: ancora no
+  assert.equal(b.partito, null);
+  const d = L.avanzaDifferita(a.coda, f, 5, st({ 1: 15.2, 5: 16, 3: 17 }), 45);          // 30 minuti: parte comunque
+  assert.deepEqual([d.partito.gruppo, d.partito.motivo, L.ultimoGruppo(d.coda)], [3, 'tempo', true]);
+  for (const min of [5, 60]) {
+    const g = fD(min, 3), q = L.codaDifferita(g, 5, sette, st({ 1: 15, 2: 13, 3: 17, 4: 14, 5: 16, 6: 12, 7: 18 }), 0);
+    assert.equal(L.avanzaDifferita(q, g, 5, {}, min - 1).partito, null);
+    assert.equal(L.avanzaDifferita(q, g, 5, {}, min).partito.motivo, 'tempo');           // senza letture vale solo il timer
+  }
+});
+
+test('partenza differita: target raggiunto, spenta a mano, raffrescamento, unità accesa durante l\'attesa', () => {
+  const f = fD(30, 2, 20), c = L.codaDifferita(f, 5, ['1', '2', '3', '4'], st({ 1: 19.5, 2: 16, 3: 15, 4: 18 }), 0);
+  assert.deepEqual(c.gruppi, [['3', '2'], ['4', '1']]);
+  assert.equal(L.avanzaDifferita(c, f, 5, st({ 3: 20, 2: 16.5 }), 5).partito, null);
+  assert.equal(L.avanzaDifferita(c, f, 5, st({ 3: 20, 2: 16.5 }), 5, new Set(['2'])).partito.motivo, 'salita');   // a mano: conta come arrivata
+  const a = L.avanzaDifferita(c, f, 5, st({ 3: 15, 2: 16, 4: 18 }, ['4']), 5);
+  assert.deepEqual([a.uscite, a.coda.gruppi], [['4'], [['3', '2'], ['1']]]);
+  const r = fD(30, 1, 24), q = L.codaDifferita(r, 1, ['1', '2'], st({ 1: 27, 2: 29 }), 0);
+  assert.deepEqual(q.gruppi, [['2'], ['1']]);
+  assert.equal(L.avanzaDifferita(q, r, 1, st({ 2: 28.5 }), 5).partito, null);
+  assert.equal(L.avanzaDifferita(q, r, 1, st({ 2: 28 }), 5).partito.motivo, 'salita');   // scesa di 1°
+  const v = L.avanzaDifferita(q, r, 1, st({ 2: 29, 1: 27 }, ['1']), 5);                   // l'ultima in attesa accesa: nessuno aspetta
+  assert.equal(L.ultimoGruppo(v.coda), true);
+});
+
+test('partenza differita con gradini: i gradini partono quando parte l\'unità', () => {
+  const f = { tipo: 'temp', target: 20, gradini: true, differita: { minuti: 30, unita: 1 } };
+  assert.deepEqual(L.decidiUnita(f, 5, 13, null, 90), { stato: 'gradino', setpoint: 16, dal: 90 });   // primo ciclo dell'unità, dopo 90 minuti
+});
+
+test('valida: partenza differita in riscaldamento e raffrescamento, scartata negli altri modi, limiti', () => {
+  const note = Object.fromEntries(Array.from({ length: 13 }, (_, k) => [String(k + 1), 1]));
+  const b = (modo, d) => ({ nome: 'X', modo, unita: ['1'], fasi: [{ tipo: 'temp', inizio: '07:00', fino: '09:00', target: 20, differita: d }] });
+  for (const m of [5, 1]) assert.deepEqual(L.valida(b(m, { minuti: 30, unita: 3 }), note).fasi[0].differita, { minuti: 30, unita: 3 });
+  for (const m of [2, 3]) assert.equal('differita' in L.valida(b(m, { minuti: 30, unita: 3 }), note).fasi[0], false);
+  assert.equal('differita' in L.valida(b(5, null), note).fasi[0], false);
+  assert.deepEqual(L.valida(b(5, { minuti: '5', unita: 13 }), note).fasi[0].differita, { minuti: 5, unita: 13 });
+  for (const d of [{ minuti: 4, unita: 3 }, { minuti: 65, unita: 3 }, { minuti: 32, unita: 3 }, { minuti: 30, unita: 0 }, { minuti: 30, unita: 14 }, { minuti: 30, unita: 2.5 }, { minuti: 30 }])
+    assert.throws(() => L.valida(b(5, d), note), /partenza differita|alla volta/);
+  const off = L.valida({ nome: 'X', modo: 5, unita: ['1'], fasi: [{ tipo: 'temp', inizio: '07:00', fino: '09:00', target: 20 }, { tipo: 'off', differita: { minuti: 30, unita: 3 } }] }, note);
+  assert.equal('differita' in off.fasi[1], false);
+});

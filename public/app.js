@@ -274,7 +274,7 @@ const wh = (t, s, extra = '') => `<div class="wh"><button class="bk" data-a="bac
 const seg = (opts, cur, act, cls = '') => `<div class="seg ${cls}">${opts.map(([k, l]) => `<button class="${String(cur) === String(k) ? 'on' : ''}" data-a="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
 const modiGrid = (cur, act) => `<div class="mg">${ORDINE_MODI.map(m => `<button class="mc m${m} ${cur === m ? 'on' : ''}" data-a="${act}" data-v="${m}">${I(IC[m])}${MODI[m]}</button>`).join('')}</div>`;
 // Letture in più dell'unità (null se il gateway non le dà): ThermoStatus solo da accesa, umidità della stanza.
-const thermoChip = (s) => s.acceso && s.thermo != null ? `<span class="mf${s.thermo ? ' th' : ''}" title="${s.thermo ? 'L’unità sta chiedendo potenza all’impianto' : 'Accesa, ferma perché la stanza è al setpoint'}">${s.thermo ? 'In funzione' : 'A riposo'}</span>` : '';
+const thermoChip = (s) => s.acceso && s.thermo != null ? `<span class="mf${s.thermo ? ' th' : ''}" title="${s.thermo ? 'L’unità sta chiedendo potenza all’impianto' : 'Accesa, ferma perché la stanza è al setpoint'}">Thermo ${s.thermo ? 'ON' : 'OFF'}</span>` : '';
 const umidChip = (s) => s.umidita != null ? `<span class="mf">${I(IC.goccia)}${s.umidita}%</span>` : '';
 const bars = (v) => { const n = v === 4 ? 3 : v; return `<span class="fb">${[5, 9, 14].map((h, i) => `<i style="height:${h}px;opacity:${i < n ? 1 : .3}"></i>`).join('')}</span>`; };
 const stepSp = (v, act, data = '') => `<div class="step"><button data-a="${act}" data-d="-0.5" ${data}>${I(IC.minus)}</button><span data-a="spsheet" data-k="${act}" ${data}>${v == null ? '–' : fmt(v) + ' °C'}</span><button data-a="${act}" data-d="0.5" ${data}>${I(IC.plus)}</button></div>`;

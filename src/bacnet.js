@@ -38,8 +38,8 @@ function valoreDa(entry) {
   return v === undefined || v === null || typeof v === 'object' ? null : v;
 }
 
-// Letture in più, solo informative: umidità della stanza e ThermoStatus (l'unità sta chiedendo potenza: «in funzione»;
-// accesa ma ferma perché la stanza è al setpoint: «a riposo»). Su AC Smart 5 ogni unità ha i suoi oggetti a un passo
+// Letture in più, solo informative: umidità della stanza e ThermoStatus (Thermo ON: l'unità sta chiedendo potenza;
+// Thermo OFF: accesa ma ferma perché la stanza è al setpoint). Su AC Smart 5 ogni unità ha i suoi oggetti a un passo
 // fisso da StartStopCommand: se la mappa non ha la voce, l'oggetto si ricava da lì. Solo letture, mai scritture.
 const EXTRA = { thermo: { type: 3, passo: 48 }, umidita: { type: 0, passo: 56 } };   // binary-input, analog-input
 const oggettoExtra = (m, v) => m[v] || (m.startStopCmd ? { type: EXTRA[v].type, instance: m.startStopCmd.instance + EXTRA[v].passo } : null);

@@ -8,7 +8,7 @@ let offline = (process.env.MOCK_OFFLINE || 'off').toLowerCase() === 'on';
 const giu = () => { if (offline) throw new Error('ERR_TIMEOUT: nessuna risposta dal gateway (simulato)'); };
 
 const stato = {};
-for (const u of Object.keys(mappa)) stato[u] = { acceso: false, setpoint: 19, temp: 14 + (Number(u) % 5) * 0.6, modo: 5, ventola: 4, oscillazione: false, allarme: false, tmin: 16, tmax: 26 };   // limiti come l'impianto vero
+for (const u of Object.keys(mappa)) stato[u] = { acceso: false, setpoint: 19, temp: 14 + (Number(u) % 5) * 0.6, modo: 5, ventola: 4, oscillazione: false, allarme: false, tmin: 16, tmax: 26, thermo: false, umidita: 55 + (Number(u) % 7) * 3 };   // limiti come l'impianto vero
 let ultimoTick = Date.now();
 
 // ogni lettura fa evolvere la temperatura verso il setpoint (se acceso) o verso 12 °C (se spento)
@@ -17,6 +17,7 @@ function evolvi() {
   for (const s of Object.values(stato)) {
     const meta = s.acceso ? s.setpoint : 12;
     s.temp = Math.round((s.temp + (meta - s.temp) * Math.min(1, 0.04 * dt)) * 10) / 10;
+    s.thermo = s.acceso && (s.modo === 1 ? s.temp > s.setpoint + .5 : s.temp < s.setpoint - .5);   // ThermoStatus: chiede potenza
   }
 }
 const clone = () => JSON.parse(JSON.stringify(stato));

@@ -82,13 +82,15 @@ const mantenimento = (fase) => fase.mant && fase.mant.target != null && fase.man
 // «Evita sbrinamento» (fase.gradini, solo riscaldamento): l'unità sale a gradini di `passo` invece di chiedere subito il target
 // (compressore più calmo, meno sbrinamenti dell'unità esterna). Al primo ciclo dell'unità nella fase il primo gradino è
 // max(minimo, stanza + scarto) arrotondato al grado sopra: 13° e 14° → 16°, 15° → 17°. Se arriva al target non ci sono gradini.
-// Si sale al gradino dopo quando la stanza arriva a `anticipo` dal gradino (19,5° col gradino a 20°); se la stanza resta ferma
-// a meno di `fascia` dal gradino per `minuti` minuti si sale lo stesso. I minuti contano solo mentre la stanza è nella fascia:
-// se ne esce il conteggio si ferma (non si azzera) e riprende quando rientra, così una lettura bassa isolata (il sensore va a
-// mezzi gradi) non fa perdere l'attesa. Si azzera solo a ogni cambio di gradino. L'ultimo gradino è il target: lì si torna al programma.
-// La fascia è passo + anticipo: subito dopo un salto la stanza è proprio a quella distanza dal gradino nuovo (15,5° col gradino
-// passato da 16° a 17°), quindi i minuti partono già lì; con una fascia più stretta una stanza che non sale più resterebbe ferma.
-const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fascia: 1.5, minuti: 45 };
+// Si sale al gradino dopo quando la stanza arriva a `anticipo` dal gradino (19,5° col gradino a 20°), oppure quando la stanza
+// è ferma: da `fermo` minuti non supera la temperatura più alta raggiunta su quel gradino. Un calo (uno sbrinamento) non
+// azzera il conteggio: 30 minuti a 15°, 2 a 14° e di nuovo 15° fanno 32 minuti. Il primo gradino sale solo con l'anticipo,
+// così una stanza molto fredda non arriva al target a forza di attese. L'ultimo gradino è il target: lì si torna al programma.
+const GRADINI = { scarto: 2, minimo: 16, passo: 1, anticipo: 0.5, fermo: 60 };
+// «Consenti boost» (fase.boost, gradi oltre il target, 0 = no): con l'unità già al target e la stanza ferma da `fermo` minuti
+// (stessa regola dei gradini, verso il freddo in raffrescamento) il setpoint va oltre il target di `passo` alla volta, fino a
+// target ± boost. Quando la stanza raggiunge il target il setpoint torna al target.
+const BOOST = { max: 5, passo: 1 };
 
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente all'inizio della fase
 // partono a gruppi di `unita`, dalla stanza più lontana dal target (più fredda in riscaldamento, più calda in raffrescamento).
@@ -141,45 +143,56 @@ function avanzaDifferita(coda, fase, modo, stato, ora, mano = new Set()) {
 }
 
 // Decide setpoint e stato di UNA unità in una fase 'temp'.
-// prev: stato precedente {stato:'salita'|'target'|'mant'|'gradino', fascia} (null all'inizio della fase). ora: minuto assoluto
-// (clock.minutoDi), serve solo ai gradini. Ritorna {stato, setpoint}; in mantenimento con "si spegne"
-// {stato:'mant', setpoint:null, spento:true}; in salita a gradini {stato:'gradino', setpoint, fascia}
-// (fascia = minuto in cui la stanza è arrivata a meno di GRADINI.fascia dal gradino, null se è più lontana).
+// prev: stato precedente (null all'inizio della fase). ora: minuto assoluto (clock.minutoDi), serve a gradini e boost.
+// Ritorna {stato:'salita'|'target'|'mant'|'gradino'|'boost', setpoint}; in mantenimento con "si spegne"
+// {stato:'mant', setpoint:null, spento:true}. Gradini, boost e salita col boost tengono anche `top` (temperatura migliore
+// raggiunta, la più alta in riscaldamento) e `da` (minuto in cui è stata raggiunta): la stanza è ferma se `ora - da >= fermo`.
+// Il primo gradino ha `primo: true`.
 function decidiUnita(fase, modo, temp, prev, ora) {
-  const t = fase.target, m = mantenimento(fase), G = GRADINI;
+  const t = fase.target, m = mantenimento(fase), G = GRADINI, risc = modo === RISC, verso = risc ? 1 : -1;
+  const boost = Number(fase.boost) || 0;
   const mant = () => m.spegni ? { stato: 'mant', setpoint: null, spento: true } : { stato: 'mant', setpoint: m.temp };
-  // Stato di un gradino: setpoint, minuto in cui la stanza è entrata nella fascia (null se è fuori) e minuti già passati
-  // nella fascia nei tratti precedenti (`dentro`, solo se > 0).
-  const gradino = (g, fascia, dentro = 0) => ({ stato: 'gradino', setpoint: g, fascia, ...(dentro > 0 ? { dentro } : {}) });
-  const nellaFascia = (g) => temp >= g - G.fascia;
-  const aGradini = fase.gradini && modo === RISC, inGradino = aGradini && prev?.stato === 'gradino';
+  const aGradini = fase.gradini && risc, inGradino = aGradini && prev?.stato === 'gradino';
+  const traccia = prev && (prev.stato === 'gradino' || prev.stato === 'boost' || (prev.stato === 'salita' && prev.da != null));
   if (temp === null || temp === undefined) {                                   // lettura mancante: stato invariato
     if (prev?.stato === 'mant' && m) return mant();
-    if (inGradino) return gradino(prev.setpoint, prev.fascia ?? null, prev.dentro || 0);
-    return { stato: prev?.stato === 'gradino' ? 'salita' : prev?.stato || 'salita', setpoint: t };
+    if (inGradino || (traccia && prev.stato !== 'gradino')) {                   // gradino o boost: stesso setpoint, il tempo da fermo corre
+      const { stato, setpoint, top, da, primo } = prev;
+      return { stato, setpoint, ...(top != null ? { top, da } : {}), ...(primo ? { primo } : {}) };
+    }
+    return { stato: prev?.stato === 'gradino' || prev?.stato === 'boost' ? 'salita' : prev?.stato || 'salita', setpoint: t };
   }
   if (m) {
-    const tornato = modo === RISC ? temp <= m.ritorno : temp >= m.ritorno;
+    const tornato = risc ? temp <= m.ritorno : temp >= m.ritorno;
     const inMant = prev?.stato === 'mant' ? !tornato : raggiunto(modo, temp, m.target);
-    if (inMant) return mant();                                                // il mantenimento vince anche sui gradini
+    if (inMant) return mant();                                                // il mantenimento vince anche sui gradini e sul boost
   }
+  // Progresso della stanza: nuovo `top` se supera il migliore (verso il caldo o il freddo), altrimenti resta e il tempo corre.
+  const meglio = traccia && prev.top != null && prev.da != null && (temp - prev.top) * verso <= 0
+    ? { top: prev.top, da: prev.da } : { top: temp, da: ora };
+  const fermo = ora - meglio.da >= G.fermo;
   if (aGradini && (!prev || inGradino)) {
     let g;
     if (!prev) g = Math.max(G.minimo, Math.ceil(temp + G.scarto - 1e-9));    // primo ciclo: almeno `scarto` sopra la stanza
     else {
       g = prev.setpoint;
-      const prima = prev.fascia ?? null, accumulati = prev.dentro || 0;
-      const fascia = nellaFascia(g) ? prima ?? ora : null;
-      // Uscita dalla fascia: i minuti del tratto finito restano in `dentro`; dentro la fascia si aggiungono quelli del tratto in corso.
-      const dentro = fascia === null && prima !== null ? accumulati + (ora - prima) : accumulati;
-      const sale = temp >= g - G.anticipo || dentro + (fascia !== null ? ora - fascia : 0) >= G.minuti;
-      if (!sale) return gradino(g, fascia, dentro);
+      const sale = temp >= g - G.anticipo || (!prev.primo && fermo);
+      if (!sale) return { stato: 'gradino', setpoint: g, ...meglio, ...(prev.primo ? { primo: true } : {}) };
       g += G.passo;
       while (temp >= g - G.anticipo && g < t) g += G.passo;                  // stanza corsa avanti: salta i gradini già raggiunti
     }
-    if (g < t) return gradino(g, nellaFascia(g) ? ora : null);
+    if (g < t) return { stato: 'gradino', setpoint: g, top: temp, da: ora, ...(!prev ? { primo: true } : {}) };
+    if (boost && !raggiunto(modo, temp, t)) return { stato: 'salita', setpoint: t, top: temp, da: ora };   // fine gradini: conta da qui
   }
-  return { stato: raggiunto(modo, temp, t) ? 'target' : 'salita', setpoint: t };
+  if (raggiunto(modo, temp, t)) return { stato: 'target', setpoint: t };   // al target il boost finisce
+  if (!boost) return { stato: 'salita', setpoint: t };
+  if (!traccia) return { stato: 'salita', setpoint: t, top: temp, da: ora };
+  const sp = prev.stato === 'boost' ? prev.setpoint : t;
+  if (fermo && (sp - t) * verso < boost) {
+    const nuovo = arrotonda(Math.min(boost, (sp - t) * verso + BOOST.passo) * verso + t);
+    return { stato: 'boost', setpoint: nuovo, top: temp, da: ora };
+  }
+  return { stato: sp === t ? 'salita' : 'boost', setpoint: sp, ...meglio };
 }
 
 // Confronta stato letto e desiderato → lista comandi minimi (isteresi: nessuna scrittura se già giusto).
@@ -222,6 +235,11 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       o.ventola = f.ventola;
     }
     if (f.gradini && modo === RISC) o.gradini = true;        // «Evita sbrinamento»: solo riscaldamento, negli altri modi si scarta
+    if (f.boost !== undefined && f.boost !== null && Number(f.boost) !== 0) {           // «Consenti boost»: gradi oltre il target (0 = no)
+      const b = Number(f.boost);
+      if (!Number.isInteger(b) || b < 0 || b > BOOST.max) throw nonValido(`Fase ${i + 1}: il boost va da 0 a ${BOOST.max} gradi`);
+      o.boost = b;
+    }
     if (f.differita) {                                       // «Partenza differita»: riscaldamento e raffrescamento (le sole fasi a temperatura)
       const D = DIFFERITA, min = Number(f.differita.minuti), n = Number(f.differita.unita), max = Object.keys(unitaNote).length;
       if (!Number.isInteger(min) || min < D.min || min > D.max || min % D.passo) throw nonValido(`Fase ${i + 1}: l'intervallo della partenza differita va da ${D.min} a ${D.max} minuti, a passi di ${D.passo}`);
@@ -246,4 +264,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { GRADINI, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { GRADINI, BOOST, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

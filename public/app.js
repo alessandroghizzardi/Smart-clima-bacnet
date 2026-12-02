@@ -27,6 +27,7 @@ const IC = {
   5: '<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
   gradini: '<path d="M4 19h4v-4h4v-4h4V7h4"/>',
   orologio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  boost: '<path d="M6 13l6-6 6 6"/><path d="M6 19l6-6 6 6"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', powerNo: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -652,6 +653,7 @@ function vScd() {
     if (run && f.tipo === 'off') return '<span class="chp">Spenta</span>';
     if (u?.attesa) return `<span class="chp o">${I(IC.orologio)}In attesa · gruppo ${u.attesa}</span>`;
     if (u?.stato === 'gradino') return `<span class="chp">${I(IC.gradini)}Gradino ${fmt(u.setpoint)}°</span>`;
+    if (u?.stato === 'boost') return `<span class="chp">${I(IC.boost)}Boost ${fmt(u.setpoint)}°</span>`;
     if (u?.stato === 'mant') return `<span class="chp">${u.spento ? 'Mant. · spenta' : `Mant. ${fmt(u.setpoint)}°`}</span>`;
     if (run) return `<span class="chp c">${f.tipo === 'temp' ? `${MODI[sc.modo]} ${fmt(u?.setpoint ?? f.target)}°` : etichettaFase(sc.modo, f)}</span>`;
     return !s ? '' : s.acceso ? `<span class="chp c">${MODI[s.modo] || ''}${s.setpoint != null && (s.modo === 1 || s.modo === 5) ? ` ${fmt(s.setpoint)}°` : ''}</span>` : '<span class="chp">Spenta</span>';
@@ -910,7 +912,18 @@ function eliminaFase(i, nomeFase) {
   }, { titolo: 'Eliminare la fase?', ok: 'Elimina', pericolo: true });
 }
 // «Evita sbrinamento» (fase.gradini, solo riscaldamento): se la stanza è fredda l'unità sale a gradini (regole in logic.decidiUnita).
-const gradChip = (f, modo) => modo === 5 && f.gradini ? `<span class="chp">${I(IC.gradini)}Evita sbrinamento</span>` : '';
+const gradChip = (f, modo) => (modo === 5 && f.gradini ? `<span class="chp">${I(IC.gradini)}Evita sbrinamento</span>` : '')
+  + (f.boost ? `<span class="chp">${I(IC.boost)}Boost ${segnoBoost(f.boost, modo)}</span>` : '');
+// «Consenti boost» (fase.boost, 0–BOOST_MAX gradi oltre il target, regole in logic.decidiUnita): in riscaldamento sopra, in raffrescamento sotto.
+const BOOST_MAX = 5;
+const segnoBoost = (b, modo) => `${modo === 1 ? '−' : '+'}${b}°`;
+function boostRiga(p, modo, c) {
+  const b = p.boost || 0, su = modo !== 1;
+  return `<div class="panel pd" style="--c:${c}"><div class="pd-n"><div><b>Consenti boost${b ? ` di ${segnoBoost(b, modo)}` : ''}</b><small>${b
+    ? `Se l’unità è già a ${fmt(p.target)}° e la stanza non ${su ? 'sale' : 'scende'} da un’ora, il setpoint va a ${fmt(p.target + (su ? 1 : -1))}°, poi un grado all’ora fino a ${fmt(p.target + (su ? b : -b))}° (nei limiti dell’impianto). Quando la stanza arriva a ${fmt(p.target)}° torna a ${fmt(p.target)}°.`
+    : `Se la stanza fatica ad arrivare al target, l’unità può spingere oltre il target. Con 0 non succede.`}</small></div>
+    <div class="bst"><button data-a="phboost" data-d="-1"${b <= 0 ? ' class="dis" disabled' : ''} aria-label="Un grado di boost in meno">${I(IC.minus)}</button><b>${b}°</b><button data-a="phboost" data-d="1"${b >= BOOST_MAX ? ' class="dis" disabled' : ''} aria-label="Un grado di boost in più">${I(IC.plus)}</button></div></div></div>`;
+}
 function gradDiagramma(st, t) {               // gradini dell'unità (scalini) e stanza (curva) dell'esempio di gradPannello
   const W = 326, r0 = st[0][0], y = (v) => 127 - (v - r0) / (t - r0) * 91, x = (k) => k * W / st.length;
   const scala = `M0,${y(st[0][1])}` + st.slice(1).map(([, g], k) => ` H${x(k + 1)} V${y(g)}`).join('') + ` H${W}`;
@@ -928,17 +941,17 @@ function gradDiagramma(st, t) {               // gradini dell'unità (scalini) e
 function gradPannello(t, c) {                  // esempio con i numeri della fase: stanza 7° sotto il target, gradini di 1° (logic.GRADINI)
   const st = [], r0 = t - 7; let g = Math.min(t, Math.max(16, Math.ceil(r0 + 2)));
   st.push([r0, g, 'L’unità parte a stanza + 2°, almeno 16°']);
-  while (g < t) {                               // il passaggio al penultimo gradino mostra la regola dei 45 minuti (stanza ferma)
-    const ferma = st.length >= 3 && g + 1 < t && g + 2 >= t, r = ferma ? g - 1 : g - .5;
+  while (g < t) {                               // il passaggio al penultimo gradino mostra la regola dell'ora (stanza ferma)
+    const ferma = st.length >= 3 && g + 1 < t && g + 2 >= t, r = ferma ? g - 1 : g - .5;   // mai dal primo gradino
     g = Math.min(t, g + 1);
-    st.push([r, g, g >= t ? 'L’ultimo gradino è il target della fase' : ferma ? 'A meno di 1,5° dal gradino da più di 45 minuti: si sale' : 'Mezzo grado sotto il gradino: si sale', ferma]);
+    st.push([r, g, g >= t ? 'L’ultimo gradino è il target della fase' : ferma ? 'Non sale da un’ora: si sale lo stesso' : 'Mezzo grado sotto il gradino: si sale', ferma]);
   }
   const riga = ([r, g, sub, ferma], k) => `<div class="mps"><span class="mn">${k + 1}</span><div class="mb"><b>Stanza ${ferma ? 'ferma ' : ''}a ${fmt(r)}°</b><span>${sub}</span></div><span class="chp c">${fmt(g)}°</span></div>`;
   return `<div class="lb">Come sale · esempio</div><div class="panel" style="--c:${c};padding:16px 16px 12px">${gradDiagramma(st, t)}
     <div class="chs"><span class="chp c">Temperatura dell’unità</span><span class="chp">Stanza</span></div>
     <div class="note" style="margin:10px 2px 0">Stanza a ${fmt(st[0][0])}° e target ${fmt(t)}°. Il controllo è per singola unità, ogni ${CFG.controlMinutes || 5} minuti.</div></div>
   <div class="lb">I gradini</div><div class="panel" style="--c:${c}">${st.map(riga).join('')}
-    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 2° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Se la stanza resta a più di 1,5° dal gradino, l’unità non sale: aspetta. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
+    <div class="note" style="margin:12px 2px 0">Parte solo se la stanza è almeno 2° sotto il target; altrimenti l’unità va subito a ${fmt(t)}°. Dal secondo gradino, se la stanza non supera la sua temperatura più alta per un’ora, l’unità sale lo stesso: un calo durante uno sbrinamento non fa ripartire il conteggio. Il primo gradino aspetta sempre la stanza, così una stanza molto fredda non va al target per tempo. Il target arriva più tardi: anticipa l’inizio della fase.</div></div>`;
 }
 // «Partenza differita» (fase.differita = {minuti, unita}, riscaldamento e raffrescamento): le unità spente partono a gruppi
 // (regole in logic.codaDifferita / avanzaDifferita). Slider 5–60 minuti a passi di 5; da 1 alle unità dell'impianto alla volta.
@@ -1030,7 +1043,7 @@ function vFase() {
   <div class="lb">Ventilatore</div>${seg(Object.entries(VENT), p.ventola ?? 4, 'phvent')}
   <div class="lb">Oscillazione</div>${oscSeg(!!p.oscillazione, 'phosc')}
   <div class="lb">Opzionale</div>${risc ? `<div class="row" style="--c:${c}"><div><b>Evita sbrinamento</b><span>Se all’inizio della fase la stanza è fredda, l’unità sale a gradini fino al target invece di partire al massimo. Il compressore spinge meno e l’unità esterna fa meno sbrinamenti.</span></div><button class="sw ${p.gradini ? 'on' : ''}" data-a="phgrad" aria-label="Evita sbrinamento"></button></div>
-  ${p.gradini ? gradPannello(p.target, c) : ''}` : ''}<div class="panel pd" style="--c:${c}"><div class="pd-t"><div><b>Partenza differita</b><span>Le unità non partono tutte insieme ma a gruppi, dalla stanza più ${risc ? 'fredda' : 'calda'}. Il gruppo dopo parte allo scadere del tempo, o prima se le stanze del gruppo precedente sono già ${risc ? 'salite' : 'scese'} di 1°. Le unità già accese passano subito alla fase.</span></div><button class="sw ${p.differita ? 'on' : ''}" data-a="phdiff" aria-label="Partenza differita"></button></div>${p.differita ? diffPannello(p.differita, c) : ''}</div>
+  ${p.gradini ? gradPannello(p.target, c) : ''}` : ''}${boostRiga(p, w.modo, c)}<div class="panel pd" style="--c:${c}"><div class="pd-t"><div><b>Partenza differita</b><span>Le unità non partono tutte insieme ma a gruppi, dalla stanza più ${risc ? 'fredda' : 'calda'}. Il gruppo dopo parte allo scadere del tempo, o prima se le stanze del gruppo precedente sono già ${risc ? 'salite' : 'scese'} di 1°. Le unità già accese passano subito alla fase.</span></div><button class="sw ${p.differita ? 'on' : ''}" data-a="phdiff" aria-label="Partenza differita"></button></div>${p.differita ? diffPannello(p.differita, c) : ''}</div>
   <div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
   ${p.mant ? mantPannello(p, risc, c) : ''}
   ${nTemp > 1 && !nuova ? `<button class="cta bad" data-a="phdel">Elimina fase</button>` : ''}<div style="height:90px"></div>
@@ -1041,7 +1054,7 @@ function wzBody() {
     if (p.tipo === 'off') return { tipo: 'off' };
     if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino }; if (i === 0) v.inizio = p.inizio; return v; }
     const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
-    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.mant) o.mant = { ...p.mant }; return o;
+    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.boost) o.boost = p.boost; if (p.mant) o.mant = { ...p.mant }; return o;
   });
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, unita: w.unita, fasi: f };
 }
@@ -1581,6 +1594,7 @@ const ACT = {
   phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
   phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d), LIMSC()); render(); },
   phgrad() { S.ph.gradini = !S.ph.gradini; render(); },
+  phboost(d) { const p = S.ph, b = Math.min(BOOST_MAX, Math.max(0, (p.boost || 0) + Number(d.d))); if (b) p.boost = b; else delete p.boost; render(); },
   phdiff() { const p = S.ph; if (p.differita) delete p.differita; else p.differita = { minuti: DIFF.minuti, unita: Math.min(DIFF.unita, CFG.unita.length) }; render(); },
   pdn(d) { const x = S.ph.differita; x.unita = Math.min(CFG.unita.length, Math.max(1, x.unita + Number(d.d))); render(); },
   phmant() { const p = S.ph; p.mant = p.mant ? null : mantIniziale(p.target, S.wz.modo === 5); render(); },

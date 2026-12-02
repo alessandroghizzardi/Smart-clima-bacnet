@@ -328,17 +328,38 @@ test('evita sbrinamento: gradini per unità, saltata a mano non riparte, al camb
   assert.equal(plant._stato()['12'].setpoint, 21);                                           // quasi al target: subito il target
   plant._forza('11', 15.5); a(LUN, '08:17'); await runner.tick();
   assert.equal(plant._stato()['11'].setpoint, 17);                                           // mezzo grado dal gradino: +1
-  plant._forza('11', 16.2); a(LUN, '08:22'); await runner.tick();                             // nella fascia dal salto delle 08:17
-  a(LUN, '08:57'); await runner.tick();
+  plant._forza('11', 16.2); a(LUN, '08:22'); await runner.tick();                             // nuovo massimo: l'ora parte da qui
+  plant._forza('11', 15.6); a(LUN, '08:40'); await runner.tick();                             // un calo non azzera
+  plant._forza('11', 16.2); a(LUN, '09:17'); await runner.tick();
   assert.equal(plant._stato()['11'].setpoint, 17);
-  a(LUN, '09:02'); await runner.tick();                                                       // 45 minuti fermo nella fascia: gradino dopo
+  a(LUN, '09:22'); await runner.tick();                                                       // un'ora senza superare 16,2°: gradino dopo
   assert.equal(plant._stato()['11'].setpoint, 18);
-  await plant.accendi('11', false); a(LUN, '09:12'); await runner.tick();                     // spenta a mano: resta spenta
-  await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:17'); await runner.tick();
+  await plant.accendi('11', false); a(LUN, '09:32'); await runner.tick();                     // spenta a mano: resta spenta
+  await plant.accendi('11', true); plant._forza('11', 14); a(LUN, '09:37'); await runner.tick();
   assert.equal(plant._stato()['11'].setpoint, 18);                                           // riaccesa: tiene il suo gradino (una rampa da capo darebbe 16)
   plant._forza('11', 15); plant._forza('12', 15); a(LUN, '12:00'); await runner.tick();
   assert.deepEqual([plant._stato()['11'].setpoint, plant._stato()['12'].setpoint], [17, 17]);   // nuova fase: gradini da capo
   assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'gradino');
+});
+
+test('boost: oltre il target un grado all\'ora, dentro i limiti dell\'impianto, al target torna e lo scrive nel log', async () => {
+  crea('B', ['11'], [temp('07:00', '19:00', 25, { boost: 3 })], [1]);
+  plant._forza('11', 20); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 25);
+  a(LUN, '09:11'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 25);                                           // 59 minuti: non ancora
+  a(LUN, '09:12'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 26);                                           // un'ora ferma: +1
+  a(LUN, '10:12'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 26);                                           // 27 è oltre il massimo dell'impianto
+  a(LUN, '10:15'); await runner.tick(); a(LUN, '11:12'); await runner.tick();                // il limite si scrive una volta
+  assert.equal(runner.situazione().inCorsoOggi[0].unita.find(u => u.id === '11').stato, 'boost');
+  plant._forza('11', 25); a(LUN, '11:17'); await runner.tick();
+  assert.equal(plant._stato()['11'].setpoint, 25);                                           // stanza al target: torna al target
+  const log = db.prepare("SELECT testo FROM log WHERE testo LIKE '%boost%' ORDER BY rowid").all().map(r => r.testo);
+  assert.equal(log.length, 3);
+  assert.match(log[1], /boost 26,0° .*27,0° è fuori dai limiti/);
+  assert.match(log[2], /fine boost, torna a 25,0°/);
 });
 
 test('partenza differita: gruppi dalla stanza più fredda, il dopo per tempo o salita, accese subito, gradini dalla partenza', async () => {

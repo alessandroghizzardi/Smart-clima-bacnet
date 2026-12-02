@@ -119,11 +119,15 @@ async function passoImpianto(r, sc, n, stato) {
       const s = stato[u], prev = r.unita?.[u];
       if (!s || mano.has(u)) { if (prev) nuoveUnita[u] = prev; continue; }   // saltata: tiene il suo stato (i gradini non ripartono)
       const d = L.decidiUnita(fase, sc.modo, s.temp, prev, ora);
-      if (d.stato === 'gradino') {
+      const stanza = `stanza ${s.temp == null ? '—' : gradi(s.temp) + '°'}`;
+      if (d.stato === 'gradino' || d.stato === 'boost') {
+        const voluto = d.setpoint;
         d.setpoint = L.limita(d.setpoint, L.limitiDi({ [u]: s }, [u], cfg.setpoint));
-        if (prev?.stato !== 'gradino' || prev.setpoint !== d.setpoint) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} gradino ${gradi(d.setpoint)}° (stanza ${s.temp == null ? '—' : gradi(s.temp) + '°'})`);
-      }
-      nuoveUnita[u] = { stato: d.stato, setpoint: d.setpoint, temp: s.temp, ...(d.spento ? { spento: true } : {}), ...(d.fascia !== undefined ? { fascia: d.fascia } : {}), ...(d.dentro ? { dentro: d.dentro } : {}) };
+        const limitato = d.setpoint !== voluto;                               // scritto una volta, non a ogni ciclo
+        if (limitato || (prev?.limitato && prev.stato === d.stato && prev.setpoint === d.setpoint)) d.limitato = true;
+        if (prev?.stato !== d.stato || prev.setpoint !== d.setpoint || (limitato && !prev.limitato)) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} ${d.stato} ${gradi(d.setpoint)}° (${stanza}${limitato ? `, ${gradi(voluto)}° è fuori dai limiti dell'impianto` : ''})`);
+      } else if (prev?.stato === 'boost') addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} fine boost, torna a ${gradi(fase.target)}° (${stanza})`);
+      nuoveUnita[u] = { ...d, temp: s.temp };
       piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
         : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
           ...(fase.ventola !== undefined ? { ventola: fase.ventola } : {}) };

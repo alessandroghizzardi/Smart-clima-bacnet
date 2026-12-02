@@ -11,7 +11,7 @@ const VOCI = {
   alarm:'Alarm', malfunction:'MalfunctionCode'
 };
 // Facoltative: limiti del setpoint gestiti da AC Smart, solo in lettura (i …LimitCommand non entrano mai nella mappa).
-const FACOLTATIVE = { tempMin: 'TempRangeLowerLimitStatus', tempMax: 'TempRangeUpperLimitStatus' };
+const FACOLTATIVE = { tempMin: 'TempRangeLowerLimitStatus', tempMax: 'TempRangeUpperLimitStatus', umidita: 'HumidityStatus', thermo: 'ThermoStatus', filtro: 'FilterSign', codice: 'MalfunctionCode' };
 const unita = {};
 for (const [oid, p] of righe) {
   const m = /^ac_(.+)_(\d+)$/.exec(p['object-name'] || '');

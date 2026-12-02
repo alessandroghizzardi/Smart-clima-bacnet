@@ -38,7 +38,48 @@ function valoreDa(entry) {
   return v === undefined || v === null || typeof v === 'object' ? null : v;
 }
 
-// Legge lo stato di tutte le unità con una sola richiesta ReadPropertyMultiple
+// Letture in più, solo informative: umidità della stanza, ThermoStatus (Thermo ON: l'unità sta chiedendo potenza;
+// Thermo OFF: accesa ma ferma perché la stanza è al setpoint), filtro da pulire e codice d'errore LG (0 = nessuno). Su AC Smart 5 ogni unità ha i suoi oggetti a un passo
+// fisso da StartStopCommand: se la mappa non ha la voce, l'oggetto si ricava da lì. Solo letture, mai scritture.
+const EXTRA = {   // type 3 = binary-input, 0 = analog-input
+  filtro: { type: 3, passo: 4 }, codice: { type: 0, passo: 15 }, thermo: { type: 3, passo: 48 }, umidita: { type: 0, passo: 56 },
+};
+const VUOTO = { thermo: null, umidita: null, filtro: null, codice: null };
+const oggettoExtra = (m, v) => m[v] || (m.startStopCmd ? { type: EXTRA[v].type, instance: m.startStopCmd.instance + EXTRA[v].passo } : null);
+// Valori letti → { thermo, filtro: true/false/null, umidita: 1–100 o null, codice: intero ≥ 0 o null }:
+// un valore fuori forma è una lettura mancante.
+const bin = (x) => x === 1 ? true : x === 0 ? false : null;
+function valoriExtra({ thermo, umidita, filtro, codice } = {}) {
+  return {
+    thermo: bin(thermo),
+    umidita: typeof umidita === 'number' && umidita > 0 && umidita <= 100 ? Math.round(umidita) : null,
+    filtro: bin(filtro),
+    codice: Number.isInteger(codice) && codice >= 0 && codice < 1000 ? codice : null,
+  };
+}
+// Una richiesta a parte, dopo quella principale: se il gateway la rifiuta, le letture principali non ne risentono
+// e per PAUSA_EXTRA_MS non si riprova (così un timeout ripetuto non rallenta la coda dei comandi).
+const PAUSA_EXTRA_MS = 3600e3;
+let extraKoFino = 0;
+async function leggiExtra(unita) {
+  if (Date.now() < extraKoFino) return {};
+  const ogg = unita.flatMap(u => Object.keys(EXTRA).map(v => [u, v, oggettoExtra(mappa[u], v)])).filter(x => x[2]);
+  if (!ogg.length) return {};
+  try {
+    const res = await serializza(() => p(cb => getClient().readPropertyMultiple(ipImpianto(),
+      ogg.map(([, , o]) => ({ objectId: { type: o.type, instance: o.instance }, properties: [{ id: PRESENT_VALUE }] })), cb)));
+    const letti = new Map();
+    for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
+    const g = (u, v) => { const o = oggettoExtra(mappa[u], v); return o ? letti.get(`${o.type}:${o.instance}`) ?? null : null; };
+    return Object.fromEntries(unita.map(u => [u, valoriExtra(Object.fromEntries(Object.keys(EXTRA).map(v => [v, g(u, v)])))]));
+  } catch (e) {
+    console.error('[bacnet] letture in più (umidità, thermo, filtro, codice) non riuscite, riprovo tra un\'ora:', e.message);
+    extraKoFino = Date.now() + PAUSA_EXTRA_MS;
+    return {};
+  }
+}
+
+// Legge lo stato di tutte le unità con una sola richiesta ReadPropertyMultiple (più quella delle letture in più)
 async function leggiStato() {
   const unita = Object.keys(mappa);
   const voci = ['startStopStatus', 'setTempStatus', 'roomTemp', 'modeStatus', 'fanStatus', 'swingStatus', 'alarm'];
@@ -73,6 +114,8 @@ async function leggiStato() {
       tmax: num('tempMax'),
     };
   }
+  const extra = await leggiExtra(unita);
+  for (const u of unita) Object.assign(out[u], extra[u] || VUOTO);
   return out;
 }
 
@@ -93,4 +136,4 @@ const modo = (u, m) => scrivi(u, 'modeCmd', TAG.UNSIGNED, m);
 const ventola = (u, f) => scrivi(u, 'fanCmd', TAG.UNSIGNED, f);
 const oscillazione = (u, on) => scrivi(u, 'swingCmd', TAG.ENUM, on ? 1 : 0);
 
-module.exports = { leggiStato, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };
+module.exports = { _oggettoExtra: oggettoExtra, _valoriExtra: valoriExtra, leggiStato, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };

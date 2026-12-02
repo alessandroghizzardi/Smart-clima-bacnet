@@ -417,3 +417,15 @@ body.pinv main,body.pinv #nav{display:none}
 /* Movimento ridotto: niente onde che si allargano, ma due cerchi fermi che pulsano piano («cerca la rete») */
 @media(prefers-reduced-motion:reduce){.boot .wv i{animation:bfermo 2.4s ease-in-out infinite}.boot .wv i:nth-child(1){transform:scale(1.5);--o:.35}.boot .wv i:nth-child(2){transform:scale(2);--o:.2;animation-delay:1.2s}.boot .wv i:nth-child(3){display:none}.boot .blogo{animation:none}}
 @keyframes bfermo{0%,100%{opacity:var(--o)}50%{opacity:calc(var(--o) / 3)}}
+/* Consenti boost (editor della fase): icona, stepper compatto e scala dal target al boost massimo */
+.bo-top{display:flex;align-items:center;gap:12px}.bo-top>b{flex:1;min-width:0;font-size:15px}
+.bo-ic{flex:none;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--card2);color:var(--muted)}.bo-ic svg{width:20px;height:20px;stroke-width:1.8}
+.bo-ic.on{background:color-mix(in srgb,var(--c) 16%,var(--card2));color:var(--c)}
+.bo-st{flex:none;display:flex;align-items:center;gap:2px;background:var(--card2);border-radius:999px;padding:3px}
+.bo-st button{width:30px;height:30px;padding:0;border-radius:50%;background:var(--card);color:var(--text);display:grid;place-items:center}.bo-st button svg{width:14px;height:14px;stroke-width:2.4}
+.bo-st button.dis{opacity:.35}
+.bo-st b{min-width:46px;text-align:center;font-size:15px;font-weight:800;color:var(--muted);letter-spacing:-.2px}.bo-st b.on{color:var(--c)}
+.bo-d{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.4}
+.bo-sc{display:flex;gap:5px;margin-top:14px}.bo-sc div{flex:1;text-align:center}
+.bo-sc i{display:block;height:8px;border-radius:4px;background:var(--card2)}.bo-sc .bt0 i{background:var(--muted)}.bo-sc .on i{background:var(--c)}
+.bo-sc span{display:block;margin-top:5px;font-size:10.5px;font-weight:600;color:var(--muted)}.bo-sc .bt0 span{color:var(--text);font-weight:700}.bo-sc .on span{color:var(--text)}.bo-sc .lm span{color:var(--c);font-weight:800}

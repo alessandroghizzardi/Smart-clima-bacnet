@@ -49,20 +49,34 @@ Interruttore «Evita sbrinamento» nell'editor della fase, sopra «Partenza diff
 Regole (costanti `GRADINI` in `src/engine/logic.js`), per singola unità, a ogni ciclo, con la temperatura della sua stanza:
 1. **Primo gradino:** alla prima decisione della fase per quell'unità, `max(16, stanza + 2)` arrotondato al grado sopra (stanza 13° o 14° → 16°, 15° → 17°, 14,5° → 17°). Se il primo gradino arriva al target, cioè la stanza è a meno di 2° dal target, niente gradini: l'unità va subito al target.
 2. **Gradini di 1°:** si sale al gradino dopo quando la stanza arriva a `gradino − 0,5`. Se nel frattempo la stanza è corsa avanti, si saltano i gradini già superati.
-3. **Stanza ferma:** se la stanza resta **a meno di 1,5° dal gradino** per più di **45 minuti**, si sale comunque. La fascia è passo + anticipo: dopo un salto (stanza a 15,5°, gradino da 16° a 17°) la stanza è già dentro, così un'unità la cui stanza non sale più non resta ferma sul gradino. I minuti contano solo dentro questa fascia: se la stanza ne esce il conteggio si ferma e riprende quando rientra (una lettura bassa isolata non fa perdere l'attesa, il sensore va a mezzi gradi); si azzera solo a ogni cambio di gradino. Se la stanza resta a più di 1,5° dal gradino, l'unità non sale: aspetta. Nello stato dell'unità il campo `fascia` è il minuto di ingresso nella fascia (`null` se fuori) e `dentro` i minuti già passati nella fascia nei tratti precedenti (assente se zero).
+3. **Stanza ferma:** dal **secondo** gradino, se per **60 minuti** la stanza non supera la temperatura più alta raggiunta su quel gradino, si sale comunque al gradino dopo, a qualunque distanza dal gradino. Un calo, per esempio durante uno sbrinamento, non azzera il conteggio, e tornare alla stessa temperatura non lo fa ripartire. Esempio: 30 minuti a 15°, 2 a 14°, poi di nuovo 15°: sono 32 minuti, e dopo altri 28 si sale. Solo una temperatura più alta fa ripartire l'ora, e a ogni cambio di gradino il conteggio riparte da capo. Il **primo** gradino non ha questa regola: sale solo quando la stanza arriva a mezzo grado. Così una stanza molto fredda, a 10°, non arriva al target a forza di attese, con sbrinamenti per tutta la salita. Nello stato dell'unità `top` è la temperatura più alta raggiunta sul gradino, `da` il minuto in cui è stata raggiunta e `primo: true` indica il primo gradino.
 4. **Fine:** l'ultimo gradino è il target. Quando il gradino dopo sarebbe il target, l'unità torna al comportamento normale (programma e mantenimento). Nella stessa fase i gradini non ripartono, neanche per un'unità spenta a mano e riaccesa o rimasta un ciclo senza lettura: il suo stato resta nella run.
 5. **Mantenimento:** ha la precedenza. Se durante i gradini la stanza raggiunge il target del mantenimento, l'unità passa al mantenimento come sempre.
-6. **Lettura mancante:** il gradino resta e il conteggio nella fascia continua.
+6. **Lettura mancante:** il gradino resta e l'ora continua a scorrere.
 7. **Cambio di fase:** lo stato delle unità si azzera, quindi i gradini possono ripartire con la fase nuova.
 
 I setpoint dei gradini sono gradi interi, tenuti nei limiti dell'impianto. Ogni cambio di gradino va nel registro (`Cucina gradino 17,0° (stanza 15,5°)`). Nel dettaglio dello scenario l'unità mostra il chip «Gradino 17,0°»; le fasi con l'opzione hanno il chip «Evita sbrinamento».
 
-Esempio, target 20°: stanza 13,0° → 16°; stanza 15,5° → 17°; stanza 16,5° → 18°; stanza ferma a 17,0° per più di 45 minuti → 19°; stanza 18,5° → 20° (target), poi tutto come prima.
+Esempio, target 20°: stanza 13,0° → 16°; stanza 15,5° → 17°; stanza 16,5° → 18°; stanza che per un'ora non supera 17,2° → 19°; stanza 18,5° → 20° (target), poi tutto come prima.
 
 Lo stato di sbrinamento dell'unità esterna **non** è leggibile: gli oggetti BACnet `outdoor_*` del gateway valgono sempre 0. La logica usa solo la temperatura delle stanze.
 
+## Consenti boost (opzionale, per fase, riscaldamento e raffreddamento)
+Riga «Consenti boost» con − e + nell'editor della fase, sotto «Evita sbrinamento» e sopra «Partenza differita». Nelle fasi è il campo `boost`: gradi interi da 0 a 5, e lo 0 non si salva (JSON delle fasi, nessuna migrazione). Si può usare con o senza gradini.
+
+**Perché:** una stanza che non arriva al target con il setpoint al target (unità piccola, muri freddi) può arrivarci chiedendo all'unità un po' di più.
+
+Regole (costanti `GRADINI.fermo` e `BOOST` in `src/engine/logic.js`), per singola unità:
+1. **Quando:** l'unità è già al target (gradini finiti o mai partiti) e la stanza è ferma da **60 minuti**, con la stessa regola dei gradini: in riscaldamento non supera la sua temperatura più alta, in raffreddamento non scende sotto la sua più bassa. Con i gradini l'ora parte dalla fine dei gradini.
+2. **Quanto:** il setpoint va a target ± 1°, poi un grado ogni ora di stanza ferma, fino a target ± boost (sopra in riscaldamento, sotto in raffreddamento).
+3. **Fine:** quando la stanza raggiunge il target, il setpoint torna al target e la stanza è «al target».
+4. **Mantenimento:** ha la precedenza, come per i gradini.
+5. **Limiti:** il setpoint resta nei limiti dell'impianto. Se il boost li supera, il registro lo scrive una volta (`Cucina boost 26,0° (stanza 20,0°, 27,0° è fuori dai limiti dell'impianto)`).
+
+Ogni cambio di boost e il ritorno al target vanno nel registro (`Cucina fine boost, torna a 25,0° (stanza 25,0°)`). Nel dettaglio dello scenario l'unità mostra il chip «Boost 21,0°»; le fasi con l'opzione hanno il chip «Boost +2°» (raffreddamento «Boost −2°»). Stato dell'unità: `stato: 'boost'`, con `top` e `da` come nei gradini; anche `salita` li tiene quando la fase ha il boost.
+
 ## Partenza differita (opzionale, per fase, riscaldamento e raffreddamento)
-Sezione «Partenza differita» nell'editor della fase, tra «Evita sbrinamento» e «Mantieni temperatura»; nelle fasi è il campo `differita: {minuti, unita}` (JSON delle fasi, nessuna migrazione). Solo in riscaldamento e raffreddamento: negli altri modi il server lo scarta senza errore. È indipendente da «Evita sbrinamento» e si può accendere insieme.
+Sezione «Partenza differita» nell'editor della fase, tra «Consenti boost» e «Mantieni temperatura»; nelle fasi è il campo `differita: {minuti, unita}` (JSON delle fasi, nessuna migrazione). Solo in riscaldamento e raffreddamento: negli altri modi il server lo scarta senza errore. È indipendente da «Evita sbrinamento» e si può accendere insieme.
 
 **Perché:** non chiedere il massimo a tutte le unità nello stesso momento, per avere meno carico sulle unità esterne e sulla linea elettrica.
 

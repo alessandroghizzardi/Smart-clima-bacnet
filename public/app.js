@@ -275,6 +275,9 @@ const seg = (opts, cur, act, cls = '') => `<div class="seg ${cls}">${opts.map(([
 const modiGrid = (cur, act) => `<div class="mg">${ORDINE_MODI.map(m => `<button class="mc m${m} ${cur === m ? 'on' : ''}" data-a="${act}" data-v="${m}">${I(IC[m])}${MODI[m]}</button>`).join('')}</div>`;
 // Letture in più dell'unità (null se il gateway non le dà): ThermoStatus solo da accesa, umidità della stanza.
 const thermoChip = (s) => s.acceso && s.thermo != null ? `<span class="mf${s.thermo ? ' th' : ''}" title="${s.thermo ? 'L’unità sta chiedendo potenza all’impianto' : 'Accesa, ferma perché la stanza è al setpoint'}">Thermo ${s.thermo ? 'ON' : 'OFF'}</span>` : '';
+const filtroChip = (s) => s.filtro ? `<span class="mf fl" title="Segnalato dall’unità: pulire il filtro e azzerare il segnale dal comando">Pulire filtro</span>` : '';
+// Allarme con il codice LG, se il gateway lo dà (0 = nessun codice)
+const allTxt = (s) => s.allarme ? `⚠ allarme${s.codice ? ' ' + s.codice : ''}` : '';
 const umidChip = (s) => s.umidita != null ? `<span class="mf">${I(IC.goccia)}${s.umidita}%</span>` : '';
 const bars = (v) => { const n = v === 4 ? 3 : v; return `<span class="fb">${[5, 9, 14].map((h, i) => `<i style="height:${h}px;opacity:${i < n ? 1 : .3}"></i>`).join('')}</span>`; };
 const stepSp = (v, act, data = '') => `<div class="step"><button data-a="${act}" data-d="-0.5" ${data}>${I(IC.minus)}</button><span data-a="spsheet" data-k="${act}" ${data}>${v == null ? '–' : fmt(v) + ' °C'}</span><button data-a="${act}" data-d="0.5" ${data}>${I(IC.plus)}</button></div>`;
@@ -362,8 +365,8 @@ const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
 function cardUnita(u, s, ro = false) {
   const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(s), p = pieno ? 100 : ringP(s), cmd = !ro;
   return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
-    <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ⚠ allarme' : ''}</span>
-      <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}${thermoChip(s)}${umidChip(s)}</div>
+    <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}${s.allarme ? ' · ' + allTxt(s) : ''}</span>
+      <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}${thermoChip(s)}${umidChip(s)}${filtroChip(s)}</div>
       ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
     ${cmd ? `<button class="pwb ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}">${I(IC.power)}</button>` : ''}</div>`;
 }
@@ -379,7 +382,7 @@ function vUnit() {
   const mod = d.pw !== !!s.acceso || d.sp !== s.setpoint || d.modo !== s.modo || d.vent !== s.ventola || d.osc !== !!s.oscillazione;   // Applica attivo solo se c'è una modifica
   return `${wh(u.nome, 'Gruppo ' + u.id)}
   <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>
-    <div class="m" style="cursor:default"><b>${MODI[d.modo]}</b><span>Temperatura attuale · aggiornato ${TS ? hm(TS) : '–'}</span>${thermoChip(s) || umidChip(s) ? `<div class="mi">${thermoChip(s)}${umidChip(s)}</div>` : ''}</div></div></div>
+    <div class="m" style="cursor:default"><b>${MODI[d.modo]}</b>${s.allarme ? `<span class="al">${allTxt(s)}</span>` : ''}<span>Temperatura attuale · aggiornato ${TS ? hm(TS) : '–'}</span>${thermoChip(s) || umidChip(s) || filtroChip(s) ? `<div class="mi">${thermoChip(s)}${umidChip(s)}${filtroChip(s)}</div>` : ''}</div></div></div>
   <div class="panel" style="--c:var(--c${d.modo})"><div class="t"><b>Operazione</b><span>${d.pw ? 'Acceso' : 'Spento'}</span></div><div class="acts">${seg([['on', 'Acceso'], ['off', 'Spento']], d.pw ? 'on' : 'off', 'udpw')}<button class="pwb ${d.pw ? 'on' : ''}" style="--c:${c}" data-a="udpwt">${I(IC.power)}</button></div>
     <div class="lbl">Modalità</div>${modiGrid(d.modo, 'udmodo')}
     <div class="lbl">Temperatura impostata</div>${bst(d.sp, 'udsp')}

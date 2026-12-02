@@ -8,7 +8,7 @@ let offline = (process.env.MOCK_OFFLINE || 'off').toLowerCase() === 'on';
 const giu = () => { if (offline) throw new Error('ERR_TIMEOUT: nessuna risposta dal gateway (simulato)'); };
 
 const stato = {};
-for (const u of Object.keys(mappa)) stato[u] = { acceso: false, setpoint: 19, temp: 14 + (Number(u) % 5) * 0.6, modo: 5, ventola: 4, oscillazione: false, allarme: false, tmin: 16, tmax: 26, thermo: false, umidita: 55 + (Number(u) % 7) * 3 };   // limiti come l'impianto vero
+for (const u of Object.keys(mappa)) stato[u] = { acceso: false, setpoint: 19, temp: 14 + (Number(u) % 5) * 0.6, modo: 5, ventola: 4, oscillazione: false, tmin: 16, tmax: 26, thermo: false, umidita: 55 + (Number(u) % 7) * 3, filtro: u === '12', codice: u === '14' ? 5 : 0, allarme: u === '14' };   // limiti come l'impianto vero
 let ultimoTick = Date.now();
 
 // ogni lettura fa evolvere la temperatura verso il setpoint (se acceso) o verso 12 °C (se spento)

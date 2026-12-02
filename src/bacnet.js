@@ -38,16 +38,23 @@ function valoreDa(entry) {
   return v === undefined || v === null || typeof v === 'object' ? null : v;
 }
 
-// Letture in più, solo informative: umidità della stanza e ThermoStatus (Thermo ON: l'unità sta chiedendo potenza;
-// Thermo OFF: accesa ma ferma perché la stanza è al setpoint). Su AC Smart 5 ogni unità ha i suoi oggetti a un passo
+// Letture in più, solo informative: umidità della stanza, ThermoStatus (Thermo ON: l'unità sta chiedendo potenza;
+// Thermo OFF: accesa ma ferma perché la stanza è al setpoint), filtro da pulire e codice d'errore LG (0 = nessuno). Su AC Smart 5 ogni unità ha i suoi oggetti a un passo
 // fisso da StartStopCommand: se la mappa non ha la voce, l'oggetto si ricava da lì. Solo letture, mai scritture.
-const EXTRA = { thermo: { type: 3, passo: 48 }, umidita: { type: 0, passo: 56 } };   // binary-input, analog-input
+const EXTRA = {   // type 3 = binary-input, 0 = analog-input
+  filtro: { type: 3, passo: 4 }, codice: { type: 0, passo: 15 }, thermo: { type: 3, passo: 48 }, umidita: { type: 0, passo: 56 },
+};
+const VUOTO = { thermo: null, umidita: null, filtro: null, codice: null };
 const oggettoExtra = (m, v) => m[v] || (m.startStopCmd ? { type: EXTRA[v].type, instance: m.startStopCmd.instance + EXTRA[v].passo } : null);
-// Valori letti → { thermo: true/false/null, umidita: 0–100 o null }: un valore fuori forma è una lettura mancante.
-function valoriExtra(thermo, umidita) {
+// Valori letti → { thermo, filtro: true/false/null, umidita: 1–100 o null, codice: intero ≥ 0 o null }:
+// un valore fuori forma è una lettura mancante.
+const bin = (x) => x === 1 ? true : x === 0 ? false : null;
+function valoriExtra({ thermo, umidita, filtro, codice } = {}) {
   return {
-    thermo: thermo === 1 ? true : thermo === 0 ? false : null,
+    thermo: bin(thermo),
     umidita: typeof umidita === 'number' && umidita > 0 && umidita <= 100 ? Math.round(umidita) : null,
+    filtro: bin(filtro),
+    codice: Number.isInteger(codice) && codice >= 0 && codice < 1000 ? codice : null,
   };
 }
 // Una richiesta a parte, dopo quella principale: se il gateway la rifiuta, le letture principali non ne risentono
@@ -64,9 +71,9 @@ async function leggiExtra(unita) {
     const letti = new Map();
     for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
     const g = (u, v) => { const o = oggettoExtra(mappa[u], v); return o ? letti.get(`${o.type}:${o.instance}`) ?? null : null; };
-    return Object.fromEntries(unita.map(u => [u, valoriExtra(g(u, 'thermo'), g(u, 'umidita'))]));
+    return Object.fromEntries(unita.map(u => [u, valoriExtra(Object.fromEntries(Object.keys(EXTRA).map(v => [v, g(u, v)])))]));
   } catch (e) {
-    console.error('[bacnet] umidità e thermo non letti, riprovo tra un\'ora:', e.message);
+    console.error('[bacnet] letture in più (umidità, thermo, filtro, codice) non riuscite, riprovo tra un\'ora:', e.message);
     extraKoFino = Date.now() + PAUSA_EXTRA_MS;
     return {};
   }
@@ -108,7 +115,7 @@ async function leggiStato() {
     };
   }
   const extra = await leggiExtra(unita);
-  for (const u of unita) Object.assign(out[u], extra[u] || { thermo: null, umidita: null });
+  for (const u of unita) Object.assign(out[u], extra[u] || VUOTO);
   return out;
 }
 

@@ -3,18 +3,20 @@ Object.assign(process.env, { CONFIG_ESEMPIO: 'on' });
 const test = require('node:test'), assert = require('node:assert/strict');
 const { _oggettoExtra: ogg, _valoriExtra: val } = require('../src/bacnet');
 
-test('oggetti di umidità e thermo: dalla mappa se ci sono, altrimenti a passo fisso da StartStopCommand', () => {
+test('oggetti in più: dalla mappa se ci sono, altrimenti a passo fisso da StartStopCommand', () => {
   const m = { startStopCmd: { type: 4, instance: 4609 } };
   assert.deepEqual(ogg(m, 'thermo'), { type: 3, instance: 4657 });
   assert.deepEqual(ogg(m, 'umidita'), { type: 0, instance: 4665 });
   assert.deepEqual(ogg({ ...m, umidita: { type: 0, instance: 1 } }, 'umidita'), { type: 0, instance: 1 });
+  assert.deepEqual(ogg(m, 'filtro'), { type: 3, instance: 4613 });
+  assert.deepEqual(ogg(m, 'codice'), { type: 0, instance: 4624 });
   assert.equal(ogg({}, 'thermo'), null);
 });
 
-test('valori di umidità e thermo: fuori forma = lettura mancante', () => {
-  assert.deepEqual(val(1, 63.4), { thermo: true, umidita: 63 });
-  assert.deepEqual(val(0, 100), { thermo: false, umidita: 100 });
-  assert.deepEqual(val(null, null), { thermo: null, umidita: null });
-  assert.deepEqual(val(2, 0), { thermo: null, umidita: null });
-  assert.deepEqual(val('x', 140), { thermo: null, umidita: null });
+test('valori in più: fuori forma = lettura mancante', () => {
+  assert.deepEqual(val({ thermo: 1, umidita: 63.4, filtro: 0, codice: 5 }), { thermo: true, umidita: 63, filtro: false, codice: 5 });
+  assert.deepEqual(val({ thermo: 0, umidita: 100, filtro: 1, codice: 0 }), { thermo: false, umidita: 100, filtro: true, codice: 0 });
+  assert.deepEqual(val(), { thermo: null, umidita: null, filtro: null, codice: null });
+  assert.deepEqual(val({ thermo: 2, umidita: 0, filtro: 'x', codice: -1 }), { thermo: null, umidita: null, filtro: null, codice: null });
+  assert.deepEqual(val({ umidita: 140, codice: 4.5 }), { thermo: null, umidita: null, filtro: null, codice: null });
 });

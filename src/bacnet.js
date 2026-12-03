@@ -119,6 +119,31 @@ async function leggiStato() {
   return out;
 }
 
+// Unità esterne (AC Smart 5, oggetti fissi del gateway, non nella mappa delle unità): sbrinamento in corso (DEFROST),
+// temperatura dell'aria esterna e modo di funzionamento. Solo letture, una richiesta a parte. Da verificare sul campo:
+// nella lettura completa degli oggetti valevano tutti 0 (forse il gateway non li aggiorna).
+const ESTERNE = [
+  { n: 1, sbrinamento: { type: 3, instance: 196901 }, aria: { type: 0, instance: 196877 }, modo: { type: 13, instance: 196878 } },
+  { n: 2, sbrinamento: { type: 3, instance: 197157 }, aria: { type: 0, instance: 197133 }, modo: { type: 13, instance: 197134 } },
+];
+const VOCI_ESTERNE = ['sbrinamento', 'aria', 'modo'];
+// Valori letti → { sbrinamento: true/false/null, aria: °C o null, modo: intero ≥ 0 o null }: fuori forma = lettura mancante.
+function valoriEsterna({ sbrinamento, aria, modo } = {}) {
+  return {
+    sbrinamento: bin(sbrinamento),
+    aria: typeof aria === 'number' && Number.isFinite(aria) && aria > -50 && aria < 70 ? Math.round(aria * 10) / 10 : null,
+    modo: Number.isInteger(modo) && modo >= 0 && modo < 100 ? modo : null,
+  };
+}
+async function leggiEsterne() {
+  const ogg = ESTERNE.flatMap(e => VOCI_ESTERNE.map(v => e[v]));
+  const res = await serializza(() => p(cb => getClient().readPropertyMultiple(ipImpianto(),
+    ogg.map(o => ({ objectId: o, properties: [{ id: PRESENT_VALUE }] })), cb)));
+  const letti = new Map();
+  for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
+  return ESTERNE.map(e => ({ n: e.n, ...valoriEsterna(Object.fromEntries(VOCI_ESTERNE.map(v => [v, letti.get(`${e[v].type}:${e[v].instance}`) ?? null]))) }));
+}
+
 async function scrivi(unita, voce, tag, valore) {
   const o = mappa[unita] && mappa[unita][voce];
   if (!o) throw new Error(`unità o voce sconosciuta: ${unita}/${voce}`);
@@ -136,4 +161,4 @@ const modo = (u, m) => scrivi(u, 'modeCmd', TAG.UNSIGNED, m);
 const ventola = (u, f) => scrivi(u, 'fanCmd', TAG.UNSIGNED, f);
 const oscillazione = (u, on) => scrivi(u, 'swingCmd', TAG.ENUM, on ? 1 : 0);
 
-module.exports = { _oggettoExtra: oggettoExtra, _valoriExtra: valoriExtra, leggiStato, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };
+module.exports = { _oggettoExtra: oggettoExtra, _valoriExtra: valoriExtra, _valoriEsterna: valoriEsterna, leggiStato, leggiEsterne, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };

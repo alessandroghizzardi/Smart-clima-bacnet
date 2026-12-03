@@ -59,7 +59,9 @@ I setpoint dei gradini sono gradi interi, tenuti nei limiti dell'impianto. Ogni 
 
 Esempio, target 20°: stanza 13,0° → 16°; stanza 15,5° → 17°; stanza 16,5° → 18°; stanza che per un'ora non supera 17,2° → 19°; stanza 18,5° → 20° (target), poi tutto come prima.
 
-Lo stato di sbrinamento dell'unità esterna **non** è leggibile: gli oggetti BACnet `outdoor_*` del gateway valgono sempre 0. La logica usa solo la temperatura delle stanze.
+Lo stato di sbrinamento dell'unità esterna **non è ancora affidabile**: nella lettura completa degli oggetti BACnet gli `outdoor_*` del gateway valevano tutti 0. La logica usa solo la temperatura delle stanze.
+
+**Letture dello sbrinamento (prova, solo lettura).** Mentre è in corso una fase con «Evita sbrinamento», ogni minuto `src/sbrinamento.js` legge con una richiesta a parte `outdoor_DEFROST`, `outdoor_AirTemp` e `outdoor_OperationMode` delle due esterne (oggetti fissi in `src/bacnet.js`). Nel registro (Letture) scrive la prima lettura della fase, ogni inizio e fine sbrinamento con la durata e i cambi di modo (`Esterna 1: fine sbrinamento dopo 7 min, aria 2,5°, modo 4`). Nessun comando: serve a capire se il segnale corrisponde agli sbrinamenti veri prima di usarlo (per esempio per fermare le unità durante lo sbrinamento).
 
 ## Consenti boost (opzionale, per fase, riscaldamento e raffreddamento)
 Riga «Consenti boost» con − e + nell'editor della fase, sotto «Evita sbrinamento» e sopra «Partenza differita». Nelle fasi è il campo `boost`: gradi interi da 0 a 5, e lo 0 non si salva (JSON delle fasi, nessuna migrazione). Si può usare con o senza gradini.

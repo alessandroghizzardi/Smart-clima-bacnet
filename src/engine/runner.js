@@ -362,7 +362,10 @@ function banner(sc, r, n) {
     // purché lo scenario giri il giorno in cui finisce: oggi se siamo dopo mezzanotte, altrimenti domani (calendario).
     const giro = i === sc.fasi.length - 1 && c[i].fine >= c[0].inizio + 1440 && (m >= 1440 || calendario.scenariDel((n.giorno + 1) % 7).includes(sc.id));
     const prossima = sc.fasi[i + 1] || (giro ? sc.fasi[0] : null);
-    return { ...base, stato: 'in_corso', fase: i, nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null,
+    // arrivo: temperatura della stanza a cui l'unità smette di salire (o scendere) — il target del mantenimento se c'è,
+    // altrimenti quello della fase. Serve all'anello delle card (i gradini e il boost sono tappe intermedie).
+    const arrivo = f.tipo === 'temp' ? L.mantenimento(f)?.target ?? f.target ?? null : null;
+    return { ...base, stato: 'in_corso', fase: i, nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null, arrivo,
       dalle: L.hhmm(c[i].inizio), finoAlle: L.hhmm(c[i].fine), progresso: Math.min(1, Math.max(0, (m - c[i].inizio) / (c[i].fine - c[i].inizio))),
       poi: prossima ? { nome: prossima.tipo === 'off' ? 'Spegni impianto' : prossima.nome, tipo: prossima.tipo, target: prossima.target ?? null } : null };
   }

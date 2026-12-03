@@ -290,4 +290,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { GRADINI, BOOST, ventolaBoost, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { mantenimento, GRADINI, BOOST, ventolaBoost, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

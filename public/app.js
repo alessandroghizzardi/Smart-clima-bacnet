@@ -350,7 +350,20 @@ function vStato() {
     <button class="cta" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>
   <div class="list">${ids.map(id => cardUnita(unita(id), STATO[id] || {})).join('')}</div>`;
 }
-// Anello: quanto manca al setpoint (unità accese in Raff., Risc. o Auto). Vuoto a 10 gradi o più di distanza, pieno al setpoint.
+// Riferimento di anello e card: per un'unità in una fase a temperatura di uno scenario in corso (non a mano, stesso modo)
+// è la temperatura di arrivo della fase (banner.arrivo: target del mantenimento o della fase), non il setpoint del gradino
+// o del boost; in mantenimento l'unità è arrivata. Altrimenti il setpoint letto.
+function riferimento(id, s) {
+  if (!s.acceso) return s;
+  for (const b of RUN.inCorsoOggi || []) {
+    if (b.stato !== 'in_corso' || b.arrivo == null || b.modo !== s.modo) continue;
+    const x = b.unita.find(v => String(v.id) === String(id));
+    if (!x || x.aMano) continue;
+    return x.stato === 'mant' ? { ...s, arrivata: true } : { ...s, setpoint: b.arrivo };
+  }
+  return s;
+}
+// Anello: quanto manca al riferimento (unità accese in Raff., Risc. o Auto). Vuoto a 10 gradi o più di distanza, pieno all'arrivo.
 const RING_SPAN = 10;
 const ringP = (s) => {
   if (!s.acceso || s.temp == null || s.setpoint == null || ![1, 4, 5].includes(s.modo)) return 0;
@@ -361,6 +374,7 @@ const ringP = (s) => {
 // in trasparenza e l'anello si riempie man mano. Auto: raggiunta entro mezzo grado. Ventilazione e deumidificazione non
 // inseguono una temperatura, e senza letture non si può dire: in quei casi la card è piena.
 const raggiunta = (s) => {
+  if (s.arrivata) return true;
   if (s.temp == null || s.setpoint == null) return true;
   if (s.modo === 5) return s.temp >= s.setpoint;
   if (s.modo === 1) return s.temp <= s.setpoint;
@@ -370,7 +384,8 @@ const raggiunta = (s) => {
 const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
 // ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
 function cardUnita(u, s, ro = false) {
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(s), p = pieno ? 100 : ringP(s), cmd = !ro;
+  const r = riferimento(u.id, s);
+  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r), cmd = !ro;
   return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
     <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}</span>${alChip(s)}
       <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>${chipRiga(s)}
@@ -385,7 +400,7 @@ function apriUnita(id) {
   SUB = { k: 'unit' }; scrollTo(0, 0);
 }
 function vUnit() {
-  const d = S.ud, u = unita(d.id), s = STATO[d.id] || {}, c = d.pw ? `var(--c${d.modo})` : 'var(--muted)', p = ringP(s);
+  const d = S.ud, u = unita(d.id), s = STATO[d.id] || {}, c = d.pw ? `var(--c${d.modo})` : 'var(--muted)', r = riferimento(d.id, s), p = s.acceso && raggiunta(r) ? 100 : ringP(r);
   const mod = d.pw !== !!s.acceso || d.sp !== s.setpoint || d.modo !== s.modo || d.vent !== s.ventola || d.osc !== !!s.oscillazione;   // Applica attivo solo se c'è una modifica
   return `${wh(u.nome, 'Gruppo ' + u.id)}
   <div class="panel" style="--c:${c}"><div class="u" style="--c:${c};border:0;background:none;padding:0"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div><span class="rb">${I(IC[d.modo])}</span></div>

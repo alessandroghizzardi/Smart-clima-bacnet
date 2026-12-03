@@ -3,15 +3,19 @@
 // e scrive nel registro (tipo 'lettura') la prima lettura, ogni inizio e fine sbrinamento (con la durata) e i cambi di modo.
 // Nessun comando verso l'impianto.
 const bac = require('./plant');
+const poller = require('./poller');
 const { addLog } = require('./db');
 
 const OGNI_MS = 60e3;
 // TEMPORANEO: per DIAGNOSI_MS dall'avvio legge ogni minuto anche fuori dalle fasi con «Evita sbrinamento» e scrive una riga
-// per esterna con tutti i valori (compressore, frequenza, pressioni, batteria, gas caldo, errore). Poi si toglie.
-const DIAGNOSI_MS = 30 * 60e3, avvio = Date.now();
+// per esterna con tutti i valori (compressore, frequenza, pressioni, batteria, gas caldo, errore) e una riga con la
+// temperatura di tutte le stanze (per vedere se uno sbrinamento fa calare insieme le stanze di un sistema). Poi si toglie.
+const DIAGNOSI_MS = 60 * 60e3, avvio = Date.now();
 const fmt = (v) => v === null ? '—' : String(v).replace('.', ',');
 const rigaDiagnosi = (e) => `Esterna ${e.n} (diagnosi): sbrinamento ${fmt(e.sbrinamento)}, aria ${fmt(e.aria)}, modo ${fmt(e.modo)}, ` +
   Object.entries(e.diagnosi || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
+// Temperature delle stanze: "11 16,0 · 12 15,5 …" (spenta: "11 16,0 sp"). Lettura senza salvare nello storico.
+const rigaStanze = (stato) => 'Stanze (diagnosi): ' + Object.entries(stato).map(([u, x]) => `${u} ${fmt(x.temp)}${x.acceso ? '' : ' sp'}`).join(' · ');
 const prima = new Map();      // n esterna -> { sbrinamento, modo, dal }
 let errore = null, timer = null;
 
@@ -39,6 +43,7 @@ async function controlla(attivo) {
   try {
     const esterne = await bac.leggiEsterne();
     if (diagnosi) for (const e of esterne) addLog('lettura', rigaDiagnosi(e));
+    if (diagnosi) { const l = await poller.leggi(false).catch(() => null); if (l?.stato && !l.errore) addLog('lettura', rigaStanze(l.stato)); }
     if (gradini) registra(esterne);
     if (errore) { addLog('lettura', 'Esterne: letture di nuovo riuscite'); errore = null; }
   } catch (e) {
@@ -50,4 +55,4 @@ async function controlla(attivo) {
 const avvia = (attivo) => { timer = setInterval(() => controlla(attivo).catch(() => {}), OGNI_MS); timer.unref(); };
 const ferma = () => clearInterval(timer);
 
-module.exports = { avvia, ferma, controlla, registra, _rigaDiagnosi: rigaDiagnosi, _azzera: () => { prima.clear(); errore = null; } };
+module.exports = { avvia, ferma, controlla, registra, _rigaDiagnosi: rigaDiagnosi, _rigaStanze: rigaStanze, _azzera: () => { prima.clear(); errore = null; } };

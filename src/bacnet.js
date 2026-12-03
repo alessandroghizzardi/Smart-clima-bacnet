@@ -122,18 +122,11 @@ async function leggiStato() {
 // Unità esterne (AC Smart 5, oggetti fissi del gateway, non nella mappa delle unità): sbrinamento in corso (DEFROST),
 // temperatura dell'aria esterna e modo di funzionamento. Solo letture, una richiesta a parte. Da verificare sul campo:
 // nella lettura completa degli oggetti valevano tutti 0 (forse il gateway non li aggiorna).
-// Esterna 2: stessi oggetti dell'esterna 1 a +256. Le voci di DIAGNOSI sono TEMPORANEE (prova di mezz'ora): poi si tolgono.
+// Esterna 2: stessi oggetti dell'esterna 1 a +256.
 const ESTERNA_1 = { sbrinamento: { type: 3, instance: 196901 }, aria: { type: 0, instance: 196877 }, modo: { type: 13, instance: 196878 } };
-const DIAGNOSI_1 = {
-  compressore: { type: 3, instance: 196865 }, freq: { type: 0, instance: 196880 }, alta: { type: 0, instance: 196868 },
-  bassa: { type: 0, instance: 196869 }, batteria: { type: 0, instance: 196872 }, gasCaldo: { type: 3, instance: 196875 },
-  errore: { type: 0, instance: 196879 },
-};
 const piu = (m, d) => Object.fromEntries(Object.entries(m).map(([k, o]) => [k, { type: o.type, instance: o.instance + d }]));
-const ESTERNE = [1, 2].map(n => ({ n, ...piu({ ...ESTERNA_1, ...DIAGNOSI_1 }, (n - 1) * 256) }));
-const VOCI_ESTERNE = [...Object.keys(ESTERNA_1), ...Object.keys(DIAGNOSI_1)];
-// Diagnosi: numeri finiti arrotondati a un decimale, il resto null.
-const numero = (x) => typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10) / 10 : null;
+const ESTERNE = [1, 2].map(n => ({ n, ...piu(ESTERNA_1, (n - 1) * 256) }));
+const VOCI_ESTERNE = Object.keys(ESTERNA_1);
 // Valori letti → { sbrinamento: true/false/null, aria: °C o null, modo: intero ≥ 0 o null }: fuori forma = lettura mancante.
 function valoriEsterna({ sbrinamento, aria, modo } = {}) {
   return {
@@ -150,9 +143,61 @@ async function leggiEsterne() {
   for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
   return ESTERNE.map(e => {
     const g = (v) => letti.get(`${e[v].type}:${e[v].instance}`) ?? null;
-    return { n: e.n, ...valoriEsterna(Object.fromEntries(Object.keys(ESTERNA_1).map(v => [v, g(v)]))),
-      diagnosi: Object.fromEntries(Object.keys(DIAGNOSI_1).map(v => [v, numero(g(v))])) };
+    return { n: e.n, ...valoriEsterna(Object.fromEntries(VOCI_ESTERNE.map(v => [v, g(v)]))) };
   });
+}
+
+// TEMPORANEO (diagnosi fino al prossimo sbrinamento, poi si toglie): tutti gli oggetti del gateway, SOLO lettura.
+// Ogni unità interna: 71 oggetti da StartStopCommand (passo = indice). Ogni esterna: 4 blocchi da 37 oggetti
+// (outdoor, slave1–3, a +64), sistema 2 a +256. Generali: 14 oggetti da 327681. Voce: 'tipo:nome'.
+const OGG_UNITA = ('4:StartStopCommand 3:StartStopStatus 4:LockCommand 3:LockStatus 3:FilterSign 5:FilterSignReset 14:AirConModeCommand ' +
+  '13:AirConModeStatus 4:SwingCommand 3:SwingStatus 14:FanSpeedCommand 13:FanSpeedStatus 2:SetRoomTemp 0:RoomTemp 3:Alarm 0:MalfunctionCode ' +
+  '14:UserModeCommand 13:UserModeStatus 0:SetTempStatus 0:AccumulatedPower 14:UserModeAcCommand 13:UserModeAcStatus 4:UserModeAcOperCommand ' +
+  '3:UserModeAcOperStatus 4:HumidifierOperCommand 3:HumidifierOperStatus 2:TempRangeUpperLimitCommand 2:TempRangeLowerLimitCommand ' +
+  '0:TempRangeUpperLimitStatus 0:TempRangeLowerLimitStatus 4:ModeLockCommand 3:ModeLockStatus 4:FanLockCommand 3:FanLockStatus ' +
+  '4:OccupancyCommand 3:OccupancyStatus 2:2SetCoolingTempCommand 0:2SetCoolingTempStatus 2:2SetHeatingTempCommand 0:2SetHeatingTempStatus ' +
+  '2:2SetCoolUpperLimitCommand 0:2SetCoolUpperLimitStatus 2:2SetCoolLowerLimitCommand 0:2SetCoolLowerLimitStatus 2:2SetHeatUpperLimitCommand ' +
+  '0:2SetHeatUpperLimitStatus 2:2SetHeatLowerLimitCommand 0:2SetHeatLowerLimitStatus 3:ThermoStatus 0:AccumulatedGas 3:DustSensorAvail ' +
+  '4:AirCleaningOperCommand 3:AirCleaningOperStatus 0:FineDustStatus 0:UltraFineDustStatus 0:SuperUltraFineDustStatus 0:HumidityStatus ' +
+  '3:ComfortCoolingAvail 4:ComfortCoolingOperCommand 3:ComfortCoolingOperStatus 2:ComfortCoolingStepCommand 0:ComfortCoolingStepStatus ' +
+  '3:HumanDetectionAvail 14:HumanDetectionOperCommand 13:HumanDetectionOperStatus 14:HumanDetectionWindCommand 13:HumanDetectionWindStatus ' +
+  '14:HumanDetectionTimeCommand 13:HumanDetectionTimeStatus 4:HotelCheckinCommand 14:HotelModeCommand').split(' ');
+const OGG_ESTERNA = ('3:CompressorOperation 13:RefrigerantType 0:Fan1Frequency 0:HighPressure 0:LowPressure 0:CompressorSunctionTemp ' +
+  '0:LiquidPipeTemp 0:HeatExchangeTemp 0:OutdoorUnitEEV 0:Over-coolerEEV 3:HotGasValve 0:InverterDischargeTemp 0:AirTemp 13:OperationMode ' +
+  '0:ErrorCode 0:Inverter1CompressorFrequency 0:Inverter2CompressorFrequency 0:Fan2Frequency 0:Inverter2DischargeTemp 0:Std1DischargeTemp ' +
+  '0:Std2DischargeTemp 0:UpperHexTemp 0:LowerHexTemp 0:SubCoolPipeInTemp 0:SubCoolPipeOutTemp 0:SubEevPulse 0:OilEqualizingEEV 0:ViEev1 ' +
+  '0:ViEev2 3:Inverter1Heater 3:Inverter2Heater 3:Inverter1OilSensor 3:Inverter2OilSensor 3:Inverter1Backup 3:Inverter2Backup 3:DDC 3:DEFROST').split(' ');
+const OGG_GENERALI = ('4:AllStartStopCommand 2:AllSetRoomTempCommand 4:AllTempLockCommand 0:TotalAccumulatedPower 4:PeakStartStopCommand ' +
+  '3:PeakStartStopStatus 2:PeakShiftTimeCommand 0:PeakShiftTimeStatus 2:PeakTargetCommand 0:PeakTargetStatus 0:PeakCurrentStatus ' +
+  '4:RemoteShutDownCommand 4:TempUnitCommand 3:TempUnitStatus').split(' ');
+// Gruppi di oggetti, uno per richiesta: [{ gruppo, oggetti: [{ nome, type, instance }] }]
+function oggettiTutti() {
+  const blocco = (voci, base, nome) => voci.map((v, i) => { const [t, n] = v.split(':'); return { nome: nome(n), type: Number(t), instance: base + i }; });
+  const gruppi = [];
+  for (const [u, m] of Object.entries(mappa)) if (m.startStopCmd) gruppi.push({ gruppo: `unità ${u}`, oggetti: blocco(OGG_UNITA, m.startStopCmd.instance, n => `${n} ${u}`) });
+  for (const s of [1, 2]) ['outdoor', 'slave1', 'slave2', 'slave3'].forEach((b, k) =>
+    gruppi.push({ gruppo: `${b} ${s}`, oggetti: blocco(OGG_ESTERNA, 196865 + (s - 1) * 256 + k * 64, n => `${b} ${n} ${s}`) }));
+  gruppi.push({ gruppo: 'generali', oggetti: blocco(OGG_GENERALI, 327681, n => `general ${n}`) });
+  return gruppi;
+}
+// Legge tutti gli oggetti, una richiesta per gruppo nella coda (così i comandi si alternano alle letture).
+// → { valori: Map nome → valore (null se non letto), ko: gruppi non letti }. Numeri arrotondati a 2 decimali.
+async function leggiTutto() {
+  const valori = new Map(); let ko = 0, giu = false;
+  for (const { oggetti } of oggettiTutti()) {
+    if (giu) { ko++; for (const o of oggetti) valori.set(o.nome, null); continue; }   // gateway che non risponde: non si insiste
+    try {
+      const res = await serializza(() => p(cb => getClient().readPropertyMultiple(ipImpianto(),
+        oggetti.map(o => ({ objectId: { type: o.type, instance: o.instance }, properties: [{ id: PRESENT_VALUE }] })), cb)));
+      const letti = new Map();
+      for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
+      for (const o of oggetti) {
+        const v = letti.get(`${o.type}:${o.instance}`) ?? null;
+        valori.set(o.nome, typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : v);
+      }
+    } catch (e) { ko++; giu = /TIMEOUT/.test(e.message); for (const o of oggetti) valori.set(o.nome, null); }
+  }
+  return { valori, ko };
 }
 
 async function scrivi(unita, voce, tag, valore) {
@@ -172,4 +217,4 @@ const modo = (u, m) => scrivi(u, 'modeCmd', TAG.UNSIGNED, m);
 const ventola = (u, f) => scrivi(u, 'fanCmd', TAG.UNSIGNED, f);
 const oscillazione = (u, on) => scrivi(u, 'swingCmd', TAG.ENUM, on ? 1 : 0);
 
-module.exports = { _oggettoExtra: oggettoExtra, _valoriExtra: valoriExtra, _valoriEsterna: valoriEsterna, leggiStato, leggiEsterne, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };
+module.exports = { _oggettoExtra: oggettoExtra, _valoriExtra: valoriExtra, _valoriEsterna: valoriEsterna, _oggettiTutti: oggettiTutti, leggiStato, leggiEsterne, leggiTutto, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(mappa), chiudi: chiudiClient };

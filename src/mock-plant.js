@@ -29,10 +29,16 @@ const modo = async (u, m) => { prendi(u).modo = m; };
 const ventola = async (u, f) => { prendi(u).ventola = f; };
 const oscillazione = async (u, on) => { prendi(u).oscillazione = !!on; };
 // unità esterne: nessuno sbrinamento, salvo _sbrina(n, on) nei test
-const esterne = [1, 2].map(n => ({ n, sbrinamento: false, aria: 4, modo: 4, diagnosi: { compressore: 1, freq: 48, alta: 26.1, bassa: 7.4, batteria: -2, gasCaldo: 0, errore: 0 } }));
+const esterne = [1, 2].map(n => ({ n, sbrinamento: false, aria: 4, modo: 4 }));
 const leggiEsterne = async () => { giu(); return JSON.parse(JSON.stringify(esterne)); };
 const _sbrina = (n, on) => { esterne[n - 1].sbrinamento = !!on; };
+// TEMPORANEO (diagnosi di tutti gli oggetti): temperatura e setpoint delle unità, il resto fisso
+const leggiTutto = async () => {
+  giu(); const valori = new Map([['general PeakCurrentStatus', 6], ['outdoor DEFROST 1', esterne[0].sbrinamento ? 1 : 0]]);
+  for (const [u, s] of Object.entries(stato)) { valori.set(`RoomTemp ${u}`, s.temp); valori.set(`SetTempStatus ${u}`, s.setpoint); valori.set(`ThermoStatus ${u}`, s.thermo ? 1 : 0); }
+  return { valori, ko: 0 };
+};
 // solo per i test: forza la temperatura di una unità
 const _forza = (u, temp) => { stato[u].temp = temp; };
 const _offline = (on) => { offline = !!on; };
-module.exports = { leggiStato, leggiEsterne, _sbrina, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(stato), chiudi: () => {}, _forza, _offline, _stato: () => clone() };
+module.exports = { leggiStato, leggiEsterne, leggiTutto, _sbrina, accendi, imposta, modo, ventola, oscillazione, unita: () => Object.keys(stato), chiudi: () => {}, _forza, _offline, _stato: () => clone() };

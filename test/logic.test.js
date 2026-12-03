@@ -348,3 +348,33 @@ test('valida: partenza differita in riscaldamento e raffrescamento, scartata neg
   const off = L.valida({ nome: 'X', modo: 5, unita: ['1'], fasi: [{ tipo: 'temp', inizio: '07:00', fino: '09:00', target: 20 }, { tipo: 'off', differita: { minuti: 30, unita: 3 } }] }, note);
   assert.equal('differita' in off.fasi[1], false);
 });
+
+test('velocità durante il boost: salva quella di prima all\'ingresso, la rimette all\'uscita, rispetta il cambio a mano', () => {
+  const f = { tipo: 'temp', target: 20, boost: 2, boostVentola: 3 }, boost = { stato: 'boost', setpoint: 21 };
+  assert.deepEqual(L.ventolaBoost({ ...f, boostVentola: undefined }, null, boost, 4), { campi: {} });   // invariata: non si tocca
+  let v = L.ventolaBoost(f, { stato: 'salita' }, boost, 4);                                   // ingresso: Auto salvata, scrive Max
+  assert.deepEqual(v, { ventola: 3, campi: { ventolaPrima: 4, ventolaBoost: 3, ventolaScritta: 3 } });
+  let p = { ...boost, ...v.campi };
+  v = L.ventolaBoost(f, p, { stato: 'boost', setpoint: 22 }, 3); p = { ...boost, ...v.campi };
+  assert.deepEqual(v.campi, { ventolaPrima: 4, ventolaBoost: 3, ventolaScritta: 3 });        // la velocità di prima non si ricalcola
+  assert.deepEqual(L.ventolaBoost(f, p, { stato: 'target', setpoint: 20 }, 3), { ventola: 4, campi: {} });   // al target: torna Auto
+  assert.deepEqual(L.ventolaBoost({ ...f, boostVentola: undefined }, p, boost, 3), { ventola: 4, campi: {} });   // opzione tolta
+  // cambiata a mano durante il boost: nessuna scrittura fino al cambio di fase, neanche all'uscita
+  v = L.ventolaBoost(f, p, boost, 1);
+  assert.deepEqual(v, { mano: true, campi: { ventolaMano: true } });
+  assert.deepEqual(L.ventolaBoost(f, { stato: 'boost', ...v.campi }, { stato: 'target', setpoint: 20 }, 1), { campi: { ventolaMano: true } });
+  // comando non arrivato (il runner rimette ventolaScritta ad Auto): non è un cambio a mano, si riprova
+  assert.equal(L.ventolaBoost(f, { ...boost, ventolaPrima: 4, ventolaBoost: 3, ventolaScritta: 4 }, boost, 4).ventola, 3);
+  // il mantenimento che vince prima del boost non tocca la velocità; velocità di partenza sconosciuta: nemmeno
+  assert.deepEqual(L.ventolaBoost(f, { stato: 'salita' }, { stato: 'mant', setpoint: 18 }, 4), { campi: {} });
+  assert.deepEqual(L.ventolaBoost(f, { stato: 'salita' }, boost, null), { campi: {} });
+});
+
+test('velocità durante il boost: si salva solo con il boost, codici della ventola', () => {
+  const b = (x) => ({ nome: 'X', modo: 5, unita: ['1'], fasi: [{ tipo: 'temp', inizio: '07:00', fino: '09:00', target: 20, ...x }] });
+  const note = { 1: {} };
+  assert.equal(L.valida(b({ boost: 2, boostVentola: 3 }), note).fasi[0].boostVentola, 3);
+  assert.equal('boostVentola' in L.valida(b({ boost: 0, boostVentola: 3 }), note).fasi[0], false);
+  assert.equal('boostVentola' in L.valida(b({ boost: 2 }), note).fasi[0], false);
+  for (const v of [0, 5, '3', 2.5, 'max']) assert.throws(() => L.valida(b({ boost: 2, boostVentola: v }), note), /velocità durante il boost/);
+});

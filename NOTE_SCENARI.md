@@ -75,6 +75,15 @@ Regole (costanti `GRADINI.fermo` e `BOOST` in `src/engine/logic.js`), per singol
 
 Ogni cambio di boost e il ritorno al target vanno nel registro (`Cucina fine boost, torna a 25,0° (stanza 25,0°)`). Nel dettaglio dello scenario l'unità mostra il chip «Boost 21,0°»; le fasi con l'opzione hanno il chip «Boost +2°» (raffreddamento «Boost −2°»). Stato dell'unità: `stato: 'boost'`, con `top` e `da` come nei gradini; anche `salita` li tiene quando la fase ha il boost.
 
+### Velocità durante il boost
+Nel pannello del boost, visibile solo con boost > 0: Invariata (predefinita), Min, Med, Max, Auto. Nelle fasi è il campo `boostVentola` (codice ventola 1–4, assente = invariata; il server lo tiene solo se c'è il boost). Riportando il boost a 0 l'app lo toglie. Regole in `logic.ventolaBoost`, per singola unità:
+1. **Ingresso:** al primo gradino di boost salva la velocità letta (`ventolaPrima`, mai ricalcolata) e scrive quella scelta. Se la velocità letta è sconosciuta non tocca nulla.
+2. **Uscita:** quando il boost finisce (stanza al target o mantenimento) rimette `ventolaPrima`. Lo stesso se l'opzione viene tolta a boost in corso o se la fase cambia in pieno boost (anche verso «Spegni impianto» o fuori orario).
+3. **A mano:** se durante il boost la velocità cambia dall'app, dal comando a muro o da AC Smart, vale quella scelta a mano fino al cambio di fase: nessuna scrittura di velocità, neanche quella della fase, e niente ripristino. Il registro lo scrive una volta. Un comando di velocità non riuscito non conta come cambio a mano.
+4. **Mantenimento:** se vince prima che il boost parta, la velocità non cambia.
+
+Un'interruzione o un fermo dello scenario a boost in corso non rimette la velocità. Il chip della fase diventa «Boost +2° · Max».
+
 ## Partenza differita (opzionale, per fase, riscaldamento e raffreddamento)
 Sezione «Partenza differita» nell'editor della fase, tra «Consenti boost» e «Mantieni temperatura»; nelle fasi è il campo `differita: {minuti, unita}` (JSON delle fasi, nessuna migrazione). Solo in riscaldamento e raffreddamento: negli altri modi il server lo scarta senza errore. È indipendente da «Evita sbrinamento» e si può accendere insieme.
 

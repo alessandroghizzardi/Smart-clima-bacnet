@@ -512,3 +512,25 @@ test('§k: il motore non scrive mai fuori dai limiti letti dall\'impianto per qu
   // il simulatore espone gli stessi limiti dell'impianto vero
   assert.deepEqual([plant._stato()[u].tmin, plant._stato()[u].tmax], [16, 26]);
 });
+
+test('velocità durante il boost: Max al primo gradino, al target torna quella di prima; cambiata a mano resta fino al cambio di fase', async () => {
+  crea('BV', ['11', '12'], [temp('07:00', '12:00', 22, { boost: 2, boostVentola: 3, ventola: 4 }), temp(null, '19:00', 22)], [1]);
+  for (const u of ['11', '12']) { await plant.ventola(u, 4); plant._forza(u, 18); }
+  await runner.tick(); a(LUN, '09:12'); await runner.tick();                                  // un'ora ferma: boost e velocità Max
+  assert.deepEqual(['11', '12'].map(u => [plant._stato()[u].setpoint, plant._stato()[u].ventola]), [[23, 3], [23, 3]]);
+  await plant.ventola('12', 2); svuota();                                                    // 12: cambiata a mano a Med
+  plant._forza('11', 22); plant._forza('12', 22); a(LUN, '09:15'); await runner.tick();      // stanze al target: fine boost
+  assert.deepEqual(['11', '12'].map(u => [plant._stato()[u].setpoint, plant._stato()[u].ventola]), [[22, 4], [22, 2]]);
+  a(LUN, '09:18'); await runner.tick();
+  assert.equal(plant._stato()['12'].ventola, 2);                                             // la fase non la riporta ad Auto
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM log WHERE testo LIKE '%velocità cambiata a mano durante il boost%'").get().n, 1);
+});
+
+test('velocità durante il boost: al cambio di fase in pieno boost torna quella di prima', async () => {
+  crea('BF', ['11'], [temp('07:00', '10:00', 22, { boost: 2, boostVentola: 1 }), { tipo: 'off' }], [1]);
+  await plant.ventola('11', 4); plant._forza('11', 18);
+  await runner.tick(); a(LUN, '09:12'); await runner.tick();
+  assert.equal(plant._stato()['11'].ventola, 1);
+  a(LUN, '10:00'); await runner.tick();
+  assert.deepEqual([plant._stato()['11'].acceso, plant._stato()['11'].ventola], [false, 4]);
+});

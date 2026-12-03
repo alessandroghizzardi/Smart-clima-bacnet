@@ -195,6 +195,28 @@ function decidiUnita(fase, modo, temp, prev, ora) {
   return { stato: sp === t ? 'salita' : 'boost', setpoint: sp, ...meglio };
 }
 
+// «Velocità durante il boost» (fase.boostVentola, codice ventola; assente = invariata) per UNA unità, dopo decidiUnita.
+// prev: stato precedente dell'unità, d: decisione di questo ciclo, letta: velocità letta ora dall'impianto.
+// - Ingresso nel boost: salva la velocità letta (`ventolaPrima`, mai ricalcolata) e scrive quella del boost
+//   (`ventolaScritta`: il runner la rimette al valore di prima se il comando non è riuscito).
+// - Uscita dal boost (target o mantenimento) o opzione tolta a boost in corso: rimette `ventolaPrima`.
+// - Velocità cambiata a mano durante il boost (app, comando a muro, AC Smart): `ventolaMano`, nessuna scrittura di velocità
+//   fino al cambio di fase (lo stato delle unità riparte vuoto). Il mantenimento che vince sul boost non tocca la velocità.
+// Ritorna { ventola: codice da scrivere o undefined, campi: da tenere nello stato dell'unità, mano: true se appena cambiata a mano }.
+function ventolaBoost(fase, prev, d, letta) {
+  if (prev?.ventolaMano) return { campi: { ventolaMano: true } };
+  const v = fase.boostVentola, eraBoost = prev?.stato === 'boost', salvata = eraBoost ? prev.ventolaPrima : undefined;
+  const cambiata = salvata !== undefined && prev.ventolaScritta === prev.ventolaBoost && letta !== prev.ventolaBoost;
+  if (cambiata) return { mano: true, campi: { ventolaMano: true } };
+  if (d.stato === 'boost' && v !== undefined) {
+    const prima = salvata !== undefined ? salvata : letta;
+    if (!Object.hasOwn(VENTOLA, prima)) return { campi: {} };              // velocità di partenza sconosciuta: non si tocca
+    return { ventola: v, campi: { ventolaPrima: prima, ventolaBoost: v, ventolaScritta: v } };
+  }
+  if (salvata !== undefined) return { ventola: salvata, campi: {} };      // fine boost (o opzione tolta): quella di prima
+  return { campi: {} };
+}
+
 // Confronta stato letto e desiderato → lista comandi minimi (isteresi: nessuna scrittura se già giusto).
 function comandi(unitaId, letto, voluto) {
   const out = [];
@@ -239,6 +261,10 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       const b = Number(f.boost);
       if (!Number.isInteger(b) || b < 0 || b > BOOST.max) throw nonValido(`Fase ${i + 1}: il boost va da 0 a ${BOOST.max} gradi`);
       o.boost = b;
+      if (f.boostVentola !== undefined && f.boostVentola !== null) {          // «Velocità durante il boost»: assente = invariata
+        if (!Number.isInteger(f.boostVentola) || !Object.hasOwn(VENTOLA, f.boostVentola)) throw nonValido(`Fase ${i + 1}: velocità durante il boost non valida`);
+        o.boostVentola = f.boostVentola;
+      }
     }
     if (f.differita) {                                       // «Partenza differita»: riscaldamento e raffrescamento (le sole fasi a temperatura)
       const D = DIFFERITA, min = Number(f.differita.minuti), n = Number(f.differita.unita), max = Object.keys(unitaNote).length;
@@ -264,4 +290,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { GRADINI, BOOST, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { GRADINI, BOOST, ventolaBoost, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

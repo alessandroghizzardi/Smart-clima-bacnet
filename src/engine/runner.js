@@ -81,9 +81,11 @@ function faseDi(r, sc, n) {
 // era arrivato lo stesso e non conta come spenta a mano.
 async function passoImpianto(r, sc, n, stato) {
   const i = faseDi(r, sc, n);
-  const ora = clock.minutoDi(n);
+  const ora = clock.minutoDi(n), rimetti = {};
   if (i !== r.fase) {
     addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`);
+    // Boost con velocità propria interrotto dal cambio di fase: si rimette la velocità di prima (tranne se cambiata a mano).
+    for (const [u, p] of Object.entries(r.unita || {})) if (p.stato === 'boost' && p.ventolaPrima !== undefined && !p.ventolaMano) rimetti[u] = p.ventolaPrima;
     r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.sospesi = []; r.unita = {};
     // Partenza differita: la coda si decide una volta sola, con lo stato letto all'inizio della fase.
     const f = sc.fasi[i];
@@ -91,12 +93,13 @@ async function passoImpianto(r, sc, n, stato) {
     if (r.differita) addLog('comando', `scenario "${sc.nome}": partenza differita, ${r.differita.gruppi.flat().length} unità in ${r.differita.gruppi.length} gruppi · parte il gruppo 1 (${r.differita.gruppi[0].map(nomeUnita).join(', ')})`);
   }
   r.ultimo_controllo = Date.now();
-  if (i === -1) { r.unita = {}; return { comandi: [] }; }
+  const ventolaDiPrima = (piano) => { for (const [u, v] of Object.entries(rimetti)) piano[u] = { ...piano[u], ventola: piano[u]?.ventola ?? v }; return piano; };
+  if (i === -1) { r.unita = {}; return Object.keys(rimetti).length ? eseguiPiano(ventolaDiPrima({}), stato, `scenario "${sc.nome}": fine boost`) : { comandi: [] }; }
   const fase = sc.fasi[i], piano = {};
   if (fase.tipo === 'off') {
     r.unita = {};
     if (r.spento) return { comandi: [] };
-    const esito = await spegniUnita(sc.unita, stato, `scenario "${sc.nome}": spegni impianto`);
+    const esito = await eseguiPiano(ventolaDiPrima(Object.fromEntries(sc.unita.map(u => [u, { power: 'off' }]))), stato, `scenario "${sc.nome}": spegni impianto`);
     r.spento = esito.comandi.every(c => c.ok);
     return esito;
   }
@@ -127,17 +130,22 @@ async function passoImpianto(r, sc, n, stato) {
         if (limitato || (prev?.limitato && prev.stato === d.stato && prev.setpoint === d.setpoint)) d.limitato = true;
         if (prev?.stato !== d.stato || prev.setpoint !== d.setpoint || (limitato && !prev.limitato)) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} ${d.stato} ${gradi(d.setpoint)}° (${stanza}${limitato ? `, ${gradi(voluto)}° è fuori dai limiti dell'impianto` : ''})`);
       } else if (prev?.stato === 'boost') addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} fine boost, torna a ${gradi(fase.target)}° (${stanza})`);
-      nuoveUnita[u] = { ...d, temp: s.temp };
-      piano[u] = d.spento ? { power: 'off' }                                  // mantenimento "si spegne": solo questa unità
+      const vb = L.ventolaBoost(fase, prev, d, s.ventola);
+      if (vb.mano) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} velocità cambiata a mano durante il boost, resta così fino al cambio di fase`);
+      nuoveUnita[u] = { ...d, ...vb.campi, temp: s.temp };
+      // velocità: quella del boost o di prima (vb), altrimenti quella della fase; nessuna se cambiata a mano durante il boost
+      const ventola = vb.campi.ventolaMano ? undefined : vb.ventola ?? fase.ventola;
+      piano[u] = d.spento ? { power: 'off', ...(vb.ventola !== undefined ? { ventola: vb.ventola } : {}) }   // mantenimento "si spegne": solo questa unità
         : { power: 'on', modo: sc.modo, setpoint: d.setpoint, ...(fase.oscillazione !== undefined ? { oscillazione: fase.oscillazione } : {}),
-          ...(fase.ventola !== undefined ? { ventola: fase.ventola } : {}) };
+          ...(ventola !== undefined ? { ventola } : {}) };
     }
     r.unita = nuoveUnita;
   }
-  const esito = await eseguiPiano(piano, stato, `scenario "${sc.nome}" fase ${i + 1}`);
+  const esito = await eseguiPiano(ventolaDiPrima(piano), stato, `scenario "${sc.nome}" fase ${i + 1}`);
   const accese = new Set(r.accese);                 // accese o spente dal programma: non contano come «a mano»
   for (const c of esito.comandi) if (c.cosa === 'power' && c.ok) { if (c.a === 'on') accese.add(c.unita); else accese.delete(c.unita); }
   r.accese = [...accese];
+  for (const c of esito.comandi) if (c.cosa === 'ventola' && !c.ok && r.unita[c.unita]?.ventolaScritta === c.a) r.unita[c.unita].ventolaScritta = c.da;   // non arrivata: non è un cambio a mano
   r.sospesi = esito.comandi.filter(c => c.cosa === 'power' && c.a === 'off' && !c.ok).map(c => c.unita);   // spegnimenti non confermati
   return esito;
 }

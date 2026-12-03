@@ -930,11 +930,14 @@ function eliminaFase(i, nomeFase) {
 }
 // «Evita sbrinamento» (fase.gradini, solo riscaldamento): se la stanza è fredda l'unità sale a gradini (regole in logic.decidiUnita).
 const gradChip = (f, modo) => (modo === 5 && f.gradini ? `<span class="chp">${I(IC.gradini)}Evita sbrinamento</span>` : '')
-  + (f.boost ? `<span class="chp">${I(icBoost(modo))}Boost ${segnoBoost(f.boost, modo)}</span>` : '');
+  + (f.boost ? `<span class="chp">${I(icBoost(modo))}Boost ${segnoBoost(f.boost, modo)}${f.boostVentola ? ` · ${VENT[f.boostVentola]}` : ''}</span>` : '');
 // «Consenti boost» (fase.boost, 0–BOOST_MAX gradi oltre il target, regole in logic.decidiUnita): in riscaldamento sopra, in raffrescamento sotto.
 const BOOST_MAX = 5;
 const segnoBoost = (b, modo) => `${modo === 1 ? '−' : '+'}${b}°`;
 const icBoost = (modo) => modo === 1 ? `<g transform="matrix(1 0 0 -1 0 24)">${IC.boost}</g>` : IC.boost;   // in raffrescamento verso il basso
+// «Velocità durante il boost» (fase.boostVentola, codice ventola; assente = invariata): solo con boost > 0, regole in logic.ventolaBoost.
+const boostVentola = (p) => `<div class="bo-fan"><b>Velocità durante il boost</b><small>Solo mentre il boost è attivo. Quando la stanza arriva al target, l’unità torna alla velocità che aveva prima.</small>
+  <div class="bo-fs">${[['', 'Invariata'], ...Object.entries(VENT)].map(([k, l]) => `<button class="${String(p.boostVentola ?? '') === k ? 'on' : ''}" data-a="phbfan" data-v="${k}">${l}</button>`).join('')}</div></div>`;
 function boostRiga(p, modo, c) {               // icona, stepper 0–BOOST_MAX e scala dal target al boost massimo
   const b = p.boost || 0, su = modo !== 1, v = (k) => p.target + (su ? k : -k), [lo, hi] = LIM();
   const scala = Array.from({ length: BOOST_MAX + 1 }, (_, k) => `<div class="${k === 0 ? 'bt0' : k <= b ? `on${k === b ? ' lm' : ''}` : ''}"><i></i><span>${fmt(v(k))}°</span></div>`).join('');
@@ -943,7 +946,7 @@ function boostRiga(p, modo, c) {               // icona, stepper 0–BOOST_MAX e
     <div class="bo-d">${b
     ? `Se l’unità è al target ${fmt(p.target)}° e la stanza non ${su ? 'sale' : 'scende'} da un’ora, il setpoint va a ${fmt(v(1))}°, poi di 1° ogni ora${b > 1 ? `, fino a ${fmt(v(b))}°` : ''}. Quando la stanza arriva al target, torna a ${fmt(p.target)}°. Mantieni temperatura ha sempre la precedenza.`
     : `Se l’unità è già al target e la stanza non ${su ? 'sale' : 'scende'} da un’ora, il setpoint resta al target. Scegli di quanti gradi può spingersi oltre.`}</div>
-    ${b ? `<div class="bo-sc">${scala}</div><div class="note" style="margin:10px 0 0">Il setpoint resta tra ${fmt(lo, 0)} e ${fmt(hi, 0)}°: se il boost li supera, si ferma prima.</div>` : ''}</div>`;
+    ${b ? `<div class="bo-sc">${scala}</div>${boostVentola(p)}<div class="note" style="margin:10px 0 0">Il setpoint resta tra ${fmt(lo, 0)} e ${fmt(hi, 0)}°: se il boost li supera, si ferma prima.</div>` : ''}</div>`;
 }
 function gradDiagramma(st, t) {               // gradini dell'unità (scalini) e stanza (curva) dell'esempio di gradPannello
   // Asse dei tempi: il primo gradino dura di più, il gradino «fermo» ha prima la salita e poi l'ora senza salire (con il calo
@@ -1091,7 +1094,7 @@ function wzBody() {
     if (p.tipo === 'off') return { tipo: 'off' };
     if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino }; if (i === 0) v.inizio = p.inizio; return v; }
     const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
-    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.boost) o.boost = p.boost; if (p.mant) o.mant = { ...p.mant }; return o;
+    if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.boost) { o.boost = p.boost; if (p.boostVentola) o.boostVentola = p.boostVentola; } if (p.mant) o.mant = { ...p.mant }; return o;
   });
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, unita: w.unita, fasi: f };
 }
@@ -1631,7 +1634,8 @@ const ACT = {
   phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
   phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d), LIMSC()); render(); },
   phgrad() { S.ph.gradini = !S.ph.gradini; render(); },
-  phboost(d) { const p = S.ph, b = Math.min(BOOST_MAX, Math.max(0, (p.boost || 0) + Number(d.d))); if (b) p.boost = b; else delete p.boost; render(); },
+  phboost(d) { const p = S.ph, b = Math.min(BOOST_MAX, Math.max(0, (p.boost || 0) + Number(d.d))); if (b) p.boost = b; else { delete p.boost; delete p.boostVentola; } render(); },
+  phbfan(d) { const p = S.ph; if (d.v) p.boostVentola = Number(d.v); else delete p.boostVentola; render(); },
   phdiff() { const p = S.ph; if (p.differita) delete p.differita; else p.differita = { minuti: DIFF.minuti, unita: Math.min(DIFF.unita, CFG.unita.length) }; render(); },
   pdn(d) { const x = S.ph.differita; x.unita = Math.min(CFG.unita.length, Math.max(1, x.unita + Number(d.d))); render(); },
   phmant() { const p = S.ph; p.mant = p.mant ? null : mantIniziale(p.target, S.wz.modo === 5); render(); },

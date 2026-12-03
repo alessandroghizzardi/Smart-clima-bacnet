@@ -10,7 +10,7 @@ const OGNI_MS = 60e3;
 // TEMPORANEO: per DIAGNOSI_MS dall'avvio legge ogni minuto anche fuori dalle fasi con «Evita sbrinamento» e scrive una riga
 // per esterna con tutti i valori (compressore, frequenza, pressioni, batteria, gas caldo, errore) e una riga con la
 // temperatura di tutte le stanze (per vedere se uno sbrinamento fa calare insieme le stanze di un sistema). Poi si toglie.
-const DIAGNOSI_MS = 60 * 60e3, avvio = Date.now();
+const DIAGNOSI_MS = 4 * 60 * 60e3, avvio = Date.now();
 const fmt = (v) => v === null ? '—' : String(v).replace('.', ',');
 const rigaDiagnosi = (e) => `Esterna ${e.n} (diagnosi): sbrinamento ${fmt(e.sbrinamento)}, aria ${fmt(e.aria)}, modo ${fmt(e.modo)}, ` +
   Object.entries(e.diagnosi || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');

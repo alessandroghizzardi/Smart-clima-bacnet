@@ -261,9 +261,9 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       const b = Number(f.boost);
       if (!Number.isInteger(b) || b < 0 || b > BOOST.max) throw nonValido(`Fase ${i + 1}: il boost va da 0 a ${BOOST.max} gradi`);
       o.boost = b;
-      if (f.boostVentola !== undefined && f.boostVentola !== null) {          // «Velocità durante il boost»: assente = invariata
+      if (f.boostVentola !== undefined && f.boostVentola !== null) {          // «Velocità durante il boost»: uguale a quella della fase = non la tocca
         if (!Number.isInteger(f.boostVentola) || !Object.hasOwn(VENTOLA, f.boostVentola)) throw nonValido(`Fase ${i + 1}: velocità durante il boost non valida`);
-        o.boostVentola = f.boostVentola;
+        if (f.boostVentola !== o.ventola) o.boostVentola = f.boostVentola;
       }
     }
     if (f.differita) {                                       // «Partenza differita»: riscaldamento e raffrescamento (le sole fasi a temperatura)

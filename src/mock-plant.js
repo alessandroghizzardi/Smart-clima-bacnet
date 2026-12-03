@@ -29,7 +29,7 @@ const modo = async (u, m) => { prendi(u).modo = m; };
 const ventola = async (u, f) => { prendi(u).ventola = f; };
 const oscillazione = async (u, on) => { prendi(u).oscillazione = !!on; };
 // unità esterne: nessuno sbrinamento, salvo _sbrina(n, on) nei test
-const esterne = [1, 2].map(n => ({ n, sbrinamento: false, aria: 4, modo: 4 }));
+const esterne = [1, 2].map(n => ({ n, sbrinamento: false, aria: 4, modo: 4, diagnosi: { compressore: 1, freq: 48, alta: 26.1, bassa: 7.4, batteria: -2, gasCaldo: 0, errore: 0 } }));
 const leggiEsterne = async () => { giu(); return JSON.parse(JSON.stringify(esterne)); };
 const _sbrina = (n, on) => { esterne[n - 1].sbrinamento = !!on; };
 // solo per i test: forza la temperatura di una unità

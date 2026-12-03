@@ -122,11 +122,18 @@ async function leggiStato() {
 // Unità esterne (AC Smart 5, oggetti fissi del gateway, non nella mappa delle unità): sbrinamento in corso (DEFROST),
 // temperatura dell'aria esterna e modo di funzionamento. Solo letture, una richiesta a parte. Da verificare sul campo:
 // nella lettura completa degli oggetti valevano tutti 0 (forse il gateway non li aggiorna).
-const ESTERNE = [
-  { n: 1, sbrinamento: { type: 3, instance: 196901 }, aria: { type: 0, instance: 196877 }, modo: { type: 13, instance: 196878 } },
-  { n: 2, sbrinamento: { type: 3, instance: 197157 }, aria: { type: 0, instance: 197133 }, modo: { type: 13, instance: 197134 } },
-];
-const VOCI_ESTERNE = ['sbrinamento', 'aria', 'modo'];
+// Esterna 2: stessi oggetti dell'esterna 1 a +256. Le voci di DIAGNOSI sono TEMPORANEE (prova di mezz'ora): poi si tolgono.
+const ESTERNA_1 = { sbrinamento: { type: 3, instance: 196901 }, aria: { type: 0, instance: 196877 }, modo: { type: 13, instance: 196878 } };
+const DIAGNOSI_1 = {
+  compressore: { type: 3, instance: 196865 }, freq: { type: 0, instance: 196880 }, alta: { type: 0, instance: 196868 },
+  bassa: { type: 0, instance: 196869 }, batteria: { type: 0, instance: 196872 }, gasCaldo: { type: 3, instance: 196875 },
+  errore: { type: 0, instance: 196879 },
+};
+const piu = (m, d) => Object.fromEntries(Object.entries(m).map(([k, o]) => [k, { type: o.type, instance: o.instance + d }]));
+const ESTERNE = [1, 2].map(n => ({ n, ...piu({ ...ESTERNA_1, ...DIAGNOSI_1 }, (n - 1) * 256) }));
+const VOCI_ESTERNE = [...Object.keys(ESTERNA_1), ...Object.keys(DIAGNOSI_1)];
+// Diagnosi: numeri finiti arrotondati a un decimale, il resto null.
+const numero = (x) => typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10) / 10 : null;
 // Valori letti → { sbrinamento: true/false/null, aria: °C o null, modo: intero ≥ 0 o null }: fuori forma = lettura mancante.
 function valoriEsterna({ sbrinamento, aria, modo } = {}) {
   return {
@@ -141,7 +148,11 @@ async function leggiEsterne() {
     ogg.map(o => ({ objectId: o, properties: [{ id: PRESENT_VALUE }] })), cb)));
   const letti = new Map();
   for (const o of res?.values || []) if (o?.objectId) letti.set(`${o.objectId.type}:${o.objectId.instance}`, valoreDa(o.values?.[0]));
-  return ESTERNE.map(e => ({ n: e.n, ...valoriEsterna(Object.fromEntries(VOCI_ESTERNE.map(v => [v, letti.get(`${e[v].type}:${e[v].instance}`) ?? null]))) }));
+  return ESTERNE.map(e => {
+    const g = (v) => letti.get(`${e[v].type}:${e[v].instance}`) ?? null;
+    return { n: e.n, ...valoriEsterna(Object.fromEntries(Object.keys(ESTERNA_1).map(v => [v, g(v)]))),
+      diagnosi: Object.fromEntries(Object.keys(DIAGNOSI_1).map(v => [v, numero(g(v))])) };
+  });
 }
 
 async function scrivi(unita, voce, tag, valore) {

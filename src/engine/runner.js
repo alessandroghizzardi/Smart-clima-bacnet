@@ -391,8 +391,6 @@ function situazione(n = clock.adesso()) {
   };
 }
 
-// C'è una fase con «Evita sbrinamento» in corso (scenari di oggi non interrotti)? Serve alle letture dello sbrinamento.
-const conGradini = (n = clock.adesso()) => situazione(n).inCorsoOggi.some(b => b.stato === 'in_corso' && repo.trova(b.scenario_id)?.fasi[b.fase]?.gradini);
 
 let timer = null;
 const avviaTimer = () => {
@@ -402,4 +400,4 @@ const avviaTimer = () => {
 const fermaTimer = () => { clearInterval(timer); return coda; };   // per la chiusura: aspetta il ciclo in corso
 
 module.exports = { tick, decidi, casella, risolvi, interrompiOggi, interrompiTutto, cancellaScenario, aggiornaScenario, salta,
-  situazione, conGradini, avviaTimer, fermaTimer, esclusivo, run, runs };
+  situazione, avviaTimer, fermaTimer, esclusivo, run, runs };

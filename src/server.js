@@ -7,8 +7,6 @@ const bac = require('./plant');
 const poller = require('./poller');
 const scenes = require('./scenes');
 const runner = require('./engine/runner');
-const sbrinamento = require('./sbrinamento');
-const diagnosi = require('./diagnosi');   // TEMPORANEO: fino al prossimo sbrinamento
 const repoScenari = require('./repo/scenari');
 const repoAmbienti = require('./repo/ambienti');
 const vAmbiente = require('./engine/ambienti').valida;
@@ -243,7 +241,7 @@ function avviaServer() {
     addLog('avvio', `app clima su http://${cfg.host}:${cfg.port} — impianto ${cfg.mock ? 'simulato' : cfg.bacnet.ip || 'IP non configurato'}`);
     potatura(); setInterval(potatura, 6 * 3600e3).unref();
     backup(); setInterval(backup, 3600e3).unref();
-    poller.avvia(); runner.avviaTimer(); sbrinamento.avvia(() => runner.conGradini()); diagnosi.avvia();
+    poller.avvia(); runner.avviaTimer();
   });
   server.on('error', e => {
     console.error(e.code === 'EADDRINUSE' ? `La porta ${cfg.port} è già in uso: chiudi l'altra istanza o cambia PORT nel file .env` : `Avvio del server non riuscito: ${e.message}`);

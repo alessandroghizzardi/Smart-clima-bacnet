@@ -534,3 +534,14 @@ test('velocità durante il boost: al cambio di fase in pieno boost torna quella 
   a(LUN, '10:00'); await runner.tick();
   assert.deepEqual([plant._stato()['11'].acceso, plant._stato()['11'].ventola], [false, 4]);
 });
+
+test('banner: arrivo = target del mantenimento se c\'è, altrimenti quello della fase', async () => {
+  crea('Arrivo', ['11'], [temp('07:00', '12:00', 20, { gradini: true, mant: { target: 19, ritorno: 18, spegni: true } }), temp(null, '19:00', 21)], [1]);
+  await runner.tick();
+  let b = runner.situazione().inCorsoOggi[0];
+  assert.deepEqual([b.target, b.arrivo], [20, 19]);
+  a(LUN, '13:00');
+  await runner.tick();
+  b = runner.situazione().inCorsoOggi[0];
+  assert.deepEqual([b.target, b.arrivo], [21, 21]);
+});

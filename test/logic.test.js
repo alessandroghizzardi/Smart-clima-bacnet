@@ -376,5 +376,6 @@ test('velocità durante il boost: si salva solo con il boost, codici della vento
   assert.equal(L.valida(b({ boost: 2, boostVentola: 3 }), note).fasi[0].boostVentola, 3);
   assert.equal('boostVentola' in L.valida(b({ boost: 0, boostVentola: 3 }), note).fasi[0], false);
   assert.equal('boostVentola' in L.valida(b({ boost: 2 }), note).fasi[0], false);
+  assert.equal('boostVentola' in L.valida(b({ boost: 2, ventola: 3, boostVentola: 3 }), note).fasi[0], false);   // uguale alla fase: non cambia nulla
   for (const v of [0, 5, '3', 2.5, 'max']) assert.throws(() => L.valida(b({ boost: 2, boostVentola: v }), note), /velocità durante il boost/);
 });

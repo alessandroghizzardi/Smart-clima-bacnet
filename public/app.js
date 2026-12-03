@@ -27,7 +27,6 @@ const IC = {
   5: '<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
   gradini: '<path d="M3 20h5v-5h5v-5h5V5h3"/>',
   goccia: '<path d="M12 3c3 4 6 7 6 10.5a6 6 0 0 1-12 0C6 10 9 7 12 3z"/>',
-  termoC: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
   filtro: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 8v8M12 8v8M15 8v8"/>',
   allarme: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.4v.1"/>',
   orologio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -276,12 +275,11 @@ const wh = (t, s, extra = '') => `<div class="wh"><button class="bk" data-a="bac
 // ---- elementi comuni
 const seg = (opts, cur, act, cls = '') => `<div class="seg ${cls}">${opts.map(([k, l]) => `<button class="${String(cur) === String(k) ? 'on' : ''}" data-a="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
 const modiGrid = (cur, act) => `<div class="mg">${ORDINE_MODI.map(m => `<button class="mc m${m} ${cur === m ? 'on' : ''}" data-a="${act}" data-v="${m}">${I(IC[m])}${MODI[m]}</button>`).join('')}</div>`;
-// Chip dell'unità (board «Chip delle unità»): umidità, Thermo (solo da accesa), filtro da pulire; senza dato, niente chip.
+// Chip dell'unità (board «Chip delle unità»): umidità e filtro da pulire; senza dato, niente chip. Thermo tolto: il gateway lo dà sempre OFF.
 const chip = (cl, ic, txt, tit = '') => `<small class="c ${cl}"${tit ? ` title="${tit}"` : ''}>${I(ic)}${txt}</small>`;
 function chipRiga(s) {
   const c = [
     s.umidita != null ? chip('h', IC.goccia, s.umidita + '%', 'Umidità della stanza') : '',
-    s.acceso && s.thermo != null ? chip(s.thermo ? 't on' : 't of', IC.termoC, `Thermo ${s.thermo ? 'ON' : 'OFF'}`, s.thermo ? 'L’unità sta chiedendo potenza all’impianto' : 'Accesa, ferma perché la stanza è al setpoint') : '',
     s.filtro ? chip('f', IC.filtro, 'Pulire filtro', 'Segnalato dall’unità: pulire il filtro e azzerare il segnale dal comando') : '',
   ].join('');
   return c ? `<div class="cx">${c}</div>` : '';

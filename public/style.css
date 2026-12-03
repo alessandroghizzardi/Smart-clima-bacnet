@@ -437,18 +437,14 @@ body.pinv main,body.pinv #nav{display:none}
 .bo-fs button{flex:1;min-width:0;text-align:center;padding:8px 2px;border-radius:9px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;background:none}
 .bo-fs button.on{background:var(--card);color:var(--c);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .mi{flex-wrap:wrap;row-gap:2px}
-/* Chip dell'unità (board «Chip delle unità»): umidità neutra ovunque, Thermo nel colore del modo, filtro --warn, allarme --bad */
+/* Chip dell'unità (board «Chip delle unità»): umidità neutra ovunque, filtro --warn, allarme --bad */
 .cx{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .cx .c,.m small.c.a{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 8px 0 6px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1;white-space:nowrap;background:var(--card2);color:var(--muted);border:1px solid transparent}
 .c svg{width:11px;height:11px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .u .cx .c.h{background:var(--card2)!important;color:var(--text)!important}
-.cx .c.t.on{background:color-mix(in srgb,var(--c,var(--warm)) 20%,transparent);color:color-mix(in srgb,var(--c,var(--warm)) 82%,var(--text))}
-.cx .c.t.of{background:transparent;border-color:var(--line);color:var(--muted)}
 .cx .c.f{background:color-mix(in srgb,var(--warn) 20%,transparent);color:color-mix(in srgb,var(--warn) 72%,var(--text))}
 .m small.c.a{height:18px;padding:0 7px 0 5px;margin-left:6px;vertical-align:1px;background:color-mix(in srgb,var(--bad) 18%,transparent);color:color-mix(in srgb,var(--bad) 72%,var(--text))}
 .u.on:not(.half) .cx .c:not(.h){background:rgba(255,255,255,.2)!important;color:#fff!important}
-.u.on:not(.half) .cx .c.t.on{background:#fff!important;color:var(--co,var(--c))!important}
-.u.on:not(.half) .cx .c.t.of{background:transparent!important;border-color:rgba(255,255,255,.5)}
 .u.on:not(.half) .cx .c.f{background:var(--warn)!important;color:#fff!important;box-shadow:0 0 0 1px rgba(255,255,255,.55)}
 .u.on:not(.half) .m small.c.a{background:var(--bad)!important;color:#fff!important;box-shadow:0 0 0 1px rgba(255,255,255,.55)}
 /* Dettaglio unità: riga dell'allarme */

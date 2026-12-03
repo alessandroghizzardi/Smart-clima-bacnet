@@ -429,6 +429,13 @@ body.pinv main,body.pinv #nav{display:none}
 .bo-sc{display:flex;gap:5px;margin-top:14px}.bo-sc div{flex:1;text-align:center}
 .bo-sc i{display:block;height:8px;border-radius:4px;background:var(--card2)}.bo-sc .bt0 i{background:var(--muted)}.bo-sc .on i{background:var(--c)}
 .bo-sc span{display:block;margin-top:5px;font-size:10.5px;font-weight:600;color:var(--muted)}.bo-sc .bt0 span{color:var(--text);font-weight:700}.bo-sc .on span{color:var(--text)}.bo-sc .lm span{color:var(--c);font-weight:800}
+/* «Velocità durante il boost» (tavole 32e/32f): cinque celle, quella attiva su --card col colore del modo */
+.bo-fan{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.bo-fan>b{display:block;font-size:13.5px}
+.bo-fan>small{display:block;font-size:12px;color:var(--muted);margin:2px 0 10px;line-height:1.4}
+.bo-fs{display:flex;gap:3px;background:var(--card2);padding:3px;border-radius:12px}
+.bo-fs button{flex:1;min-width:0;text-align:center;padding:8px 2px;border-radius:9px;font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;background:none}
+.bo-fs button.on{background:var(--card);color:var(--c);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .mi{flex-wrap:wrap;row-gap:2px}
 /* Chip dell'unità (board «Chip delle unità»): umidità neutra ovunque, Thermo nel colore del modo, filtro --warn, allarme --bad */
 .cx{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}

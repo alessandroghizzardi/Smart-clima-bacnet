@@ -14,8 +14,10 @@ const DIAGNOSI_MS = 60 * 60e3, avvio = Date.now();
 const fmt = (v) => v === null ? '—' : String(v).replace('.', ',');
 const rigaDiagnosi = (e) => `Esterna ${e.n} (diagnosi): sbrinamento ${fmt(e.sbrinamento)}, aria ${fmt(e.aria)}, modo ${fmt(e.modo)}, ` +
   Object.entries(e.diagnosi || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
-// Temperature delle stanze: "11 16,0 · 12 15,5 …" (spenta: "11 16,0 sp"). Lettura senza salvare nello storico.
-const rigaStanze = (stato) => 'Stanze (diagnosi): ' + Object.entries(stato).map(([u, x]) => `${u} ${fmt(x.temp)}${x.acceso ? '' : ' sp'}`).join(' · ');
+// Temperature delle stanze e ThermoStatus: "11 16 T · 12 15,5 · 13 16 sp" (T = Thermo ON, t? = Thermo non letto,
+// sp = spenta). Lettura senza salvare nello storico.
+const rigaStanze = (stato) => 'Stanze (diagnosi): ' + Object.entries(stato)
+  .map(([u, x]) => `${u} ${fmt(x.temp)}${x.thermo === true ? ' T' : x.thermo == null ? ' t?' : ''}${x.acceso ? '' : ' sp'}`).join(' · ');
 const prima = new Map();      // n esterna -> { sbrinamento, modo, dal }
 let errore = null, timer = null;
 

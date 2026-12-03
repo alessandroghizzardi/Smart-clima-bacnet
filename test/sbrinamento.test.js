@@ -67,7 +67,8 @@ test('diagnosi temporanea: una riga per esterna con tutti i valori', async () =>
   const righe = db.prepare("SELECT testo FROM log WHERE testo LIKE '%(diagnosi)%'").all().map(x => x.testo);
   assert.equal(righe.length, 3);
   assert.match(righe[2], /^Stanze \(diagnosi\): \d+ /);
-  assert.equal(sb._rigaStanze({ 11: { temp: 16, acceso: true }, 12: { temp: 15.5, acceso: false } }), 'Stanze (diagnosi): 11 16 · 12 15,5 sp');
+  assert.equal(sb._rigaStanze({ 11: { temp: 16, acceso: true, thermo: true }, 12: { temp: 15.5, acceso: false, thermo: false }, 13: { temp: 15, acceso: true, thermo: null } }),
+    'Stanze (diagnosi): 11 16 T · 12 15,5 sp · 13 15 t?');
   assert.equal(sb._rigaDiagnosi({ n: 1, sbrinamento: false, aria: 0, modo: 1, diagnosi: { compressore: 1, freq: 52.5, alta: null } }),
     'Esterna 1 (diagnosi): sbrinamento false, aria 0, modo 1, compressore 1, freq 52,5, alta —');
 });

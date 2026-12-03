@@ -6,6 +6,12 @@ const bac = require('./plant');
 const { addLog } = require('./db');
 
 const OGNI_MS = 60e3;
+// TEMPORANEO: per DIAGNOSI_MS dall'avvio legge ogni minuto anche fuori dalle fasi con «Evita sbrinamento» e scrive una riga
+// per esterna con tutti i valori (compressore, frequenza, pressioni, batteria, gas caldo, errore). Poi si toglie.
+const DIAGNOSI_MS = 30 * 60e3, avvio = Date.now();
+const fmt = (v) => v === null ? '—' : String(v).replace('.', ',');
+const rigaDiagnosi = (e) => `Esterna ${e.n} (diagnosi): sbrinamento ${fmt(e.sbrinamento)}, aria ${fmt(e.aria)}, modo ${fmt(e.modo)}, ` +
+  Object.entries(e.diagnosi || {}).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
 const prima = new Map();      // n esterna -> { sbrinamento, modo, dal }
 let errore = null, timer = null;
 
@@ -27,9 +33,13 @@ function registra(esterne, t = Date.now()) {
 // Un controllo: attivo() dice se c'è una fase con «Evita sbrinamento» in corso. Fuori da quelle fasi si dimentica lo stato,
 // così alla fase dopo la prima lettura si registra di nuovo.
 async function controlla(attivo) {
-  if (!attivo()) { prima.clear(); return; }
+  const diagnosi = Date.now() - avvio < DIAGNOSI_MS, gradini = attivo();
+  if (!gradini) prima.clear();
+  if (!gradini && !diagnosi) return;
   try {
-    registra(await bac.leggiEsterne());
+    const esterne = await bac.leggiEsterne();
+    if (diagnosi) for (const e of esterne) addLog('lettura', rigaDiagnosi(e));
+    if (gradini) registra(esterne);
     if (errore) { addLog('lettura', 'Esterne: letture di nuovo riuscite'); errore = null; }
   } catch (e) {
     if (!errore) addLog('avviso', `Esterne: lettura dello sbrinamento non riuscita (${e.message})`);
@@ -40,4 +50,4 @@ async function controlla(attivo) {
 const avvia = (attivo) => { timer = setInterval(() => controlla(attivo).catch(() => {}), OGNI_MS); timer.unref(); };
 const ferma = () => clearInterval(timer);
 
-module.exports = { avvia, ferma, controlla, registra, _azzera: () => { prima.clear(); errore = null; } };
+module.exports = { avvia, ferma, controlla, registra, _rigaDiagnosi: rigaDiagnosi, _azzera: () => { prima.clear(); errore = null; } };

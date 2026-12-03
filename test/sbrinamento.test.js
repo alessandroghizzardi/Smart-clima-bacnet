@@ -9,7 +9,7 @@ const { db } = require('../src/db');
 const sb = require('../src/sbrinamento');
 const { _valoriEsterna: val } = require('../src/bacnet');
 
-const log = () => db.prepare("SELECT tipo, testo FROM log WHERE testo LIKE 'Esterna%' ORDER BY rowid").all().map(x => `${x.tipo} ${x.testo}`);
+const log = () => db.prepare("SELECT tipo, testo FROM log WHERE testo LIKE 'Esterna%' AND testo NOT LIKE '%(diagnosi)%' ORDER BY rowid").all().map(x => `${x.tipo} ${x.testo}`);
 const pulisci = () => { db.prepare('DELETE FROM log').run(); sb._azzera(); };
 
 test('valori delle esterne: fuori forma = lettura mancante', () => {
@@ -19,7 +19,7 @@ test('valori delle esterne: fuori forma = lettura mancante', () => {
   assert.deepEqual(val({ sbrinamento: 2, aria: 'x', modo: 1.5 }), { sbrinamento: null, aria: null, modo: null });
 });
 
-test('fuori dalle fasi con «Evita sbrinamento» non legge nulla', async () => {
+test('fuori dalle fasi con «Evita sbrinamento» non registra sbrinamenti', async () => {
   pulisci();
   await sb.controlla(() => false);
   assert.deepEqual(log(), []);
@@ -59,4 +59,13 @@ test('il simulatore segnala lo sbrinamento quando richiesto', async () => {
   await sb.controlla(() => true);
   plant._sbrina(2, false);
   assert.ok(log().includes('lettura Esterna 2: inizio sbrinamento, aria 4,0°, modo 4'));
+});
+
+test('diagnosi temporanea: una riga per esterna con tutti i valori', async () => {
+  pulisci();
+  await sb.controlla(() => false);   // nella mezz'ora dall'avvio legge anche fuori dalle fasi con «Evita sbrinamento»
+  const righe = db.prepare("SELECT testo FROM log WHERE testo LIKE '%(diagnosi)%'").all().map(x => x.testo);
+  assert.equal(righe.length, 2);
+  assert.equal(sb._rigaDiagnosi({ n: 1, sbrinamento: false, aria: 0, modo: 1, diagnosi: { compressore: 1, freq: 52.5, alta: null } }),
+    'Esterna 1 (diagnosi): sbrinamento false, aria 0, modo 1, compressore 1, freq 52,5, alta —');
 });

@@ -453,3 +453,61 @@ body.pinv main,body.pinv #nav{display:none}
 .alr .ai svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .alr b{display:block;font-size:14px;color:color-mix(in srgb,var(--bad) 72%,var(--text))}
 .alr span{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+
+/* ===== Tablet: stesse soglie di TABLET e AMPIO in app.js. Sotto restano le regole del telefono. ===== */
+.tz{display:none}
+.tcols{display:grid;gap:0 18px;align-items:start}.tcols>div{min-width:0}
+.pari{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.scrim{position:fixed;inset:0;z-index:11;background:rgba(5,7,10,.55)}
+.drawer{position:fixed;top:0;bottom:0;right:0;z-index:12;width:400px;max-width:100%;padding:20px 18px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;background:var(--bg);border-left:1px solid var(--line);box-shadow:-20px 0 50px rgba(0,0,0,.35)}
+@media (min-width:600px) and (min-height:500px),(min-width:1024px){
+  main{--nav:92px;max-width:none;margin:0 0 0 var(--nav);padding:22px 20px 28px}
+  #hd,#v{max-width:640px;margin-left:auto;margin-right:auto}
+  body{min-height:100vh}
+  main[data-v=reg] .segw::after{display:none} /* qui i filtri ci stanno tutti: niente sfumatura */
+  .hd{margin-bottom:14px}
+  main[data-v=grafico] :is(#hd,#v),main[data-v=programma] :is(#hd,#v),main[data-v=reg] :is(#hd,#v){max-width:820px}
+  main[data-v=stato] :is(#hd,#v),main[data-v=unit] :is(#hd,#v),main[data-v=ambienti] :is(#hd,#v){max-width:none}
+  nav{top:0;right:auto;width:92px;height:auto;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:20px 0;border-top:0;border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:none}
+  nav>button{flex:none;justify-content:center;min-height:64px;padding:8px 2px;border-radius:18px}
+  nav>.on:before{top:50%;left:-8px;margin:-15px 0 0;width:3px;height:30px;transform:none}
+  .list.g2{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+  .list.g2>.u{margin:0;min-width:0;gap:10px;padding:12px 10px}
+  .u.picked{outline:2px solid var(--text);outline-offset:2px}
+  .pari>div>.hero,.pari>div>.panel:first-child{margin-top:0}
+  .ambl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ambl>.amb{margin:0}
+  .foot{left:92px;bottom:0;max-width:none;padding-left:max(24px,calc((100% - 640px) / 2));padding-right:max(24px,calc((100% - 640px) / 2));padding-bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}
+  .sheet{left:50%;right:auto;bottom:auto;top:50%;width:480px;max-width:calc(100vw - 40px);margin:0;max-height:calc(100vh - 40px);transform:translate(-50%,-50%);border-radius:28px;border:1px solid var(--line);padding-bottom:20px;box-shadow:0 24px 70px rgba(0,0,0,.5);scrollbar-width:none}
+  .dlg{width:400px}
+  #toast{left:auto;right:20px;top:16px;width:420px;max-width:calc(100vw - 40px);border-radius:20px;padding:14px 16px 18px;transform:translateY(calc(-100% - 24px))}
+  .pin{max-width:390px}
+}
+@media (min-width:1024px){
+  main{--nav:224px;padding:22px 24px 28px}
+  main:has(#v>.tcols) :is(#hd,#v){max-width:none}
+  main[data-v=ph]:has(#v>.tcols) :is(#hd,#v){max-width:880px}
+  nav{width:224px;justify-content:flex-start;align-items:stretch;gap:4px;padding:20px 12px}
+  nav:before{content:"Smart clima";font-size:20px;font-weight:700;letter-spacing:-.4px;color:var(--text);padding:0 12px 14px;white-space:nowrap}
+  nav>button{flex-direction:row;justify-content:flex-start;gap:12px;width:100%;min-height:48px;padding:0 14px;font-size:14.5px;border-radius:14px}
+  nav>.on{background:var(--card2)}
+  nav>.on:before{left:-9px}
+  .tz{display:block;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+  .tz h4{margin:0;padding:0 14px 6px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+  .tz .on:before{display:none}
+  .tz button{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:600;color:var(--muted);text-align:left}
+  .tz button.on{background:var(--card2);color:var(--text)}
+  .lati{grid-template-columns:minmax(0,1fr) 388px}
+  .lati .lato{position:sticky;top:0;max-height:100vh;overflow:auto;scrollbar-width:none;margin:-16px -12px -28px;padding:16px 12px 28px}
+  .lati .lato>.panel:first-child{margin-top:0}
+  .lati .lato.pane{top:16px;max-height:calc(100vh - 32px);margin:0;background:color-mix(in srgb,var(--card) 45%,transparent);border:1px solid var(--line);border-radius:28px;padding:16px}
+  .lato>.panel:last-child{margin-bottom:0}
+  .graf{grid-template-columns:minmax(0,1fr) 300px}
+  .graf .chart{height:clamp(260px,calc(100vh - 420px),520px)}
+  .date{grid-template-columns:minmax(0,1fr) 360px}
+  .prog{grid-template-columns:minmax(0,1fr) 380px}
+  .pari{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .amb2{grid-template-columns:320px minmax(0,1fr)}
+  .amb2 .unr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+  .ambl{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .foot{left:224px}
+}

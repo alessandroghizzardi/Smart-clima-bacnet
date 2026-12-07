@@ -1,3 +1,4 @@
+const https = require('node:https');
 const webpush = require('web-push');
 const cfg = require('./config');
 const { db, kvGet, kvSet, addLog } = require('./db');
@@ -6,6 +7,13 @@ const { nonValido } = require('./errori');
 let chiavi = kvGet('vapid');
 if (!chiavi) { chiavi = webpush.generateVAPIDKeys(); kvSet('vapid', chiavi); }
 webpush.setVapidDetails(cfg.vapidSubject, chiavi.publicKey, chiavi.privateKey);
+
+// Node prova ogni indirizzo per 250 ms e poi passa al successivo: dalla rete di casa il collegamento al servizio Apple
+// ne chiede di più e IPv6 non c'è, così ogni invio falliva (errore vuoto, ETIMEDOUT). Qui ogni tentativo ha 5 s.
+const agent = new https.Agent({ keepAlive: true, autoSelectFamilyAttemptTimeout: 5000 });
+const OPZIONI = { agent, timeout: 20000 };
+// Nel registro il codice vero (HTTP o di rete): il messaggio di un errore di collegamento è vuoto.
+const errore = (e) => `push: ${[e.statusCode, e.code, e.message].filter(Boolean).join(' ') || 'errore sconosciuto'}`;
 
 const publicKey = () => chiavi.publicKey;
 const q = {
@@ -32,8 +40,8 @@ const quanti = () => q.quanti.get().n;
 async function invia(titolo, testo, vai) {
   const subs = q.tutte.all();
   for (const s of subs) {
-    try { await webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ titolo, testo, ...(vai ? { vai } : {}) })); }
-    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) rimuovi(s.endpoint); else addLog('errore', 'push: ' + e.message); }
+    try { await webpush.sendNotification(JSON.parse(s.sub), JSON.stringify({ titolo, testo, ...(vai ? { vai } : {}) }), OPZIONI); }
+    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) rimuovi(s.endpoint); else addLog('errore', errore(e)); }
   }
   return subs.length;
 }

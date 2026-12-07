@@ -714,7 +714,7 @@ function vScd() {
   const impianti = `<div class="lb">Impianti</div><div class="panel acc${aperto ? ' open' : ''}" style="--c:${c}"><button class="acch" data-a="accimp" data-id="${sc.id}" aria-expanded="${aperto}"><div><b>${esc(nomeGruppoDi(sc.unita))}</b><small>${sc.unita.length} unità</small></div><span class="cv">${I(IC.down)}</span></button>
     ${aperto ? unitaPerId(sc.unita).map(u => `<div class="accu"><div><b>${esc(u.nome)}</b><small>Gruppo ${esc(u.id)}</small></div>${chip(u.id)}<span class="tc">${STATO[u.id]?.temp != null ? fmt(STATO[u.id].temp) + '°' : '—'}</span></div>`).join('') : ''}</div>`;
   const sotto = `${MODI_LUNGO[sc.modo]} · ${sc.unita.length} unità${run ? ' · oggi in corso' : b ? ' · oggi in programma' : ''}`;
-  const salta = run && b.fase < nTemp.length ? `<button class="cta piena" style="--c:${c}" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.skip)}Salta alla fase ${b.fase + 2}</button>` : '';
+  const salta = run && b.fase + 1 < nTemp.length ? `<button class="cta piena" style="--c:${c}" data-a="salta" data-id="${sc.id}" data-i="${b.fase + 1}">${I(IC.skip)}Salta alla fase ${b.fase + 2}</button>` : '';
   const fasi = `${ban}${oggi}${fermo}
   <div class="lb">Fasi</div><div class="panel" style="--c:${c}"><div class="tl">${tl}</div></div>`;
   const resto = `${impianti}

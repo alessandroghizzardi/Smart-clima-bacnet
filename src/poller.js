@@ -3,6 +3,7 @@ const bac = require('./plant');
 const { db, tx, addLog, kvGet, kvSet } = require('./db');
 const push = require('./push');
 const { byId } = require('./units');
+const { riempiSlot } = require('./engine/connessione');
 
 const insLettura = db.prepare('INSERT INTO readings (ts,unit,temp,setpoint,acceso,modo,allarme) VALUES (?,?,?,?,?,?,?)');
 const qUltimoTs = db.prepare('SELECT MAX(ts) ts FROM readings'), qLettureDi = db.prepare('SELECT * FROM readings WHERE ts=?');
@@ -96,9 +97,13 @@ function leggiViva(maxEtaMs = 4000) {
 
 // Stato della connessione con l'impianto per l'app: tentativi falliti di fila, da quando, e 30 slot da 4 minuti
 // (dal più vecchio al più recente, l'ultimo è quello in corso): 'ok', 'ko' (almeno un tentativo fallito) o null (nessun tentativo).
+// Gli slot senza tentativi tra una lettura e l'altra prendono l'esito precedente (riempiSlot): si parte qualche slot
+// prima della finestra, così anche i primi della barra sanno com'era andata l'ultima lettura.
 function connessione(ora = Date.now()) {
   const n = STORIA_MS / SLOT_MS, da = Math.floor(ora / SLOT_MS) * SLOT_MS - (n - 1) * SLOT_MS;
-  const slot = Array.from({ length: n }, (_, i) => conn.slot[da + i * SLOT_MS] || null);
+  const pollMs = cfg.pollMinutes * 60e3, prima = Math.ceil(pollMs / SLOT_MS) + 1;
+  const tutti = Array.from({ length: n + prima }, (_, i) => conn.slot[da + (i - prima) * SLOT_MS] || null);
+  const slot = riempiSlot(tutti, SLOT_MS, pollMs).slice(prima);
   return { fallite: conn.fallite, koDa: conn.koDa, slot, slotMinuti: SLOT_MS / 60e3, da };
 }
 

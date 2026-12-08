@@ -72,14 +72,14 @@ app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
 }));
-// Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore`, storico della connessione e ultimi
-// avvisi/errori del registro, per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
+// Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore` e ultimi avvisi/errori del registro,
+// sempre con lo storico della connessione (barra anche in «Impianto e sistema»), per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
 // tentativo di lettura non ancora concluso (i valori sono quelli salvati prima del riavvio).
 const qErrori = db.prepare("SELECT rowid AS id, ts, tipo, testo FROM log WHERE tipo IN ('avviso','errore') ORDER BY rowid DESC LIMIT ?");
 app.get('/api/state', wrap(async (req, res) => {
   const u = req.query.live === '1' ? await poller.leggiViva().catch(() => poller.ultimo()) : poller.ultimo();
-  const offline = u.errore ? { connessione: poller.connessione(), erroriRecenti: qErrori.all(9) } : {};
-  res.json({ ...u, ...offline, inVerifica: poller.inVerifica(), ora: clock.adesso(), tz: cfg.timezone });
+  const offline = u.errore ? { erroriRecenti: qErrori.all(9) } : {};
+  res.json({ ...u, connessione: poller.connessione(), ...offline, inVerifica: poller.inVerifica(), ora: clock.adesso(), tz: cfg.timezone });
 }));
 
 // ---- storico temperature

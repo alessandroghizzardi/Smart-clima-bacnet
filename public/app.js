@@ -320,18 +320,19 @@ const saluto = () => { const h = ORA ? Number(ORA.ora.slice(0, 2)) : 12; return 
 const bigTemp = (avg) => avg != null ? `<b>${fmt(avg)}<sup>°</sup></b>` : '<b>–</b>';   // come nel design: «13,9°», decimale grande
 const durata = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)}`; };
 
+// Barra «Connessione»: esito delle letture negli ultimi slot (verde ok, rosso errore, grigio nessuna lettura).
+function barraConn(c, ko, stile = 'margin-bottom:4px') {
+  const ora = Date.now(), fine = c.da + c.slot.length * c.slotMinuti * 60e3, pos = TS ? (TS - c.da) / (fine - c.da) * 100 : -1;
+  return `<div class="panel" style="${stile}"><div class="cn"><div><b>Connessione</b></div>${ko ? `<span class="pill"><i></i>KO da ${durata(ora - ko)}</span>` : ''}</div>
+      <div class="cnb">${c.slot.map(x => `<i class="${x === 'ko' ? 'k' : x ? '' : 'n'}"></i>`).join('')}</div>
+      <div class="cnx"><span>${hm(c.da)}</span>${ko && pos > 15 && pos < 85 ? `<span style="left:${pos}%;transform:translateX(-50%)">${hm(TS)}</span>` : ''}<span style="right:0">${hm(ora)}</span></div></div>`;
+}
 // Stato con l'impianto (o il server) che non risponde: ultimi valori noti in sola lettura, storico della connessione e ultimi errori.
 function vStatoOffline() {
   const ora = Date.now(), c = CONN, ko = c?.koDa || TS, avg = mediaTemp(), ids = idsFiltro();
   const tag = (l) => l.tipo === 'errore' ? '<span class="k a">Errore</span>' : '<span class="k w">Avviso</span>';
   const errori = ERR_TUTTI ? ERRORI : ERRORI.slice(0, 6), altri = ERRORI.length - errori.length;
-  let conn = '';
-  if (c) {
-    const fine = c.da + c.slot.length * c.slotMinuti * 60e3, pos = TS ? (TS - c.da) / (fine - c.da) * 100 : -1;
-    conn = `<div class="panel" style="margin-bottom:4px"><div class="cn"><div><b>Connessione</b></div>${ko ? `<span class="pill"><i></i>KO da ${durata(ora - ko)}</span>` : ''}</div>
-      <div class="cnb">${c.slot.map(x => `<i class="${x === 'ko' ? 'k' : x ? '' : 'n'}"></i>`).join('')}</div>
-      <div class="cnx"><span>${hm(c.da)}</span>${pos > 15 && pos < 85 ? `<span style="left:${pos}%;transform:translateX(-50%)">${hm(TS)}</span>` : ''}<span style="right:0">${hm(ora)}</span></div></div>`;
-  } else conn = `<div class="panel"><div class="cn"><div><b>Server non raggiungibile</b><span>${esc(ERR)}</span></div></div></div>`;
+  const conn = c ? barraConn(c, ko) : `<div class="panel"><div class="cn"><div><b>Server non raggiungibile</b><span>${esc(ERR)}</span></div></div></div>`;
   return `<div class="hero ko"><div class="l"><span>${saluto()}</span><span class="badge"><i></i>Offline</span></div>
     <h2>Nessuna comunicazione</h2><div class="big"><div>${bigTemp(avg)}</div><small>${TS ? `ultimo valore noto<br>${hm(TS)} · ${giornoTxt(TS)}` : 'nessun valore<br>ricevuto'}</small></div>
     <div class="stat"><div><b>${ko ? durata(ora - ko) : '–'}</b><span>senza risposta</span></div><div><b>${c ? c.fallite : '–'}</b><span>tentativi falliti</span></div></div></div>
@@ -1300,6 +1301,7 @@ function vSis() {
   return `${tit('Impianto e sistema')}
   <div class="panel ls"><div class="li"><span class="ic${ok ? ' okc' : ' dg'}">${I(ok ? IC.check : IC.warn)}</span><span class="m"><b>${ok ? 'Impianto raggiungibile' : 'Impianto non raggiungibile'}</b><span>Ultima lettura ${TS ? hm(TS) : 'mai'} · ${CFG.unita.length} unità</span></span>
     ${ok ? '<span class="tg me">OK</span>' : '<button class="tg off" data-a="live">Riprova</button>'}</div></div>
+  ${CONN ? barraConn(CONN, ERR ? CONN.koDa || TS : null, 'margin-top:10px') : ''}
   ${ME?.tipo === 'ospite' ? '<p class="note">Le impostazioni di sistema si modificano solo con il PIN principale.</p>' : vImp()}`;
 }
 

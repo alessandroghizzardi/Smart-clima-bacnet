@@ -587,7 +587,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .cs .pb{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--card2);color:var(--muted)}.cs .pb.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--gT)}
 .cs .pb svg,.cs .bigpw svg,.cs .res svg,.cs .ed svg,.cs .rm svg,.cs .an svg,.cs .sen svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.cs .pb svg{width:22px;height:22px}
 .cs .pe{opacity:.55;animation:cspe 1s ease-in-out infinite alternate}@keyframes cspe{to{opacity:.25}}
-.cs .dub{display:flex;gap:8px;margin-bottom:4px}.cs .dub .cta{margin:0;flex:1}
+.cs .dub{display:flex;gap:8px;margin-bottom:4px}.cs .dub .cta{margin:0;flex:1;min-width:0;padding:0 12px;white-space:nowrap;text-align:center}
 .cs .mini{min-height:36px;padding:0 14px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700;flex:none;color:var(--text)}
 .cs .dsp{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:14px 0 6px}.cs .dsp b{font-size:17px;margin-top:14px}.cs .dsp span{font-size:13px;color:var(--muted)}
 .cs .bigpw{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--muted);box-shadow:var(--sh)}.cs .bigpw svg{width:44px;height:44px}

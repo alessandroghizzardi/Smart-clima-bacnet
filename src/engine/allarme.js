@@ -43,7 +43,8 @@ const nomeSettore = (n, nomi) => nomi?.settori?.[n] || `Settore ${n}`;
 
 // Quadro per l'app. `conf`: { [zona]: { nome, ambiente_id } } dalla Configurazione; `ambienti`: [{ id, nome }].
 // `visto`: quando l'utente ha segnato come visto l'allarme in memoria (cancella l'avviso solo nell'app).
-function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = null }) {
+// `vecchi`: accessi senza una lettura recente: i loro settori restano visibili ma in grigio.
+function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = null, vecchi = [] }) {
   if (!lettura) return null;
   const stanza = (id) => ambienti.find(a => String(a.id) === String(id))?.nome || null;
   const settoreDi = {};
@@ -61,7 +62,7 @@ function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = n
     const mie = usate.filter(z => z.settore === Number(n));
     return { n: Number(n), nome: nomeSettore(n, nomi), modo: modoSettore(s), inserito: !!s.armed, dalle: dalle[`s${n}.inserito`] ?? null,
       uscita: !!s.exit_delay, ingresso: !!s.entry_delay, pronto: !!s.ready, allarme: !!s.alarm || !!s.fire_alarm, incendio: !!s.fire_alarm,
-      allarmeDalle: dalle[`s${n}.allarme`] ?? null, memoria: !!s.alarm_in_memory,
+      allarmeDalle: dalle[`s${n}.allarme`] ?? null, memoria: !!s.alarm_in_memory, vecchio: vecchi.includes(lettura.settori_da?.[n]),
       zoneAllarme: mie.filter(z => z.stato === 'allarme').map(z => ({ nome: z.nome, dalle: z.dalle })),
       aperte: mie.filter(z => z.stato === 'aperta').length, chiuse: mie.filter(z => z.stato === 'chiusa').length };
   }).sort((a, b) => a.n - b.n);
@@ -92,8 +93,29 @@ function riassunto(q, raggiungibile) {
   return { livello: aperte ? 'aperte' : 'chiuso', ...base };
 }
 
+// Più accessi (es. due codici utente, uno per area): ogni codice riceve lo stato dei suoi settori e i nomi delle sue
+// zone. Si uniscono per numero: settori, zone, nomi e problemi di tutti. `parti`: [{ id, lettura, nomi }], nell'ordine
+// degli accessi (a parità di numero vince il primo). `settori_da` dice da quale accesso arriva ogni settore.
+function unisci(parti) {
+  const ok = parti.filter(p => p?.lettura);
+  if (!ok.length) return { lettura: null, nomi: null };
+  const l = { modello: null, firmware: null, settori: {}, zone: {}, settori_zone: {}, problemi: [], settori_da: {} }, nomi = { zone: {}, settori: {} };
+  for (const { id, lettura: x, nomi: n } of ok) {
+    l.modello ??= x.modello || null; l.firmware ??= x.firmware || null;
+    for (const [k, v] of Object.entries(x.settori || {})) if (!(k in l.settori)) { l.settori[k] = v; l.settori_da[k] = id; }
+    for (const [k, v] of Object.entries(x.zone || {})) l.zone[k] ??= v;
+    for (const [k, zz] of Object.entries(x.settori_zone || {})) l.settori_zone[k] = [...new Set([...(l.settori_zone[k] || []), ...zz])].sort((a, b) => a - b);
+    l.problemi.push(...(x.problemi || []));
+    for (const t of ['zone', 'settori']) for (const [k, v] of Object.entries(n?.[t] || {})) if (v) nomi[t][k] ??= v;
+  }
+  l.problemi = [...new Set(l.problemi)].sort();
+  return { lettura: l, nomi };
+}
+
 // ---- validazione
 function validaAccesso(b, prec) {
+  const nome = String(b?.nome ?? '').trim().replace(/\s+/g, ' ');
+  if (nome.length > 30) throw nonValido('Nome troppo lungo: massimo 30 caratteri');
   const host = String(b?.host ?? '').trim();
   if (!host) throw nonValido('Scrivi l\'indirizzo della centrale (quello del modulo di rete, ad esempio 192.168.1.50)');
   if (host.length > 100 || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(host)) throw nonValido('Indirizzo della centrale non valido: scrivi solo l\'indirizzo IP o il nome, senza http e senza porta');
@@ -102,7 +124,7 @@ function validaAccesso(b, prec) {
   const pin = String(b?.pin ?? '').trim();
   if (!pin && !prec?.pin) throw nonValido('Scrivi il PIN utente della centrale');
   if (pin && !/^\d{4,6}$/.test(pin)) throw nonValido('Il PIN della centrale è fatto di 4–6 cifre');
-  return { host, porta, pin: pin || prec.pin };
+  return { nome: nome || null, host, porta, pin: pin || prec.pin };
 }
 function validaZona(b, ambienti) {
   const nome = b?.nome == null ? null : String(b.nome).trim().replace(/\s+/g, ' ');
@@ -112,4 +134,4 @@ function validaZona(b, ambienti) {
   return { nome: nome || null, ambiente_id: id == null ? null : Number(id) };
 }
 
-module.exports = { statoZona, modoSettore, condizioni, aggiornaDalle, quadro, riassunto, validaAccesso, validaZona, DATO_VECCHIO_MS };
+module.exports = { statoZona, modoSettore, condizioni, aggiornaDalle, quadro, unisci, riassunto, validaAccesso, validaZona, DATO_VECCHIO_MS };

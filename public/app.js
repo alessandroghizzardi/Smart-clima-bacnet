@@ -1336,7 +1336,7 @@ async function caricaAltro() {
   if (k === 'reg') caricaLog();
   if (k === 'sis') caricaImp();
   if ((!k && ME?.tipo === 'principale') || k === 'shi') caricaCasa();
-  if ((!k && ME?.tipo === 'principale') || k === 'ali') caricaAllarme();
+  if ((!k && ME?.tipo === 'principale') || k === 'ali') { if (k === 'ali') S.ak = null; caricaAllarme(); }
 }
 
 function vAltro() {
@@ -1346,7 +1346,7 @@ function vAltro() {
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
-  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}${voce('ali', IC.tAllarme, 'Integrazione allarme', !AL ? '…' : !AL.attiva ? 'Spenta' : !AL.accesso.configurato ? 'Attiva · centrale da collegare' : AL.accesso.esito === 'pin' ? 'Attiva · PIN rifiutato' : AL.tentativo && !AL.tentativo.ok ? 'Attiva · centrale non raggiungibile' : 'Attiva · centrale collegata')}</div>` : ''}
+  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}${voce('ali', IC.tAllarme, 'Integrazione allarme', !AL ? '…' : !AL.attiva ? 'Spenta' : !AL.accesso.configurato ? 'Attiva · centrale da collegare' : AL.accessi.some(a => a.esito === 'pin') ? 'Attiva · PIN rifiutato' : AL.tentativo && !AL.tentativo.ok ? 'Attiva · centrale non raggiungibile' : AL.accessi.length > 1 ? `Attiva · ${AL.accessi.length} centrali collegate` : 'Attiva · centrale collegata')}</div>` : ''}
   <div class="lb">Sistema</div>
   <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
   <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
@@ -2483,8 +2483,11 @@ function vAllarme() {
     ${m.zone.length ? `<div class="mz"><b>Cosa è scattato</b>${m.zone.map(z => `<div><span>${esc(z.nome)}</span><small>${z.dalle ? quando(z.dalle) : ''}</small></div>`).join('')}</div>` : ''}
     <button class="cta g" data-a="alVisto">Segna come visto</button><p class="note">Toglie l'avviso solo nell'app. La memoria della centrale si cancella dalla tastiera.</p></div>` : '';
   const gruppi = AL.settori.map(s => alGruppo('s' + s.n, s.nome, AL.zone.filter(z => z.settore === s.n))).join('') + alGruppo('altre', 'Altre zone', AL.zone.filter(z => !AL.settori.some(s => s.n === z.settore)));
+  // Con più centrali, una non letta: i suoi settori restano all'ultimo stato noto, in grigio.
+  const nonLette = (AL.accessi || []).length > 1 ? AL.accessi.filter(a => !a.aggiornata) : [];
+  const avvisi = nonLette.map(a => `<div class="al off"><div class="t"><span class="ico">${I(IC.warn)}</span><span class="g"><b>${esc(a.nome)} non letta ora</b><span class="s">${esc(a.esito === 'pin' ? AL_PERCHE.pin : AL_PERCHE[a.tentativo?.errore] || AL_PERCHE.rete)}${a.letta_il ? ' · i suoi settori sono fermi alle ' + hm(a.letta_il) : ''}</span></span></div></div>`).join('');
   return `<div class="cs alm">${alTesta()}<div class="h1">Allarme</div>
-  ${mem}${AL.settori.map(s => alSettore(s)).join('')}${gruppi}
+  ${avvisi}${mem}${AL.settori.map(s => alSettore(s, s.vecchio)).join('')}${gruppi}
   ${AL.senzaNome ? `<div class="clz fz">${I(IC.minus)}${AL.senzaNome === 1 ? '1 ingresso senza nome, non usato' : `${AL.senzaNome} ingressi senza nome, non usati`}</div>` : ''}
   ${AL.problemi.length ? `<div class="panel prb"><b class="pt">Problemi della centrale</b>${AL.problemi.map(p => `<div class="pr">${I(IC.warn)}<div>${esc(p.testo)}<small>${p.dalle ? `dalle ${hm(p.dalle)} · ` : ''}segnalato dalla centrale</small></div></div>`).join('')}</div>` : ''}
   <p class="note">Sola lettura: per inserire e disinserire usa la tastiera o l'app Bentel.</p></div>`;
@@ -2508,25 +2511,43 @@ function foglioAlZona() {
   <button class="cta" data-a="alSalvaZona">Salva</button></div></div>`;
 }
 
-// ---- Sistema → Integrazione allarme (solo PIN principale). Il PIN non torna mai indietro.
+// ---- Sistema → Integrazione allarme (solo PIN principale). Più centrali (es. un codice per area): si leggono una dopo
+// l'altra e si vedono insieme. Il PIN non torna mai indietro.
+function alStatoAcc(a) {
+  if (a.esito === 'pin') return ['dg', IC.warn, 'PIN rifiutato · letture sospese'];
+  if (a.tentativo && !a.tentativo.ok) return ['dg', IC.warn, `${AL_PERCHE[a.tentativo.errore] || AL_PERCHE.rete} · ultimo tentativo ${hm(a.tentativo.il)}`];
+  if (!a.letta_il) return ['', IC.tAllarme, 'In attesa della prima lettura'];
+  return ['okc', IC.check, `Letta ${quando(a.letta_il)}${a.settori ? ` · ${a.settori === 1 ? '1 settore' : a.settori + ' settori'}` : ''}`];
+}
 function vAli() {
   if (!AL) return tit('Integrazione allarme') + '<div class="note">Caricamento…</div>';
-  const a = AL.accesso, t = AL.tentativo, f = S.ak || (S.ak = { host: a.host || '', porta: a.porta ? String(a.porta) : '', pin: '', cambia: false, invio: false });
-  const modulo = `<label class="fld"><small>Indirizzo della centrale</small><input data-m="ak.host" value="${esc(f.host)}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" placeholder="Es. 192.168.1.50"></label>
+  const L = AL.accessi || [], f = S.ak;
+  if (f) {
+    const a = L.find(x => x.id === f.id), mod = !!a;
+    return `<div class="cs">${tit(mod ? a.nome : 'Aggiungi centrale')}<div class="panel">
+    <label class="fld"><small>Nome nell'app</small><input data-m="ak.nome" value="${esc(f.nome)}" maxlength="30" autocomplete="off" placeholder="Es. Appartamento ospiti"></label>
+    <label class="fld"><small>Indirizzo della centrale</small><input data-m="ak.host" value="${esc(f.host)}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" placeholder="Es. 192.168.1.50"></label>
     <label class="fld"><small>Porta</small><input data-m="ak.porta" value="${esc(f.porta)}" inputmode="numeric" autocomplete="off" placeholder="3064"></label>
-    <label class="fld"><small>PIN utente</small><input data-m="ak.pin" value="${esc(f.pin)}" type="password" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" placeholder="${a.configurato && a.esito !== 'pin' ? 'Lascia vuoto per tenere quello salvato' : '4–6 cifre'}"></label>
-    <button class="cta${f.invio ? ' off' : ''}" data-a="alSalvaAcc">${f.invio ? 'Verifica in corso…' : 'Verifica e salva'}</button>${a.configurato ? '<button class="cta g" data-a="alCambia">Annulla</button>' : ''}`;
+    <label class="fld"><small>PIN utente</small><input data-m="ak.pin" value="${esc(f.pin)}" type="password" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" placeholder="${mod && a.esito !== 'pin' ? 'Lascia vuoto per tenere quello salvato' : '4–6 cifre'}"></label>
+    <button class="cta${f.invio ? ' off' : ''}" data-a="alSalvaAcc">${f.invio ? 'Verifica in corso…' : 'Verifica e salva'}</button>${L.length ? '<button class="cta g" data-a="alAnnulla">Annulla</button>' : ''}
+    ${mod ? '<button class="cta bad" data-a="alTogli">Togli questa centrale</button>' : ''}</div>
+    <p class="note">${mod ? 'Per un\'altra area della stessa centrale aggiungi una centrale con lo stesso indirizzo e il PIN di quell\'area.' : 'Stesso indirizzo e un altro PIN se nessun codice vede tutte le aree: l\'app le legge una dopo l\'altra e le mostra insieme.'}</p></div>`;
+  }
+  const t = AL.tentativo;
   const info = [AL.centrale?.modello, AL.centrale?.firmware ? 'firmware ' + AL.centrale.firmware : '', AL.settori.length ? `${AL.settori.length} settori · ${AL.totaleZone} zone` : ''].filter(Boolean).join(' · ');
-  const dub = (primo) => `<div class="dub">${primo}<button class="cta g" data-a="alCambia">Cambia dati</button></div>`;
-  const stato = !a.configurato || f.cambia ? modulo
-    : a.esito === 'pin' ? `<div class="st0"><span class="ic dg">${I(IC.warn)}</span><div><b>PIN rifiutato</b><span>Controlla le cifre: troppi tentativi sbagliati possono bloccare l'utente. Le letture sono sospese finché non salvi un PIN nuovo.</span></div></div><button class="cta" data-a="alCambia">Inserisci il PIN corretto</button>`
-      : t && !t.ok ? `<div class="st0"><span class="ic dg">${I(IC.warn)}</span><div><b>Non raggiungibile</b><span>${esc(AL_PERCHE[t.errore] || AL_PERCHE.rete)} · ultimo tentativo ${hm(t.il)}${AL.letta_il ? ` · ultima lettura ${quando(AL.letta_il)}` : ''}</span></div></div>${dub(`<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alRiprova">${AL.inLettura ? 'Lettura…' : 'Riprova'}</button>`)}`
-        : `<div class="st0"><span class="ic okc">${I(IC.check)}</span><div><b>Collegata</b><span>${AL.letta_il ? `Letta ${quando(AL.letta_il)}` : 'In attesa della prima lettura'} · ${esc(a.host)}${info ? '<br>' + esc(info) : ''}</span></div></div>${dub(`<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alVerifica">${AL.inLettura ? 'Verifica…' : 'Verifica'}</button>`)}`;
+  const righe = L.map(a => { const [c, ic, sub] = alStatoAcc(a);
+    return `<button class="li" data-a="alAcc" data-id="${a.id}"><span class="ic ${c}">${I(ic)}</span><span class="m"><b>${esc(a.nome)}</b><span>${esc(a.host)} · ${esc(sub)}</span></span><span class="ch">${I(IC.chev)}</span></button>`; }).join('');
+  const azione = t && !t.ok
+    ? `<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alRiprova">${AL.inLettura ? 'Lettura…' : 'Riprova'}</button>`
+    : `<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alVerifica">${AL.inLettura ? 'Verifica…' : 'Verifica'}</button>`;
   return `<div class="cs">${tit('Integrazione allarme')}
   <div class="panel"><div class="row0"><div><b>Abilita integrazione allarme</b><span>Mostra settori, zone e problemi della centrale. In sola lettura.</span></div><button class="sw ${AL.attiva ? 'on' : ''}" data-a="alAttiva" role="switch" aria-checked="${AL.attiva}" aria-label="Integrazione allarme"></button></div></div>
-  <div class="lb">Centrale Bentel Absoluta</div><div class="panel">${stato}</div>
+  <div class="lb">Centrali Bentel Absoluta</div>
+  ${L.length ? `<div class="panel ls">${righe}</div>` : ''}
+  <div class="dub">${L.length && !L.every(a => a.esito === 'pin') ? azione : ''}<button class="cta${L.length ? ' g' : ''}" data-a="alNuova">Aggiungi centrale</button></div>
+  ${info ? `<p class="note">${esc(info)}</p>` : ''}
   <p class="note">Il PIN resta sul server dell'impianto e dopo il salvataggio non viene più mostrato. Usa un utente della centrale con meno permessi possibili: l'app legge soltanto.</p>
-  ${a.configurato ? '<p class="note">Nomi e stanze delle zone si cambiano in Configurazione → Zone antifurto.</p>' : ''}</div>`;
+  ${L.length ? '<p class="note">Nomi e stanze delle zone si cambiano in Configurazione → Zone antifurto.</p>' : ''}</div>`;
 }
 
 Object.assign(ACT, {
@@ -2555,17 +2576,28 @@ Object.assign(ACT, {
     try { AL = await api('/api/allarme/integrazione', 'PUT', { attiva: !AL.attiva }); const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; } catch (e) { toast(e.message, 'err'); }
     render();
   },
-  alCambia() { const a = AL.accesso; S.ak = { host: a.host || '', porta: a.porta ? String(a.porta) : '', pin: '', cambia: !S.ak?.cambia && a.configurato, invio: false }; render(); },
+  alNuova() { S.ak = { id: null, nome: '', host: AL.accessi?.[0]?.host || '', porta: '', pin: '', invio: false }; scrollTo(0, 0); render(); },
+  alAcc(d) { const a = AL.accessi?.find(x => x.id === Number(d.id)); if (!a) return; S.ak = { id: a.id, nome: a.nomeScelto || '', host: a.host, porta: String(a.porta || ''), pin: '', invio: false }; scrollTo(0, 0); render(); },
+  alAnnulla() { S.ak = null; render(); },
+  alTogli() {
+    const a = AL.accessi?.find(x => x.id === S.ak?.id); if (!a) return;
+    conferma(`L'app smette di leggere «${a.nome}». Le altre centrali restano. La centrale non viene toccata.`, async () => {
+      try { AL = await api('/api/allarme/accesso/' + a.id, 'DELETE'); S.ak = null; toast('Centrale tolta'); } catch (e) { toast(e.message, 'err'); }
+      render();
+    }, { titolo: 'Togliere la centrale?', ok: 'Togli', pericolo: true });
+  },
   async alSalvaAcc() {
     const f = S.ak; if (f.invio) return;
     if (!f.host.trim()) return toast('Scrivi l\'indirizzo della centrale', 'warn');
     f.invio = true; render();
     try {
-      AL = await api('/api/allarme/accesso', 'POST', { host: f.host, porta: f.porta || null, pin: f.pin });
+      AL = await api('/api/allarme/accesso', 'POST', { id: f.id, nome: f.nome, host: f.host, porta: f.porta || null, pin: f.pin });
       S.ak = null;
-      if (AL.accesso.esito === 'pin') toast('PIN rifiutato dalla centrale', 'err', 'Controlla le cifre prima di riprovare');
-      else if (AL.tentativo?.ok) toast('Centrale collegata', 'ok', `${AL.settori.length} settori · ${AL.totaleZone} zone`);
-      else toast('Dati salvati, ma la centrale non risponde', 'warn', AL_PERCHE[AL.tentativo?.errore] || '');
+      const a = f.id != null ? AL.accessi.find(x => x.id === f.id) : AL.accessi.at(-1);
+      if (a?.esito === 'pin') toast('PIN rifiutato dalla centrale', 'err', 'Controlla le cifre prima di riprovare');
+      else if (a?.tentativo?.ok) toast(`${a.nome} collegata`, 'ok', `${a.settori === 1 ? '1 settore' : a.settori + ' settori'} · ${AL.totaleZone} zone in tutto`);
+      else if (a?.tentativo) toast('Dati salvati, ma la centrale non risponde', 'warn', AL_PERCHE[a.tentativo.errore] || '');
+      else toast('Dati salvati');
     } catch (e) { f.invio = false; toast(e.message, 'err'); }
     render();
   },

@@ -50,12 +50,32 @@ test('riassunto: allarme in corso > inserito > memoria da vedere > zone aperte >
 });
 
 test('validazione dei dati della centrale: PIN di 4–6 cifre, il PIN vuoto tiene quello salvato', () => {
-  assert.deepEqual(A.validaAccesso({ host: ' 192.168.1.50 ', pin: '1234' }), { host: '192.168.1.50', porta: 3064, pin: '1234' });
-  assert.deepEqual(A.validaAccesso({ host: 'centrale.local', porta: '3065', pin: '' }, { pin: '654321' }), { host: 'centrale.local', porta: 3065, pin: '654321' });
+  assert.deepEqual(A.validaAccesso({ host: ' 192.168.1.50 ', pin: '1234' }), { nome: null, host: '192.168.1.50', porta: 3064, pin: '1234' });
+  assert.deepEqual(A.validaAccesso({ nome: '  Area  ospiti ', host: 'centrale.local', porta: '3065', pin: '' }, { pin: '654321' }), { nome: 'Area ospiti', host: 'centrale.local', porta: 3065, pin: '654321' });
+  assert.throws(() => A.validaAccesso({ nome: 'x'.repeat(31), host: '10.0.0.1', pin: '1234' }), /Nome troppo lungo/);
   assert.throws(() => A.validaAccesso({ host: 'http://x/y', pin: '1234' }), /Indirizzo/);
   assert.throws(() => A.validaAccesso({ host: '10.0.0.1', pin: '12a4' }), /4–6 cifre/);
   assert.throws(() => A.validaAccesso({ host: '10.0.0.1', pin: '' }), /PIN/);
   assert.throws(() => A.validaAccesso({ host: '10.0.0.1', porta: 70000, pin: '1234' }), /Porta/);
+});
+
+test('più centrali (un codice per area): settori, zone, nomi e problemi uniti per numero', () => {
+  const a = { modello: 'Absoluta 48', firmware: '4.20', settori: { 1: S(), 2: S() }, zone: { 1: Z(), 2: Z({ open: true }), 16: Z() },
+    settori_zone: { 1: [1], 2: [2] }, problemi: ['Comunicatore IP: Guasto comunicazioni'] };
+  const b = { modello: 'Absoluta 48', firmware: '4.20', settori: { 3: S({ armed: true, away: true }), 4: S() }, zone: { 1: Z(), 2: Z({ open: true }), 16: Z() },
+    settori_zone: { 3: [16, 17], 4: [] }, problemi: ['Comunicatore IP: Guasto comunicazioni'] };
+  const u = A.unisci([{ id: 1, lettura: a, nomi: { zone: { 1: 'Porta', 2: 'Finestra' }, settori: { 1: 'Terra', 2: 'Primo' } } },
+    { id: 2, lettura: b, nomi: { zone: { 16: 'Porta ospiti', 17: 'Fin. ospiti' }, settori: { 3: 'Ospiti' } } }, { id: 3 }]);
+  assert.deepEqual(Object.keys(u.lettura.settori), ['1', '2', '3', '4']);
+  assert.deepEqual(u.lettura.settori_da, { 1: 1, 2: 1, 3: 2, 4: 2 });
+  assert.deepEqual(Object.keys(u.lettura.zone), ['1', '2', '16']);
+  assert.deepEqual(u.lettura.problemi, ['Comunicatore IP: Guasto comunicazioni']);
+  assert.deepEqual(u.nomi.zone, { 1: 'Porta', 2: 'Finestra', 16: 'Porta ospiti', 17: 'Fin. ospiti' });
+  const q = A.quadro({ lettura: u.lettura, nomi: u.nomi, vecchi: [2] });
+  assert.deepEqual(q.settori.map(s => [s.nome, s.inserito, s.vecchio]), [['Terra', false, false], ['Primo', false, false], ['Ospiti', true, true], ['Settore 4', false, true]]);
+  assert.equal(q.zone.find(z => z.n === 16).settore, 3);
+  assert.equal(A.riassunto(q, true).livello, 'inserito');
+  assert.deepEqual(A.unisci([{ id: 1 }]), { lettura: null, nomi: null });
 });
 
 test('validazione di una zona: nome e stanza esistente', () => {

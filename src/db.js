@@ -114,6 +114,18 @@ const MIGRAZIONI = [
       nome TEXT,
       ambiente_id INTEGER
     )`),
+  // 7 · Allarme: più accessi alla centrale (es. un codice per area). L'accesso unico diventa il primo dell'elenco,
+  // con la sua ultima lettura e i nomi; lo stato unito (allarme.ultimo, allarme.nomi) resta com'è.
+  (d) => {
+    const g = (k) => { const r = d.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; };
+    const s = (k, v) => d.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, JSON.stringify(v));
+    const acc = g('allarme.accesso');
+    if (!acc) return;
+    s('allarme.accessi', [{ id: 1, nome: null, ...acc }]);
+    const u = g('allarme.ultimo');
+    if (u?.lettura) s('allarme.letture', { 1: { il: u.il, lettura: u.lettura, nomi: g('allarme.nomi') } });
+    d.prepare('DELETE FROM kv WHERE k=?').run('allarme.accesso');
+  },
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;

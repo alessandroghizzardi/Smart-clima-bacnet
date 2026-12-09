@@ -1,15 +1,17 @@
-// Allarme (centrale Bentel Absoluta), SOLA LETTURA: ogni minuto una sessione breve (collega, legge, scollega)
-// tramite centrale.js. La centrale accetta una connessione alla volta: se l'app Bentel è aperta la lettura salta
-// e resta l'ultimo stato noto. Con il PIN rifiutato le letture si fermano finché non si salva un PIN nuovo,
+// Allarme (centrale Bentel Absoluta), SOLA LETTURA: ogni minuto una sessione breve (collega, legge, scollega) per
+// ogni centrale salvata, una dopo l'altra, tramite centrale.js. Più centrali servono anche quando nessun codice vede
+// tutto (es. un codice per area sulla stessa centrale): le letture si uniscono per numero di settore e di zona
+// (engine/allarme.js → unisci). La centrale accetta una connessione alla volta: se l'app Bentel è aperta la lettura
+// salta e resta l'ultimo stato noto. Un PIN rifiutato ferma solo la sua centrale finché non se ne salva uno nuovo,
 // così i tentativi sbagliati non bloccano l'utente della centrale. Nessun comando verso la centrale.
 const { db, addLog, kvGet, kvSet } = require('./db');
 const centrale = require('./centrale');
 const repoAmbienti = require('./repo/ambienti');
 const A = require('./engine/allarme');
-const { nonValido, conflitto } = require('./errori');
+const { nonValido, conflitto, nonTrovato } = require('./errori');
 
-const OGNI = 60e3;
-const K = { attiva: 'allarme.attiva', accesso: 'allarme.accesso', nomi: 'allarme.nomi', ultimo: 'allarme.ultimo', dalle: 'allarme.dalle', visto: 'allarme.visto' };
+const OGNI = 60e3, MAX_ACCESSI = 8;
+const K = { attiva: 'allarme.attiva', accessi: 'allarme.accessi', letture: 'allarme.letture', nomi: 'allarme.nomi', ultimo: 'allarme.ultimo', dalle: 'allarme.dalle', visto: 'allarme.visto' };
 const MSG = { pin: 'PIN rifiutato dalla centrale', occupata: 'la centrale è occupata (forse l\'app Bentel è aperta)', rete: 'la centrale non risponde', altro: 'lettura non riuscita' };
 
 const q = {
@@ -19,52 +21,81 @@ const q = {
 };
 
 const attiva = () => kvGet(K.attiva) === true;
-// Esito dell'ultimo tentativo (in memoria): { il, ok, errore }. Al riavvio si riparte dall'ultimo stato salvato.
-let tentativo = null, inCorso = null, timer = null;
+const accessi = () => kvGet(K.accessi) || [];
+const nomeAccesso = (a, i = accessi().findIndex(x => x.id === a.id)) => a.nome || `Centrale ${i < 0 ? accessi().length + 1 : i + 1}`;
+// Esito dell'ultimo tentativo di ogni centrale (in memoria): id -> { il, ok, errore }. Al riavvio si riparte dalle letture salvate.
+const tentativi = {};
+let inCorso = null, timer = null;
 
-async function leggi({ nomi = false } = {}) {
-  if (inCorso) return inCorso;
-  const acc = kvGet(K.accesso);
-  if (!acc?.pin) return null;
+// Stato unito di tutte le centrali: ricalcolato dopo ogni giro e quando una centrale cambia o viene tolta.
+function ricalcola(ora = Date.now()) {
+  const lt = kvGet(K.letture) || {}, lista = accessi();
+  const { lettura, nomi } = A.unisci(lista.map(a => ({ id: a.id, ...lt[a.id] })));
+  if (!lettura) { kvSet(K.ultimo, null); kvSet(K.nomi, null); kvSet(K.dalle, null); return; }
+  kvSet(K.nomi, nomi);
+  kvSet(K.dalle, A.aggiornaDalle(kvGet(K.dalle), lettura, ora));
+  kvSet(K.ultimo, { il: Math.max(...lista.map(a => lt[a.id]?.il || 0)), lettura });
+}
+
+async function leggiUna(acc, caricaNomi) {
+  let r;
+  try { r = await centrale.leggi({ host: acc.host, porta: acc.porta, pin: acc.pin, nomi: caricaNomi }); }
+  catch (e) { r = { ok: false, errore: 'altro', messaggio: e.message }; }
+  const ora = Date.now(), prima = tentativi[acc.id], lista = accessi(), i = lista.findIndex(x => x.id === acc.id);
+  if (i < 0) return;   // tolta mentre si leggeva
+  const chi = `Allarme (${nomeAccesso(acc, i)})`;
+  tentativi[acc.id] = { il: ora, ok: !!r.ok, errore: r.ok ? null : r.errore || 'altro' };
+  if (r.ok) {
+    const { nomi: n, ok, durata, ...lettura } = r; void ok; void durata;
+    const lt = kvGet(K.letture) || {};
+    lt[acc.id] = { il: ora, lettura, nomi: n || lt[acc.id]?.nomi || null };
+    kvSet(K.letture, lt);
+    lista[i] = { ...lista[i], esito: 'valida', verificata_il: ora };
+    if (prima && !prima.ok) addLog('avviso', `${chi}: centrale di nuovo raggiungibile`);
+  } else if (r.errore === 'pin') {
+    lista[i] = { ...lista[i], esito: 'pin', verificata_il: ora };
+    addLog('avviso', `${chi}: PIN rifiutato dalla centrale, letture sospese finché non si salva un PIN nuovo`);
+  } else if (!prima || prima.ok) addLog('avviso', `${chi}: ${MSG[r.errore] || MSG.altro}${r.messaggio ? ` (${r.messaggio})` : ''}`);
+  kvSet(K.accessi, lista);
+}
+
+// Un giro: le centrali una dopo l'altra (una connessione alla volta). `solo`: una centrale sola (appena salvata).
+async function leggi({ nomi = false, solo = null } = {}) {
+  while (inCorso) await inCorso.catch(() => {});
   inCorso = (async () => {
-    const caricaNomi = nomi || !kvGet(K.nomi);
-    let r;
-    try { r = await centrale.leggi({ host: acc.host, porta: acc.porta, pin: acc.pin, nomi: caricaNomi }); }
-    catch (e) { r = { ok: false, errore: 'altro', messaggio: e.message }; }
-    const ora = Date.now(), prima = tentativo;
-    tentativo = { il: ora, ok: !!r.ok, errore: r.ok ? null : r.errore || 'altro' };
-    if (r.ok) {
-      const { nomi: n, ok, durata, ...lettura } = r; void ok; void durata;
-      if (n) kvSet(K.nomi, n);
-      kvSet(K.dalle, A.aggiornaDalle(kvGet(K.dalle), lettura, ora));
-      kvSet(K.ultimo, { il: ora, lettura });
-      kvSet(K.accesso, { ...acc, esito: 'valida', verificata_il: ora });
-      if (prima && !prima.ok) addLog('avviso', 'Allarme: centrale di nuovo raggiungibile');
-    } else {
-      if (r.errore === 'pin') { kvSet(K.accesso, { ...acc, esito: 'pin', verificata_il: ora }); addLog('avviso', 'Allarme: PIN rifiutato dalla centrale, letture sospese finché non si salva un PIN nuovo'); }
-      else if (!prima || prima.ok) addLog('avviso', `Allarme: ${MSG[r.errore] || MSG.altro}${r.messaggio ? ` (${r.messaggio})` : ''}`);
+    const lt = kvGet(K.letture) || {};
+    for (const a of accessi()) {
+      if (solo != null ? a.id !== solo : a.esito === 'pin' || !a.pin) continue;
+      await leggiUna(a, nomi || !lt[a.id]?.nomi);
     }
-    return tentativo;
+    ricalcola();
   })();
   try { return await inCorso; } finally { inCorso = null; }
 }
 
-const giro = () => { if (attiva() && kvGet(K.accesso)?.esito !== 'pin') leggi().catch(e => addLog('errore', 'Allarme: ' + e.message)); };
+const giro = () => { if (attiva() && accessi().some(a => a.esito !== 'pin')) leggi().catch(e => addLog('errore', 'Allarme: ' + e.message)); };
 function avvia() { if (timer) return; giro(); timer = setInterval(giro, OGNI); timer.unref?.(); }
 function ferma() { clearInterval(timer); timer = null; }
 
 // ---- quadro per l'app (il PIN non esce mai)
 function quadro() {
-  const acc = kvGet(K.accesso), u = kvGet(K.ultimo), ambienti = repoAmbienti.elenco().map(a => ({ id: a.id, nome: a.nome }));
+  const lista = accessi(), lt = kvGet(K.letture) || {}, u = kvGet(K.ultimo), ora = Date.now();
+  const ambienti = repoAmbienti.elenco().map(a => ({ id: a.id, nome: a.nome }));
   const conf = Object.fromEntries(q.zone.all().map(z => [z.zona, z]));
-  const qd = A.quadro({ lettura: u?.lettura, dalle: kvGet(K.dalle) || {}, nomi: kvGet(K.nomi), conf, ambienti, visto: kvGet(K.visto) });
-  // Raggiungibile: l'ultimo tentativo è andato bene, oppure (appena riavviato) l'ultima lettura salvata è recente.
-  const raggiungibile = tentativo ? tentativo.ok : !!u && Date.now() - u.il < A.DATO_VECCHIO_MS;
+  // Una centrale è aggiornata se l'ultimo tentativo è andato bene, oppure (appena riavviato) se la sua lettura salvata è recente.
+  const aggiornata = (a) => (tentativi[a.id] ? tentativi[a.id].ok : !!lt[a.id] && ora - lt[a.id].il < A.DATO_VECCHIO_MS);
+  const qd = A.quadro({ lettura: u?.lettura, dalle: kvGet(K.dalle) || {}, nomi: kvGet(K.nomi), conf, ambienti, visto: kvGet(K.visto),
+    vecchi: lista.filter(a => !aggiornata(a)).map(a => a.id) });
+  // Tentativo complessivo: va bene se tutte le centrali sono andate bene; altrimenti il primo errore.
+  const tt = lista.map(a => tentativi[a.id]).filter(Boolean), male = tt.find(t => !t.ok);
   return {
     attiva: attiva(), letta_il: u?.il || null, inLettura: !!inCorso,
-    tentativo: tentativo && { il: tentativo.il, ok: tentativo.ok, errore: tentativo.errore },
-    accesso: acc ? { configurato: true, host: acc.host, porta: acc.porta, esito: acc.esito || null, verificata_il: acc.verificata_il || null } : { configurato: false },
-    riassunto: A.riassunto(qd, raggiungibile),
+    tentativo: tt.length ? { il: Math.max(...tt.map(t => t.il)), ok: !male, errore: male?.errore || null } : null,
+    accesso: { configurato: lista.length > 0, esito: lista.length && lista.every(a => a.esito === 'pin') ? 'pin' : null },
+    accessi: lista.map((a, i) => ({ id: a.id, nome: nomeAccesso(a, i), nomeScelto: a.nome || null, host: a.host, porta: a.porta,
+      esito: a.esito || null, verificata_il: a.verificata_il || null, letta_il: lt[a.id]?.il || null, aggiornata: aggiornata(a),
+      tentativo: tentativi[a.id] || null, settori: Object.keys(lt[a.id]?.lettura?.settori || {}).length })),
+    riassunto: A.riassunto(qd, lista.some(aggiornata)),
     ...(qd || { settori: [], zone: [], problemi: [], memoria: { zone: [], daVedere: false }, senzaNome: 0, totaleZone: 0, centrale: {} }),
   };
 }
@@ -83,24 +114,42 @@ function imposta(body) {
   if (body.attiva) avvia(); else ferma();
   return quadro();
 }
-// Salva indirizzo e PIN e fa subito una lettura (con i nomi). Il PIN vuoto tiene quello salvato.
+// Aggiunge (senza id) o cambia una centrale e la legge subito, con i nomi. Il PIN vuoto tiene quello salvato.
 async function salvaAccesso(body) {
-  const prec = kvGet(K.accesso), acc = A.validaAccesso(body, prec);
+  const lista = accessi(), id = body?.id == null || body.id === '' ? null : Number(body.id);
+  const prec = id == null ? null : lista.find(a => a.id === id);
+  if (id != null && !prec) throw nonTrovato('Centrale non trovata: ricarica la pagina');
+  if (!prec && lista.length >= MAX_ACCESSI) throw nonValido(`Si possono aggiungere al massimo ${MAX_ACCESSI} centrali`);
+  const acc = A.validaAccesso(body, prec);
+  if (lista.some(a => a.id !== id && a.host === acc.host && a.porta === acc.porta && a.pin === acc.pin)) throw nonValido('Questa centrale con questo PIN è già nell\'elenco');
   const cambia = !prec || prec.host !== acc.host || prec.porta !== acc.porta || prec.pin !== acc.pin;
-  if (!cambia && prec.esito === 'pin') throw nonValido('Questo PIN è già stato rifiutato: controlla le cifre');
-  if (prec && prec.host !== acc.host) { kvSet(K.ultimo, null); kvSet(K.dalle, null); kvSet(K.nomi, null); }   // altra centrale: si riparte da zero
-  kvSet(K.accesso, { ...acc, esito: null, verificata_il: null });
-  addLog('impostazioni', 'Allarme: dati della centrale salvati');
-  tentativo = null;
-  await leggi({ nomi: true });
+  if (prec && !cambia && prec.esito === 'pin') throw nonValido('Questo PIN è già stato rifiutato: controlla le cifre');
+  const nuova = { id: prec?.id ?? Math.max(0, ...lista.map(a => a.id)) + 1, ...acc,
+    esito: cambia ? null : prec.esito || null, verificata_il: cambia ? null : prec.verificata_il || null };
+  kvSet(K.accessi, prec ? lista.map(a => (a.id === id ? nuova : a)) : [...lista, nuova]);
+  if (prec && prec.host !== acc.host) { const lt = kvGet(K.letture) || {}; delete lt[id]; kvSet(K.letture, lt); }   // altra centrale: si riparte da zero
+  addLog('impostazioni', `Allarme: ${prec ? 'dati salvati di' : 'aggiunta'} «${nomeAccesso(nuova)}»`);
+  if (cambia) { delete tentativi[nuova.id]; await leggi({ nomi: true, solo: nuova.id }); } else ricalcola();
   if (attiva()) avvia();
   return quadro();
 }
-// «Verifica di nuovo» / «Riprova adesso»: una lettura subito (con i nomi se richiesto). Mai con un PIN già rifiutato.
+async function eliminaAccesso(idTesto) {
+  const id = Number(idTesto);
+  while (inCorso) await inCorso.catch(() => {});   // non togliere una centrale a metà giro
+  const lista = accessi(), i = lista.findIndex(x => x.id === id);
+  if (i < 0) throw nonTrovato('Centrale non trovata: ricarica la pagina');
+  kvSet(K.accessi, lista.filter(x => x.id !== id));
+  const lt = kvGet(K.letture) || {}; delete lt[id]; kvSet(K.letture, lt);
+  delete tentativi[id];
+  addLog('impostazioni', `Allarme: tolta «${nomeAccesso(lista[i], i)}»`);
+  ricalcola();
+  return quadro();
+}
+// «Verifica» / «Riprova adesso»: una lettura subito di tutte le centrali (con i nomi se richiesto). Mai con un PIN già rifiutato.
 async function rileggi(body) {
-  const acc = kvGet(K.accesso);
-  if (!acc) throw conflitto('Prima inserisci indirizzo e PIN della centrale in Sistema → Integrazione allarme');
-  if (acc.esito === 'pin') throw conflitto('Il PIN salvato è stato rifiutato: inseriscine uno nuovo prima di riprovare');
+  const lista = accessi();
+  if (!lista.length) throw conflitto('Prima inserisci indirizzo e PIN della centrale in Sistema → Integrazione allarme');
+  if (lista.every(a => a.esito === 'pin')) throw conflitto('Il PIN salvato è stato rifiutato: inseriscine uno nuovo prima di riprovare');
   await leggi({ nomi: body?.nomi === true });
   return quadro();
 }
@@ -114,4 +163,4 @@ function salvaZona(n, body) {
 function segnaVisto() { kvSet(K.visto, Date.now()); return quadro(); }
 
 if (attiva()) setImmediate(avvia);
-module.exports = { quadro, zoneConf, imposta, salvaAccesso, rileggi, salvaZona, segnaVisto, avvia, ferma, attiva };
+module.exports = { quadro, zoneConf, imposta, salvaAccesso, eliminaAccesso, rileggi, salvaZona, segnaVisto, avvia, ferma, attiva };

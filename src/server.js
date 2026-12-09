@@ -167,6 +167,7 @@ app.get('/api/casa/sensori/:id', wrap(async (req, res) => res.json(await casa.se
 app.get('/api/allarme', (req, res) => res.json(allarme.quadro()));
 app.put('/api/allarme/integrazione', soloPrincipale, wrap((req, res) => res.json(allarme.imposta(req.body))));
 app.post('/api/allarme/accesso', soloPrincipale, wrap(async (req, res) => res.json(await allarme.salvaAccesso(req.body))));
+app.delete('/api/allarme/accesso/:id', soloPrincipale, wrap(async (req, res) => res.json(await allarme.eliminaAccesso(req.params.id))));
 app.post('/api/allarme/leggi', wrap(async (req, res) => res.json(await allarme.rileggi(req.body))));
 app.post('/api/allarme/visto', wrap((req, res) => res.json(allarme.segnaVisto())));
 app.get('/api/allarme/zone', (req, res) => res.json({ zone: allarme.zoneConf() }));

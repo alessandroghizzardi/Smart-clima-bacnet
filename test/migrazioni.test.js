@@ -110,3 +110,21 @@ test('migrazione 6 (Allarme): tabella delle zone con nome e stanza', () => {
   d.prepare('INSERT INTO allarme_zone (zona, nome, ambiente_id) VALUES (3, ?, NULL)').run('Finestra');
   assert.deepEqual({ ...d.prepare('SELECT * FROM allarme_zone').get() }, { zona: 3, nome: 'Finestra', ambiente_id: null });
 });
+
+test('migrazione 7: l\'accesso unico all\'allarme diventa la prima centrale dell\'elenco, con lettura e nomi', () => {
+  const d = new DatabaseSync(':memory:');
+  d.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)');
+  const set = (k, v) => d.prepare('INSERT INTO kv (k,v) VALUES (?,?)').run(k, JSON.stringify(v));
+  const get = (k) => { const r = d.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; };
+  set('allarme.accesso', { host: '10.0.0.9', porta: 3064, pin: '1234', esito: 'valida', verificata_il: 5 });
+  set('allarme.ultimo', { il: 7, lettura: { settori: { 1: {} } } });
+  set('allarme.nomi', { zone: { 1: 'Porta' }, settori: {} });
+  MIGRAZIONI[6](d);
+  assert.equal(get('allarme.accesso'), null);
+  assert.deepEqual(get('allarme.accessi'), [{ id: 1, nome: null, host: '10.0.0.9', porta: 3064, pin: '1234', esito: 'valida', verificata_il: 5 }]);
+  assert.deepEqual(get('allarme.letture'), { 1: { il: 7, lettura: { settori: { 1: {} } }, nomi: { zone: { 1: 'Porta' }, settori: {} } } });
+  assert.deepEqual(get('allarme.ultimo'), { il: 7, lettura: { settori: { 1: {} } } });   // lo stato unito resta
+  const vuoto = new DatabaseSync(':memory:'); vuoto.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)');
+  MIGRAZIONI[6](vuoto);   // allarme mai configurato: niente da fare
+  assert.equal(vuoto.prepare('SELECT COUNT(*) n FROM kv').get().n, 0);
+});

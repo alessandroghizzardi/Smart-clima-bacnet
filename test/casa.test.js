@@ -88,3 +88,8 @@ test('sensore esterno: scelta salvata, poi «estern» nel nome o nella stanza, p
   assert.equal(C.esterno([a, b], { id: null }), null);
   assert.equal(C.esterno([b], { id: 'sparito' }), null);
 });
+
+test('uscite: canali senza nome di un dispositivo a più canali prendono «· canale N»', () => {
+  const d = { id: 'x', nome: 'Luci', tipo: 'luce', uscite: [{ canale: 0, nome: null, tipo: 'luce' }, { canale: 1, nome: 'Giardino', tipo: 'luce' }] };
+  assert.deepEqual(C.uscite([d], {}, [], {}).map(u => u.nome), ['Luci · canale 1', 'Giardino']);
+});

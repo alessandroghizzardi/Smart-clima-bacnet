@@ -13,12 +13,12 @@ const K = { attiva: 'shelly.attiva', cloud: 'shelly.cloud', ricerca: 'shelly.ric
 const q = {
   tutti: db.prepare('SELECT * FROM shelly ORDER BY trovato_il, id'),
   uno: db.prepare('SELECT * FROM shelly WHERE id=?'),
-  uscite: db.prepare('SELECT dispositivo_id, canale, nome, tipo, mai_spegnere FROM shelly_uscite ORDER BY canale'),
+  uscite: db.prepare('SELECT dispositivo_id, canale, nome, tipo, mai_spegnere, nascosta FROM shelly_uscite ORDER BY canale'),
   ins: db.prepare('INSERT INTO shelly (id, modello, tipo, ip, mac, fw, solo_cloud, trovato_il, visto_il) VALUES (?,?,?,?,?,?,?,?,?)'),
   vista: db.prepare('UPDATE shelly SET modello=?, ip=?, mac=COALESCE(?, mac), fw=COALESCE(?, fw), solo_cloud=?, visto_il=? WHERE id=?'),
   insU: db.prepare('INSERT OR IGNORE INTO shelly_uscite (dispositivo_id, canale, tipo) VALUES (?,?,?)'),
   nome: db.prepare('UPDATE shelly SET nome=?, ambiente_id=? WHERE id=?'),
-  uscita: db.prepare('UPDATE shelly_uscite SET nome=?, tipo=?, mai_spegnere=? WHERE dispositivo_id=? AND canale=?'),
+  uscita: db.prepare('UPDATE shelly_uscite SET nome=?, tipo=?, mai_spegnere=?, nascosta=? WHERE dispositivo_id=? AND canale=?'),
   del: db.prepare('DELETE FROM shelly WHERE id=?'),
   delU: db.prepare('DELETE FROM shelly_uscite WHERE dispositivo_id=?'),
   delC: db.prepare('DELETE FROM shelly_consumi WHERE dispositivo_id=?'),
@@ -100,7 +100,7 @@ function quadro() {
     esterno: C.esterno(sens, kvGet(K.esterno)), ambienti, uscite: usc, sensori: sens, daControllare: C.daControllare(usc, sens), riepilogo: C.riepilogo(usc, sens),
     dispositivi: disp.map(d => ({ id: d.id, modello: d.modello, tipo: d.tipo, ip: d.ip, mac: d.mac, fw: d.fw, soloCloud: d.solo_cloud, nome: d.nome,
       ambiente_id: d.ambiente_id == null ? null : String(d.ambiente_id), visto_il: d.visto_il, assente: d.assente,
-      uscite: d.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: !!u.mai_spegnere })), stato: stati[d.id] || null })),
+      uscite: d.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: !!u.mai_spegnere, nascosta: !!u.nascosta })), stato: stati[d.id] || null })),
   };
 }
 
@@ -134,7 +134,7 @@ function cerca() {
 // ---- configurazione di un dispositivo
 function salva(id, body) {
   const d = trova(id), v = C.validaDispositivo(body, d, repoAmbienti.elenco());
-  tx(() => { q.nome.run(v.nome, v.ambiente_id, id); for (const u of v.uscite) q.uscita.run(u.nome, u.tipo, u.mai_spegnere, id, u.canale); });
+  tx(() => { q.nome.run(v.nome, v.ambiente_id, id); for (const u of v.uscite) q.uscita.run(u.nome, u.tipo, u.mai_spegnere, u.nascosta, id, u.canale); });
   addLog('comando', `Casa: dispositivo ${d.modello} chiamato «${v.nome}»`);
 }
 function elimina(id) {

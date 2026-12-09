@@ -2247,7 +2247,8 @@ function foglioCasa() {
     const uscite = sens ? '' : f.uscite.map((u, i) => `<div class="lb">${f.uscite.length > 1 ? `Canale ${u.canale + 1}` : 'Uscita'}</div><div class="panel">
       ${f.uscite.length > 1 ? `<label class="fld in"><small>Nome del canale</small><input data-shu="${i}" value="${esc(u.nome)}" placeholder="Es. Luce scala" maxlength="40"></label>` : ''}
       <div class="seg">${[['luce', 'Luce'], ['presa', 'Presa']].map(([k, l]) => `<button class="${u.tipo === k ? 'on' : ''}" data-a="csUTipo" data-i="${i}" data-v="${k}">${icTipo(k)}${l}</button>`).join('')}</div>
-      <div class="row0"><div><b>Non spegnere mai</b><span>«Spegni tutto» la lascia com'è (frigo, router…)</span></div><button class="sw ${u.maiSpegnere ? 'on' : ''}" data-a="csUMai" data-i="${i}" role="switch" aria-checked="${u.maiSpegnere}" aria-label="Non spegnere mai"></button></div></div>`).join('');
+      <div class="row0"><div><b>Non spegnere mai</b><span>«Spegni tutto» la lascia com'è (frigo, router…)</span></div><button class="sw ${u.maiSpegnere ? 'on' : ''}" data-a="csUMai" data-i="${i}" role="switch" aria-checked="${u.maiSpegnere}" aria-label="Non spegnere mai"></button></div>${S.sh.uscite.length > 1 ? `
+      <div class="row0"><div><b>Nascondi in Casa</b><span>Per un'uscita senza niente collegato</span></div><button class="sw ${u.nascosta ? 'on' : ''}" data-a="csUNasc" data-i="${i}" role="switch" aria-checked="${!!u.nascosta}" aria-label="Nascondi in Casa"></button></div>` : ''}</div>`).join('');
     return `${testaFoglio(d.nome || 'Nuovo dispositivo')}<div class="cs">
     <p>${esc(d.modello)}${d.soloCloud ? ' · solo cloud' : d.ip ? ' · ' + esc(d.ip) : ''}${d.fw ? ' · firmware ' + esc(d.fw) : ''}</p>
     ${d.assente ? `<div class="panel"><div class="st bad"><span class="ic">${I(IC.warn)}</span><div><b>Non trovato nell'ultima ricerca</b><span>Se l'hai tolto, eliminalo. Se è solo spento, ricompare alla prossima ricerca.</span></div></div><button class="cta d" data-a="csElimina" data-id="${esc(d.id)}">${I(IC.trash)}Elimina</button></div>` : ''}
@@ -2326,9 +2327,10 @@ Object.assign(ACT, {
   csAmb(d) { S.sh.ambiente = d.v; render(); },
   csUTipo(d) { S.sh.uscite[d.i].tipo = d.v; render(); },
   csUMai(d) { const u = S.sh.uscite[d.i]; u.maiSpegnere = !u.maiSpegnere; render(); },
+  csUNasc(d) { const u = S.sh.uscite[d.i]; u.nascosta = !u.nascosta; render(); },
   async csSalva() {
     const f = S.sh;
-    try { CASA = await api('/api/casa/dispositivi/' + encodeURIComponent(f.id), 'PUT', { nome: f.nome, ambiente: f.ambiente || null, uscite: f.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: u.maiSpegnere })) });
+    try { CASA = await api('/api/casa/dispositivi/' + encodeURIComponent(f.id), 'PUT', { nome: f.nome, ambiente: f.ambiente || null, uscite: f.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: u.maiSpegnere, nascosta: !!u.nascosta })) });
       SHEET = null; toast('Dispositivo salvato', 'ok', 'Lo trovi in Casa'); } catch (e) { toast(e.message, 'err'); }
     render();
   },

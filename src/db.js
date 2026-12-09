@@ -105,6 +105,8 @@ const MIGRAZIONI = [
     CREATE TABLE shelly_consumi (dispositivo_id TEXT NOT NULL, canale INTEGER NOT NULL, giorno TEXT NOT NULL,
       wh_inizio REAL NOT NULL, wh_ultimo REAL NOT NULL, PRIMARY KEY (dispositivo_id, canale, giorno));
   `),
+  // 5 · Casa: un canale può essere nascosto (es. uscita del 2PM senza niente collegato): non compare in Casa né in «Spegni tutto».
+  (d) => d.exec('ALTER TABLE shelly_uscite ADD COLUMN nascosta INTEGER NOT NULL DEFAULT 0'),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;

@@ -704,7 +704,7 @@ function bannerScen(b, tap = true) {
   const [st, riga] = { attesa: ['In attesa', `parte alle ${b.parteAlle}`], avvio: ['In avvio', 'l\'impianto non ha ancora risposto'], finito: ['Finito per oggi', 'fasi di oggi finite'] }[b.stato] || ['In attesa', ''];
   return `<div class="ban wt${tap ? ' tap' : ''}" ${att}>${testa(st)}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona}${riga ? ' · ' + riga : ''}</span></div>${go}</div>${chips}</div>`;
 }
-// Scheda di uno scenario di oggi nella Home (tavola B-StatoScen): più compatta del banner di Programma.
+// Scheda di uno scenario di oggi nella Home (tavola B-StatoScen): in corso con barra e avanzamento, altrimenti compatta.
 function schedaOggi(b) {
   const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
   const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi' }[b.stato] || 'In attesa';
@@ -712,9 +712,16 @@ function schedaOggi(b) {
     : b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
   const chip = [et, `${b.nUnita} unità`, b.inAttesa ? `${b.inAttesa} in attesa` : ''].filter(Boolean).join(' · ');
   const poi = b.poi ? `poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'poi: fine scenario';
+  if (run) {
+    const pl = [`<span class="p1">${et}</span>`, `<span>${b.nUnita} unità</span>`, b.inAttesa ? `<span>${b.inAttesa} in attesa</span>` : '', b.inMantenimento ? `<span>${b.inMantenimento} in mantenimento</span>` : '',
+      b.aMano ? `<span>${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''].join('');
+    return `<div class="scr" style="--ph:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="rh"><span class="rk">${I(IC[b.modo])}${MODI_LUNGO[b.modo]}</span><span class="rs"><i></i>In corso</span></div>
+      <div class="rm"><span class="g"><b>${esc(b.nome)}</b><span class="s">${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}</span></span><span class="go">${I(IC.chev)}</span></div>
+      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi.replace(/^poi/, 'Poi')}</b></div></div>`;
+  }
   const tra = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0); return t > Date.now() ? 'Tra ' + durataMin(Math.round((t - Date.now()) / 60000)) : ''; };
-  const ft = run ? `Fino alle ${b.finoAlle} · ${poi}` : b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
-  return `<div class="scn${run ? ' run' : ''}" style="--c:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="ic">${I(IC.orologio)}</div>
+  const ft = b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
+  return `<div class="scn" style="--c:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="ic">${I(IC.orologio)}</div>
     <span class="g"><span class="stt">${st}</span><b>${esc(b.nome)}</b><span class="s">${zona}${riga ? ' · ' + riga : ''}</span><span class="chq"><span>${chip}</span></span>${ft ? `<span class="s ft">${ft}</span>` : ''}</span></div>`;
 }
 const bannerNil = (et, t, s) => `<div class="ban nil"><div class="bt"><span>${et}</span></div><div class="bn"><div><b>${t}</b><span>${s}</span></div></div></div>`;

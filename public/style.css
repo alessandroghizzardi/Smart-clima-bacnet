@@ -498,8 +498,8 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .u2 .s2{display:block;font-size:11.5px;color:var(--muted);line-height:16px;margin-top:2px}.u2 .s2.al{color:var(--bad);font-weight:700}
 .more{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;margin-top:10px;border-radius:18px;border:1px dashed var(--line);font-size:13px;font-weight:600;color:var(--muted);width:100%}
 
-/* Card «Unità accese»: caldo = colore del Risc., freddo = colore del Raff. */
-.onc{--oc:var(--c5);background:linear-gradient(120deg,color-mix(in srgb,var(--oc) 20%,transparent),var(--card) 65%);border:1px solid color-mix(in srgb,var(--oc) 50%,transparent);border-radius:24px;padding:14px;margin-bottom:10px}
+/* Card «Unità accese» (tinta piena: con la sfumatura le tacche a destra non si vedevano): caldo = colore del Risc., freddo = colore del Raff. */
+.onc{--oc:var(--c5);background:color-mix(in srgb,var(--oc) 18%,var(--card));border:1px solid color-mix(in srgb,var(--oc) 50%,transparent);border-radius:24px;padding:14px;margin-bottom:10px}
 .onc.cool{--oc:var(--c1)}
 .onc.none{background:var(--card);border-color:var(--card2)}
 .onc .oh{display:flex;align-items:center;gap:14px}
@@ -519,17 +519,33 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .scn:active{transform:scale(.99)}
 .scn .ic{width:40px;height:40px;border-radius:13px;background:var(--card2);display:grid;place-items:center;color:var(--muted);flex:none}
 .scn .ic svg{width:16px;height:16px}
-.scn.run{border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--card))}
-.scn.run .ic{background:var(--c);color:#fff}
 .scn .g{display:block;min-width:0;flex:1}
 .scn b{display:block;font-size:16px;line-height:20px;margin-top:6px}
 .scn .s{display:block;font-size:12.5px;color:var(--muted);line-height:17px}
 .scn .ft{margin-top:8px;font-weight:600}
 .scn .stt{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 12px;box-shadow:var(--sh)}
-.scn.run .stt{color:var(--c)}
 .scn .chq{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .scn .chq span{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--card2);font-size:11px;font-weight:700}
-.scn.run .chq span{background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+/* Scenario in corso nella Home (B-StatoScen): barra a sinistra e colore del modo */
+.scr{position:relative;padding:14px 14px 12px;border-radius:24px;border:1px solid color-mix(in srgb,var(--ph) 30%,transparent);border-left:4px solid var(--ph);background:linear-gradient(120deg,color-mix(in srgb,var(--ph) 22%,var(--card)),var(--card) 90%);margin-bottom:10px;cursor:pointer}
+.scr:active{transform:scale(.99)}
+.scr .rh{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.scr .rk,.scr .rs{display:flex;align-items:center;gap:6px;color:var(--ph)}
+.scr .rk svg{width:14px;height:14px}
+.scr .rs i{width:8px;height:8px;border-radius:50%;background:var(--ph)}
+.scr .rm{display:flex;align-items:center;gap:10px;margin-top:6px}
+.scr .rm .g{flex:1;min-width:0;display:block}
+.scr .rm b{display:block;font-size:19px;line-height:24px}
+.scr .rm .s{display:block;font-size:12.5px;color:var(--muted);line-height:17px;margin-top:2px}
+.scr .go{width:40px;height:40px;border-radius:50%;background:var(--ph);color:#fff;display:grid;place-items:center;flex:none}
+.scr .go svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.scr .rpl{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.scr .rpl span{font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--card2)}
+.scr .rpl .p1{background:color-mix(in srgb,var(--ph) 16%,transparent);color:var(--ph)}
+.scr .bar{height:6px;border-radius:6px;background:var(--card2);margin-top:12px;overflow:hidden}
+.scr .bar i{display:block;height:100%;border-radius:6px;background:var(--ph)}
+.scr .rf{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.scr .rf b{color:inherit;font-weight:700;font-size:12.5px}
 /* ===== Tablet: stesse soglie di TABLET e AMPIO in app.js. Sotto restano le regole del telefono. ===== */
 .pari{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .scrim{position:fixed;inset:0;z-index:11;background:rgba(5,7,10,.55)}

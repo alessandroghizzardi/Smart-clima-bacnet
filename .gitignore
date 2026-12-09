@@ -12,3 +12,4 @@ config/bacnet-map.json
 
 # esportazione degli oggetti BACnet del proprio impianto
 scripts/oggetti-bacnet-letti.json
+__pycache__/

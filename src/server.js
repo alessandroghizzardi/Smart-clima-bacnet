@@ -17,6 +17,7 @@ const impostazioni = require('./impostazioni');
 const nomi = require('./engine/nomi');
 const accesso = require('./accesso');
 const casa = require('./casa');
+const allarme = require('./allarme');
 const VERSIONE_APP = require('../package.json').version;
 const { dispositivo, cookie } = require('./engine/pin');
 const { HTTP, nonValido, nonTrovato, conflitto, vietato } = require('./errori');
@@ -72,7 +73,7 @@ const limitiApp = () => ({ setpoint: { ...limitiDa(units.unita.map(u => u.id)), 
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
-  integrazioni: { shelly: casa.attiva() },
+  integrazioni: { shelly: casa.attiva(), allarme: allarme.attiva() },
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore` e ultimi avvisi/errori del registro,
 // sempre con lo storico della connessione (barra anche in «Impianto e sistema»), per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
@@ -160,6 +161,16 @@ app.post('/api/casa/comando', wrap(async (req, res) => res.json(await casa.coman
 app.post('/api/casa/riprova', wrap(async (req, res) => res.json(await casa.riprova(req.body?.chiave))));
 app.post('/api/casa/spegni-tutto', wrap(async (req, res) => res.json(await casa.spegniTutto(req.body))));
 app.get('/api/casa/sensori/:id', wrap(async (req, res) => res.json(await casa.sensore(req.params.id))));
+
+// ---- Allarme (src/allarme.js), SOLA LETTURA: nessuna rotta manda comandi alla centrale. Integrazione e PIN: solo PIN principale;
+// il PIN non torna mai indietro.
+app.get('/api/allarme', (req, res) => res.json(allarme.quadro()));
+app.put('/api/allarme/integrazione', soloPrincipale, wrap((req, res) => res.json(allarme.imposta(req.body))));
+app.post('/api/allarme/accesso', soloPrincipale, wrap(async (req, res) => res.json(await allarme.salvaAccesso(req.body))));
+app.post('/api/allarme/leggi', wrap(async (req, res) => res.json(await allarme.rileggi(req.body))));
+app.post('/api/allarme/visto', wrap((req, res) => res.json(allarme.segnaVisto())));
+app.get('/api/allarme/zone', (req, res) => res.json({ zone: allarme.zoneConf() }));
+app.put('/api/allarme/zone/:n', wrap((req, res) => res.json(allarme.salvaZona(req.params.n, req.body))));
 
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
 app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, limitiDa)) })));   // solo «Salva»: lo scenario nasce senza giorni
@@ -273,6 +284,7 @@ function avviaServer() {
     server.close();
     await Promise.race([runner.fermaTimer(), new Promise(r => setTimeout(r, 5000).unref())]);
     casa.ferma();
+    allarme.ferma();
     try { bac.chiudi(); } catch { /* già chiuso */ }
     try { db.close(); } catch { /* già chiuso */ }
     process.exit(0);

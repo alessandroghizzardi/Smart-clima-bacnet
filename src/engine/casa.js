@@ -16,6 +16,7 @@ function uscite(dispositivi, stati, ambienti, comandi = {}) {
     if (!d.nome || d.tipo === 'temperatura' || d.assente) continue;
     const s = stati[d.id] || {}, stanza = nomeStanza(ambienti, d.ambiente_id);
     for (const u of d.uscite) {
+      if (u.nascosta) continue;
       const c = s.canali?.[u.canale] || {}, chiave = `${d.id}:${u.canale}`;
       out.push({
         chiave, id: d.id, canale: u.canale, nome: u.nome || (d.uscite.length > 1 ? `${d.nome} · canale ${u.canale + 1}` : d.nome), dispositivo: d.nome, piu: d.uscite.length > 1, tipo: u.tipo, stanza,
@@ -94,8 +95,9 @@ function validaDispositivo(b, d, ambienti) {
     const tipo = x.tipo ?? u.tipo;
     if (!TIPI_USCITA.includes(tipo)) throw nonValido('Scegli se è una luce o una presa');
     const nomeU = d.uscite.length > 1 ? testo(x.nome ?? u.nome, `Nome del canale ${u.canale + 1}`) || null : null;
-    return { canale: u.canale, nome: nomeU, tipo, mai_spegnere: (x.maiSpegnere ?? !!u.mai_spegnere) ? 1 : 0 };
+    return { canale: u.canale, nome: nomeU, tipo, mai_spegnere: (x.maiSpegnere ?? !!u.mai_spegnere) ? 1 : 0, nascosta: (x.nascosta ?? !!u.nascosta) ? 1 : 0 };
   });
+  if (uscite.every(u => u.nascosta)) throw nonValido('Almeno un canale deve restare visibile in Casa');
   return { nome, ambiente_id: ambiente, uscite };
 }
 function validaComando(b) {

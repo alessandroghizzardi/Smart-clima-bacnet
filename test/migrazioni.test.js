@@ -94,3 +94,12 @@ test('migrazione 4 (Casa): tabelle Shelly, uscite che spariscono col dispositivo
   assert.equal(d.prepare('SELECT COUNT(*) n FROM shelly_uscite').get().n, 0);
   assert.equal(d.prepare('SELECT COUNT(*) n FROM shelly_consumi').get().n, 0);
 });
+
+test('migrazione 5 (Casa): canali nascosti, di base visibili', () => {
+  const d = new DatabaseSync(':memory:'); d.exec('PRAGMA foreign_keys = ON');
+  MIGRAZIONI[3](d);
+  d.prepare("INSERT INTO shelly (id, modello, tipo, trovato_il, visto_il) VALUES ('a', 'Plus 2PM', 'luce', 1, 1)").run();
+  d.prepare("INSERT INTO shelly_uscite (dispositivo_id, canale, tipo) VALUES ('a', 0, 'luce')").run();
+  MIGRAZIONI[4](d);
+  assert.equal(d.prepare('SELECT nascosta FROM shelly_uscite').get().nascosta, 0);
+});

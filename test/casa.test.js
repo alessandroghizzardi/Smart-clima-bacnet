@@ -50,7 +50,7 @@ test('consumo di oggi dal contatore di energia', () => {
 
 test('validazione del foglio di configurazione', () => {
   const v = C.validaDispositivo({ nome: '  Luci   esterne ', ambiente: '2', uscite: [{ canale: 0, nome: 'Portico' }, { canale: 1, nome: 'Giardino', maiSpegnere: true }] }, disp[1], ambienti);
-  assert.deepEqual(v, { nome: 'Luci esterne', ambiente_id: 2, uscite: [{ canale: 0, nome: 'Portico', tipo: 'luce', mai_spegnere: 0 }, { canale: 1, nome: 'Giardino', tipo: 'luce', mai_spegnere: 1 }] });
+  assert.deepEqual(v, { nome: 'Luci esterne', ambiente_id: 2, uscite: [{ canale: 0, nome: 'Portico', tipo: 'luce', mai_spegnere: 0, nascosta: 0 }, { canale: 1, nome: 'Giardino', tipo: 'luce', mai_spegnere: 1, nascosta: 0 }] });
   assert.equal(C.validaDispositivo({ nome: 'Stufetta', ambiente: 'nessuna' }, disp[0], ambienti).ambiente_id, null);
   assert.throws(() => C.validaDispositivo({ nome: '' }, disp[0], ambienti), /Dai un nome/);
   assert.throws(() => C.validaDispositivo({ nome: 'x', ambiente: '9' }, disp[0], ambienti), /Stanza non trovata/);
@@ -92,4 +92,11 @@ test('sensore esterno: scelta salvata, poi «estern» nel nome o nella stanza, p
 test('uscite: canali senza nome di un dispositivo a più canali prendono «· canale N»', () => {
   const d = { id: 'x', nome: 'Luci', tipo: 'luce', uscite: [{ canale: 0, nome: null, tipo: 'luce' }, { canale: 1, nome: 'Giardino', tipo: 'luce' }] };
   assert.deepEqual(C.uscite([d], {}, [], {}).map(u => u.nome), ['Luci · canale 1', 'Giardino']);
+});
+
+test('canale nascosto: non compare in Casa; non si possono nascondere tutti', () => {
+  const d = { id: 'x', nome: 'Luci', tipo: 'luce', uscite: [{ canale: 0, nome: 'Portico', tipo: 'luce' }, { canale: 1, nome: null, tipo: 'luce', nascosta: 1 }] };
+  assert.deepEqual(C.uscite([d], {}, [], {}).map(u => u.nome), ['Portico']);
+  assert.equal(C.validaDispositivo({ nome: 'Luci', uscite: [{ canale: 1, nascosta: false }] }, d, []).uscite[1].nascosta, 0);
+  assert.throws(() => C.validaDispositivo({ nome: 'Luci', uscite: [{ canale: 0, nascosta: true }] }, d, []), /Almeno un canale/);
 });

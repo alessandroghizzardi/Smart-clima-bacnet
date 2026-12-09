@@ -530,7 +530,9 @@ function vGrafico() {
   const mediaOra = (t) => { const v = pts.filter(x => x[0] > t - 3600e3 && x[0] <= t).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   let conf = ''; if (ult) { const ora = mediaOra(ult[0]), ieri = mediaOra(ult[0] - 86400e3); if (ora != null && ieri != null) { const d = Math.round((ora - ieri) * 10) / 10; conf = `<span class="dl ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}° vs ieri</span>`; } }
   const v = inP.map(x => x[1]);
-  const curva = `<div class="panel"><div class="gh"><div><small>${esc(nomeSerie(prim))} · ora</small><b>${ult ? fmt(ult[1]) + '°' : '–'}</b></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div></div>`;
+  // Card come in Home: valore grande, serie e confronto con ieri, grafico, legenda delle serie sovrapposte.
+  const leg = g.sel.map(k => `<span><i style="border-color:${colore(k)}"></i>${esc(nomeSerie(k))}</span>`).join('');
+  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))} · ultima lettura</span></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
   const scelta = `<div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
   <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>`;
   let numeri = `<div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>
@@ -550,9 +552,9 @@ function chipUnita() {
 let PAL = null;
 function palette() {
   const st = getComputedStyle(document.documentElement), v = (n) => st.getPropertyValue(n).trim();
-  const base = ['--m3', '--m1', '--m5', '--m4', '--m2'].map(v), evita = ['--ok', '--bad', '--warm'].map(v), bg = v('--bg');
+  const base = ['--m3', '--m1', '--m5', '--m4', '--m2'].map(v), evita = ['--ok', '--bad', '--gl'].map(v), bg = v('--bg');
   const key = [...base, ...evita, bg].join();
-  if (PAL?.key !== key) PAL = { key, base, evita, tutto: v('--warm'), scuro: Colori.luce(bg) < 50, seq: [] };
+  if (PAL?.key !== key) PAL = { key, base, evita, tutto: v('--gl'), scuro: Colori.luce(bg) < 50, seq: [] };
   return PAL;
 }
 function colore(k) {
@@ -581,7 +583,7 @@ function setpointSerie(k) {
 }
 // Dove mancano letture per più di tre intervalli la linea continua sottile, sbiadita e tratteggiata, senza riempimento.
 const buco = (passo) => (c) => c.p1.parsed.x - c.p0.parsed.x > 3 * passo;
-const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '55'); g.addColorStop(1, c + '00'); return g; };
+const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '38'); g.addColorStop(1, c + '00'); return g; };
 // Al tocco: riga verticale tratteggiata sull'istante scelto.
 const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
 const setpointPlugin = (y, col) => ({ id: 'setpoint', afterDatasetsDraw(c) { if (y == null) return; const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`setpoint ${fmt(y)}°`, a.right, p - 5); k.restore(); } });

@@ -103,3 +103,10 @@ test('migrazione 5 (Casa): canali nascosti, di base visibili', () => {
   MIGRAZIONI[4](d);
   assert.equal(d.prepare('SELECT nascosta FROM shelly_uscite').get().nascosta, 0);
 });
+
+test('migrazione 6 (Allarme): tabella delle zone con nome e stanza', () => {
+  const d = new DatabaseSync(':memory:');
+  MIGRAZIONI[5](d);
+  d.prepare('INSERT INTO allarme_zone (zona, nome, ambiente_id) VALUES (3, ?, NULL)').run('Finestra');
+  assert.deepEqual({ ...d.prepare('SELECT * FROM allarme_zone').get() }, { zona: 3, nome: 'Finestra', ambiente_id: null });
+});

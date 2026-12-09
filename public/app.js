@@ -240,9 +240,9 @@ function navBar() {
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
 // I vecchi indirizzi (#/stato, #/scenari, #/ambienti, #/altro) portano alla pagina nuova.
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'programma', 'casa', 'ambienti', 'sistema'];
-const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', casa: 'casa', ambienti: 'configurazione', sistema: 'sistema' };
-const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema', casa: 'casa' };
+const TABS = ['stato', 'grafico', 'programma', 'casa', 'allarme', 'ambienti', 'sistema'];
+const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', casa: 'casa', allarme: 'allarme', ambienti: 'configurazione', sistema: 'sistema' };
+const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema', casa: 'casa', allarme: 'allarme' };
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
@@ -250,6 +250,7 @@ function rotta() {
   if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/programma/' + S.wz.id : '#/programma';
   if (SUB?.k === 'amb') return '#/configurazione';
   if (SUB?.k === 'shl') return '#/configurazione/shelly';
+  if (SUB?.k === 'alz') return '#/configurazione/zone-allarme';
   if (SUB?.k === 'csl') return '#/casa/' + SUB.t;
   if (SUB?.k === 'csd') return '#/casa/dispositivo/' + encodeURIComponent(SUB.chiave);
   if (SUB?.k === 'css') return '#/casa/sensore/' + encodeURIComponent(SUB.id);
@@ -264,7 +265,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
+function caricaTab() { if (integr().allarme && ['allarme', 'stato', 'ambienti'].includes(TAB)) caricaAllarme(); if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
 function applicaRotta() {
   const [, a0, b, c] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -276,6 +277,7 @@ function applicaRotta() {
     if (a === 'casa' && id === 'dispositivo' && c) SUB = { k: 'csd', chiave: decodeURIComponent(c), da: null };
     if (a === 'casa' && id === 'sensore' && c) { SUB = { k: 'css', id: decodeURIComponent(c), da: null }; caricaSensore(SUB.id); }
     if (a === 'ambienti' && id === 'shelly') SUB = { k: 'shl', da: null };
+    if (a === 'ambienti' && id === 'zone-allarme') { SUB = { k: 'alz', da: null }; caricaZoneAllarme(); }
     const k = a === 'sistema' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === (id === 'sistema' ? 'impianto' : id));   // #/altro/sistema era «Impianto e sistema»
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
@@ -293,7 +295,7 @@ function render() {
   const lato = $('#v .lato'), scorso = lato && [lato.dataset.k, lato.scrollTop];
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
-  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, ambienti: vAmbienti, sistema: vAltro }[TAB]();
+  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, alz: vAlZone, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, allarme: vAllarme, ambienti: vAmbienti, sistema: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -383,10 +385,10 @@ function vStato(scheda = '') {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro();
-  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${sezioneCasa()}</div>`);
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${rigaAllarme()}${sezioneCasa()}</div>`);
 }
 // Casa in fondo alla Home: fino a 6 uscite (prima le accese) in riquadri 3:2, poi «Tutti i dispositivi».
-// L'allarme (v3.2) andrà sopra questi riquadri.
+// Sopra c'è la riga dell'allarme (v3.2), se l'integrazione è attiva.
 function sezioneCasa() {
   if (!integr().shelly || !CASA?.attiva || !CASA.uscite.length) return '';
   const l = [...CASA.uscite].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)).slice(0, 6);
@@ -890,8 +892,10 @@ async function cambiaCasella(id, g, attiva, spegni) {
 function vAmbienti() {
   const l = CFG.gruppi;
   const ds = CASA?.dispositivi?.filter(d => !d.assente) || [], ko = ds.filter(d => d.stato?.raggiungibile === false).length;
-  const shelly = integr().shelly ? `<div class="lb">Casa</div><div class="panel ls"><button class="li" data-a="csConf"><span class="ic">${I(IC.tCasa)}</span><span class="m"><b>Dispositivi Shelly</b><span>${!CASA ? '…' : ds.length ? `${ds.length} trovati${ko ? ` · ${ko} non raggiungibil${ko === 1 ? 'e' : 'i'}` : ''}${ds.some(d => !d.nome) ? ' · da configurare' : ''}` : 'Nessuno: cerca i dispositivi'}</span></span><span class="ch">${I(IC.chev)}</span></button></div>` : '';
-  return `<div class="h1">Configurazione</div>${shelly}<div class="lb">Ambienti</div><div class="cap" style="margin:-4px 4px 14px">Gruppi di unità da usare in Home, Programma e comandi rapidi.</div>
+  const shelly = integr().shelly ? `<button class="li" data-a="csConf"><span class="ic">${I(IC.tCasa)}</span><span class="m"><b>Dispositivi Shelly</b><span>${!CASA ? '…' : ds.length ? `${ds.length} trovati${ko ? ` · ${ko} non raggiungibil${ko === 1 ? 'e' : 'i'}` : ''}${ds.some(d => !d.nome) ? ' · da configurare' : ''}` : 'Nessuno: cerca i dispositivi'}</span></span><span class="ch">${I(IC.chev)}</span></button>` : '';
+  const zoneAl = integr().allarme ? `<button class="li" data-a="alZone"><span class="ic">${I(IC.tAllarme)}</span><span class="m"><b>Zone antifurto</b><span>${!AL ? '…' : AL.totaleZone ? `${AL.zone.length} usate · nomi e stanze` : 'Compaiono dopo la prima lettura'}</span></span><span class="ch">${I(IC.chev)}</span></button>` : '';
+  const casa = shelly || zoneAl ? `<div class="lb">Casa</div><div class="panel ls">${shelly}${zoneAl}</div>` : '';
+  return `<div class="h1">Configurazione</div>${casa}<div class="lb">Ambienti</div><div class="cap" style="margin:-4px 4px 14px">Gruppi di unità da usare in Home, Programma e comandi rapidi.</div>
   <button class="cta cfg" data-a="ambnuovo" style="--c:var(--warm);margin:0 0 6px">${I(IC.plus)}Crea nuovo ambiente</button>
   <div class="lb">${l.length} ambient${l.length === 1 ? 'e' : 'i'}</div>
   <div class="ambl">${l.map(g => `<div class="amb" data-a="ambmod" data-id="${g.id}"><div class="ic">${I(IC.tAmb)}</div><div class="g"><b>${esc(g.nome)}</b><span class="s">${g.unita.length} unità${g.unita.length <= 4 ? ' · ' + g.unita.map(id => esc(unita(id).nome)).join(', ') : ''}</span></div><div class="ch">${I(IC.right)}</div></div>`).join('')}</div>${l.length ? '' : '<div class="note">Nessun ambiente: creane uno per comandare più unità insieme.</div>'}
@@ -1284,8 +1288,8 @@ function wzBody() {
 }
 
 // ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
-const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto', shi: 'shelly' };
-const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn', 'shi'];          // solo col PIN principale (gli ospiti non le vedono)
+const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto', shi: 'shelly', ali: 'allarme' };
+const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn', 'shi', 'ali'];          // solo col PIN principale (gli ospiti non le vedono)
 const ALTRO_SU = { cpin: 'acc', osp: 'acc', ospn: 'osp' };   // «indietro» da una sottopagina
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 let ME = null, ACC = null, OSP = null, PUSH = null;
@@ -1322,6 +1326,7 @@ async function caricaAltro() {
   if (k === 'reg') caricaLog();
   if (k === 'sis') caricaImp();
   if ((!k && ME?.tipo === 'principale') || k === 'shi') caricaCasa();
+  if ((!k && ME?.tipo === 'principale') || k === 'ali') caricaAllarme();
 }
 
 function vAltro() {
@@ -1331,7 +1336,7 @@ function vAltro() {
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
-  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}</div>` : ''}
+  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}${voce('ali', IC.tAllarme, 'Integrazione allarme', !AL ? '…' : !AL.attiva ? 'Spenta' : !AL.accesso.configurato ? 'Attiva · centrale da collegare' : AL.accesso.esito === 'pin' ? 'Attiva · PIN rifiutato' : AL.tentativo && !AL.tentativo.ok ? 'Attiva · centrale non raggiungibile' : 'Attiva · centrale collegata')}</div>` : ''}
   <div class="lb">Sistema</div>
   <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
   <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
@@ -1452,7 +1457,7 @@ function vImp() {
   ${IMP.length ? gr.map(g => `<div class="lbl">${esc(g)}</div>${IMP.filter(i => i.gruppo === g).map(i => `<label class="fld${PERIC ? '' : ' lock'}"><small>${esc(i.label)}${i.riavvio ? ' ↻' : ''}</small><input data-imp="${i.k}" value="${esc(String(IMPD[i.k] ?? i.valore).replace('.', i.tipo === 'num' ? ',' : '.'))}" ${PERIC ? '' : 'disabled'} inputmode="${i.tipo === 'testo' ? 'text' : 'decimal'}">${i.aiuto ? `<span class="cap">${esc(i.aiuto)}</span>` : ''}</label>`).join('')}`).join('') : '<div class="note">Caricamento…</div>'}
   <button class="cta bad${PERIC ? '' : ' off'}" data-a="impsalva">Salva modifiche</button></div>`;
 }
-const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis, shi: vShi };
+const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis, shi: vShi, ali: vAli };
 
 const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
@@ -1489,6 +1494,7 @@ function vSheet() {
     <button class="cta sp-cta" data-a="spval"></button></div>`;
   }
   if (SHEET.k.startsWith('cs')) return foglioCasa();
+  if (SHEET.k === 'alZona') return foglioAlZona();
   return foglioProgramma();
 }
 // Fogli del Programma. SHEET.sel = scelta corrente ('1'/'0' spegni sì/no, 'nuovo'/'vecchio', 'togli'/'indietro').
@@ -2065,7 +2071,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
@@ -2380,3 +2386,178 @@ addEventListener('scroll', () => {
 }, { passive: true });
 
 document.getElementById('toast').addEventListener('click', chiudiToast);   // tocca per chiudere
+
+// ===== ALLARME (v3.2, SOLA LETTURA): settori, zone e problemi della centrale. Nessun comando: i pulsanti sono solo visivi.
+let AL = null, AL_IN = false, AL_ZC = null, AL_APRI = new Set();
+async function caricaAllarme() {
+  if (AL_IN) return; AL_IN = true;
+  try { AL = await api('/api/allarme'); } catch (e) { if (!AL) toast(e.message, 'err'); }
+  AL_IN = false; rerender();
+}
+async function caricaZoneAllarme() { try { AL_ZC = (await api('/api/allarme/zone')).zone; } catch (e) { toast(e.message, 'err'); } rerender(); }
+
+const AL_ZONA = { allarme: ['In allarme', 'b'], manomessa: ['Manomessa', 'b'], guasto: ['Guasto', 'w'], aperta: ['Aperta', 'w'], batteria: ['Batteria scarica', 'w'], esclusa: ['Esclusa', ''], memoria: ['In memoria', 'b'], chiusa: ['Chiusa', 'k'] };
+const AL_ORD = Object.keys(AL_ZONA);
+const AL_PERCHE = { occupata: 'L\'app Bentel potrebbe essere in uso', rete: 'La centrale non risponde in rete', pin: 'PIN rifiutato dalla centrale', altro: 'Lettura non riuscita' };
+const nZone = (n, agg = '') => `${n} zon${n === 1 ? 'a' : 'e'}${agg ? ' ' + (n === 1 ? agg : agg.replace(/a$/, 'e')) : ''}`;
+const alRagg = () => AL && AL.riassunto.livello !== 'non_raggiungibile';
+const alPronta = () => integr().allarme && AL?.accesso?.configurato;
+
+// Riga di riassunto (Home e testata): il caso più importante vince.
+function alTesto(r) {
+  switch (r.livello) {
+    case 'in_corso': return `${r.incendio ? 'Allarme incendio' : 'Allarme in corso'} · ${r.settore}`;
+    case 'inserito': return r.tutti ? 'Allarme inserito' : `${r.nomi.join(', ')} inserit${r.nomi.length > 1 ? 'i' : 'o'}`;
+    case 'memoria': return 'Allarme in memoria · da vedere';
+    case 'aperte': return `Allarme disinserito · ${nZone(r.aperte, 'aperta')}`;
+    case 'chiuso': return 'Allarme disinserito · tutto chiuso';
+    case 'attesa': return 'Allarme · prima lettura in corso';
+    default: return 'Allarme non raggiungibile ora';
+  }
+}
+const AL_CLS = { in_corso: 'hot', inserito: 'arm', memoria: 'mem', non_raggiungibile: 'off' };
+function rigaAllarme() {
+  if (!alPronta()) return '';
+  const r = AL.riassunto;
+  return `<button class="am ${AL_CLS[r.livello] || ''}" data-a="tab" data-t="allarme">${I(r.livello === 'in_corso' || r.livello === 'memoria' ? IC.warn : IC.tAllarme)}<span>${esc(alTesto(r))}</span><span class="ch">${I(IC.chev)}</span></button>`;
+}
+
+const alTesta = () => alRagg()
+  ? `<div class="top"><i></i>Centrale collegata${AL.letta_il ? ` · letta alle ${hm(AL.letta_il)}` : ''}${AL.inLettura ? '<span>lettura…</span>' : ''}</div>`
+  : `<div class="top"><i class="w"></i>Centrale non raggiungibile ora</div>`;
+function alSettore(s, vecchio) {
+  const modo = { totale: 'Inserito', parziale: 'Inserito parziale', notte: 'Inserito notte', inserito: 'Inserito' }[s.modo];
+  const sub = s.allarme ? `${s.incendio ? 'Allarme incendio' : 'Allarme in corso'}${s.allarmeDalle ? ' · dalle ' + hm(s.allarmeDalle) : ''}`
+    : s.inserito ? (s.uscita ? 'Si sta inserendo · tempo di uscita' : s.ingresso ? 'Tempo di ingresso: va disinserito' : `${modo}${s.dalle ? ' dalle ' + hm(s.dalle) : ''}`)
+      : `Disinserito · ${s.pronto ? 'pronto' : 'non si può inserire'}`;
+  const tags = vecchio ? '' : s.allarme && s.zoneAllarme.length ? s.zoneAllarme.map(z => `<span class="tg">${esc(z.nome)}${z.dalle ? ' · da ' + faTempo(z.dalle).replace(' fa', '') : ''}</span>`).join('')
+    : s.aperte ? `<span class="tg w">${nZone(s.aperte, 'aperta')}</span>` : `<span class="tg">${nZone(s.chiuse, 'chiusa')}</span>`;
+  const cls = vecchio ? 'vec' : s.allarme ? 'hot' : s.inserito ? 'arm' : '';
+  return `<div class="al ${cls}"><div class="t"><span class="ico">${I(s.allarme ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(s.nome)}</b><span class="s">${esc(sub)}</span></span></div>
+    ${tags ? `<div class="tags">${tags}</div>` : ''}
+    ${vecchio ? '' : `<div class="btns"><button class="cta dis" disabled aria-disabled="true" title="In arrivo">${s.inserito ? 'Disinserisci' : 'Inserisci'}<small>in arrivo</small></button></div>`}</div>`;
+}
+function alSubZona(z) {
+  const t = z.stato === 'aperta' ? (z.dalle ? `dalle ${hm(z.dalle)}` : 'aperta') : z.stato === 'allarme' ? (z.dalle ? `alle ${hm(z.dalle)}` : 'in allarme')
+    : z.stato === 'manomessa' ? 'manomissione segnalata' : z.stato === 'guasto' ? 'guasto segnalato dalla centrale' : z.stato === 'batteria' ? 'sensore da sostituire'
+      : z.stato === 'esclusa' ? 'non controllata' : z.stato === 'memoria' ? (z.memoriaDalle ? `scattata ${quando(z.memoriaDalle)}, poi richiusa` : 'scattata, poi richiusa') : 'chiusa';
+  return [t, z.stanza].filter(Boolean).join(' · ');
+}
+const alZona = (z) => { const [tag, c] = AL_ZONA[z.stato];
+  return `<div class="zn ${z.stato}"><span class="zi">${I(['allarme', 'manomessa'].includes(z.stato) ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(z.nome)}</b><span class="s">${esc(alSubZona(z))}</span></span><span class="tg ${c}">${tag}</span></div>`; };
+function alGruppo(chiave, nome, zz) {
+  if (!zz.length) return '';
+  const att = zz.filter(z => z.stato !== 'chiusa').sort((a, b) => AL_ORD.indexOf(a.stato) - AL_ORD.indexOf(b.stato)), ch = zz.filter(z => z.stato === 'chiusa'), aperto = AL_APRI.has(chiave);
+  const conta = {}; att.forEach(z => { conta[z.stato] = (conta[z.stato] || 0) + 1; });
+  const rias = att.length ? Object.entries(conta).map(([k, n]) => `${n} ${AL_ZONA[k][0].toLowerCase()}`).join(' · ') : 'tutte chiuse';
+  return `<div class="sect">${esc(nome)}<span>${esc(rias)}</span></div><div class="lst">${att.map(alZona).join('')}
+    ${ch.length ? `<button class="clz" data-a="alApri" data-k="${esc(chiave)}" aria-expanded="${aperto}">${I(IC.check)}${nZone(ch.length, 'chiusa')}<span class="ch${aperto ? ' su' : ''}">${I(IC.chev)}</span></button>${aperto ? ch.map(alZona).join('') : ''}` : ''}</div>`;
+}
+function vAllarme() {
+  if (!integr().allarme) return `<div class="h1">Allarme</div><div class="panel"><div class="st"><span class="ic">${I(IC.tAllarme)}</span><div><b>Integrazione allarme spenta</b><span>Si attiva in Sistema → Integrazione allarme.</span></div></div></div>`;
+  if (!AL) return '<div class="h1">Allarme</div><div class="note">Caricamento…</div>';
+  if (!AL.accesso.configurato) return `<div class="cs"><div class="h1">Allarme</div><div class="panel"><div class="st"><span class="ic">${I(IC.tAllarme)}</span><div><b>Centrale da collegare</b><span>Inserisci indirizzo e PIN della centrale in Sistema → Integrazione allarme.</span></div></div>${ME?.tipo === 'principale' ? '<button class="cta" data-a="alConf">Vai a Integrazione allarme</button>' : ''}</div></div>`;
+  const r = AL.riassunto, ragg = alRagg(), t = AL.tentativo;
+  if (!ragg) {
+    const pin = t?.errore === 'pin' || AL.accesso.esito === 'pin';
+    return `<div class="cs alm">${alTesta()}<div class="h1">Allarme</div>
+    <div class="al off"><div class="t"><span class="ico">${I(IC.tAllarme)}</span><span class="g"><b>Allarme non raggiungibile ora</b><span class="s">${esc(AL_PERCHE[pin ? 'pin' : t?.errore] || AL_PERCHE.rete)}</span></span></div></div>
+    <div class="panel"><b class="pt">Cosa succede</b><p class="note">${pin ? 'La centrale non accetta il PIN salvato: le letture sono sospese per non bloccare l\'utente. Inserisci il PIN giusto in Sistema → Integrazione allarme.'
+      : 'La centrale accetta un solo collegamento alla volta. Quando apri l\'app Bentel, Smart Clima non riesce a leggerla per qualche minuto: è normale. Riprovo da sola ogni minuto.'}</p>
+    ${pin ? (ME?.tipo === 'principale' ? '<button class="cta" data-a="alConf">Vai a Integrazione allarme</button>' : '') : `<button class="cta${AL.inLettura ? ' off' : ''}" data-a="alRiprova">${AL.inLettura ? 'Lettura in corso…' : 'Riprova adesso'}</button>`}</div>
+    ${AL.letta_il ? `<div class="sect">Ultimo stato noto<span>${hm(AL.letta_il)} · ${faTempo(AL.letta_il)}</span></div>${AL.settori.map(s => alSettore(s, true)).join('')}
+    <p class="note">I valori sono grigi perché non sono aggiornati. Le zone restano nascoste finché non torna il collegamento.</p>` : ''}</div>`;
+  }
+  if (r.livello === 'attesa') return `<div class="cs alm">${alTesta()}<div class="h1">Allarme</div><div class="note">Prima lettura della centrale in corso…</div></div>`;
+  const m = AL.memoria;
+  const mem = m.daVedere ? `<div class="al mem"><div class="t"><span class="ico">${I(IC.warn)}</span><span class="g"><b>Allarme in memoria</b><span class="s">${m.dalle ? quando(m.dalle) + ' · ' : ''}da vedere</span></span></div>
+    ${m.zone.length ? `<div class="mz"><b>Cosa è scattato</b>${m.zone.map(z => `<div><span>${esc(z.nome)}</span><small>${z.dalle ? quando(z.dalle) : ''}</small></div>`).join('')}</div>` : ''}
+    <button class="cta g" data-a="alVisto">Segna come visto</button><p class="note">Toglie l'avviso solo nell'app. La memoria della centrale si cancella dalla tastiera.</p></div>` : '';
+  const gruppi = AL.settori.map(s => alGruppo('s' + s.n, s.nome, AL.zone.filter(z => z.settore === s.n))).join('') + alGruppo('altre', 'Altre zone', AL.zone.filter(z => !AL.settori.some(s => s.n === z.settore)));
+  return `<div class="cs alm">${alTesta()}<div class="h1">Allarme</div>
+  ${mem}${AL.settori.map(s => alSettore(s)).join('')}${gruppi}
+  ${AL.senzaNome ? `<div class="clz fz">${I(IC.minus)}${AL.senzaNome === 1 ? '1 ingresso senza nome, non usato' : `${AL.senzaNome} ingressi senza nome, non usati`}</div>` : ''}
+  ${AL.problemi.length ? `<div class="panel prb"><b class="pt">Problemi della centrale</b>${AL.problemi.map(p => `<div class="pr">${I(IC.warn)}<div>${esc(p.testo)}<small>${p.dalle ? `dalle ${hm(p.dalle)} · ` : ''}segnalato dalla centrale</small></div></div>`).join('')}</div>` : ''}
+  <p class="note">Sola lettura: per inserire e disinserire usa la tastiera o l'app Bentel.</p></div>`;
+}
+
+// ---- Configurazione → Zone antifurto: nome e stanza di ogni zona (il nome vuoto usa quello della centrale)
+function vAlZone() {
+  if (!AL_ZC) return wh('Zone antifurto', '') + '<div class="note">Caricamento…</div>';
+  if (!AL_ZC.length) return `<div class="cs">${wh('Zone antifurto', '')}<div class="panel"><div class="st"><span class="ic">${I(IC.tAllarme)}</span><div><b>Nessuna zona letta</b><span>Le zone compaiono dopo la prima lettura della centrale.</span></div></div></div></div>`;
+  const amb = (id) => CFG.gruppi.find(g => String(g.id) === String(id))?.nome;
+  return `<div class="cs">${wh('Zone antifurto', nZone(AL_ZC.length))}<p class="note" style="margin:0 4px 10px">Il nome vuoto usa quello scritto nella centrale. La stanza collega la zona a un ambiente del clima.</p>
+  ${AL_ZC.map(z => `<div class="cr${z.nome || z.nomeCentrale ? '' : ' nn'}"><button class="rv" data-a="alZona" data-n="${z.n}"><span class="ic">${I(IC.tAllarme)}</span><span class="g"><b>${esc(z.nome || z.nomeCentrale || 'Senza nome')}</b><span class="s">${esc([`Ingresso ${z.n}`, z.nome && z.nomeCentrale && z.nome !== z.nomeCentrale ? `in centrale «${z.nomeCentrale}»` : '', amb(z.ambiente_id) || 'Nessuna stanza'].filter(Boolean).join(' · '))}</span></span></button><span class="ed">${I(IC.edit)}</span></div>`).join('')}</div>`;
+}
+function foglioAlZona() {
+  const z = AL_ZC?.find(x => x.n === SHEET.n), f = S.az; if (!z) return `${testaFoglio('Zona')}<p>Zona non trovata.</p></div>`;
+  const amb = [['', 'Nessuna'], ...CFG.gruppi.map(a => [String(a.id), a.nome])];
+  return `${testaFoglio(z.nome || z.nomeCentrale || `Ingresso ${z.n}`)}<div class="cs">
+  <p>Ingresso ${z.n}${z.nomeCentrale ? ` · in centrale «${esc(z.nomeCentrale)}»` : ''}</p>
+  <label class="fld"><small>Nome nell'app</small><input data-m="az.nome" value="${esc(f.nome)}" placeholder="${esc(z.nomeCentrale || 'Es. Finestra cucina')}" maxlength="40"></label>
+  <div class="lb">Stanza del clima</div><div class="zs">${amb.map(([k, l]) => `<button class="${String(f.ambiente) === k ? 'on' : ''}" data-a="alAmb" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+  <button class="cta" data-a="alSalvaZona">Salva</button></div></div>`;
+}
+
+// ---- Sistema → Integrazione allarme (solo PIN principale). Il PIN non torna mai indietro.
+function vAli() {
+  if (!AL) return tit('Integrazione allarme') + '<div class="note">Caricamento…</div>';
+  const a = AL.accesso, t = AL.tentativo, f = S.ak || (S.ak = { host: a.host || '', porta: a.porta ? String(a.porta) : '', pin: '', cambia: false, invio: false });
+  const modulo = `<label class="fld"><small>Indirizzo della centrale</small><input data-m="ak.host" value="${esc(f.host)}" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" placeholder="Es. 192.168.1.50"></label>
+    <label class="fld"><small>Porta</small><input data-m="ak.porta" value="${esc(f.porta)}" inputmode="numeric" autocomplete="off" placeholder="3064"></label>
+    <label class="fld"><small>PIN utente</small><input data-m="ak.pin" value="${esc(f.pin)}" type="password" inputmode="numeric" autocomplete="off" data-1p-ignore data-lpignore="true" placeholder="${a.configurato && a.esito !== 'pin' ? 'Lascia vuoto per tenere quello salvato' : '4–6 cifre'}"></label>
+    <button class="cta${f.invio ? ' off' : ''}" data-a="alSalvaAcc">${f.invio ? 'Verifica in corso…' : 'Verifica e salva'}</button>${a.configurato ? '<button class="cta g" data-a="alCambia">Annulla</button>' : ''}`;
+  const info = [AL.centrale?.modello, AL.centrale?.firmware ? 'firmware ' + AL.centrale.firmware : '', AL.settori.length ? `${AL.settori.length} settori · ${AL.totaleZone} zone` : ''].filter(Boolean).join(' · ');
+  const dub = (primo) => `<div class="dub">${primo}<button class="cta g" data-a="alCambia">Cambia dati</button></div>`;
+  const stato = !a.configurato || f.cambia ? modulo
+    : a.esito === 'pin' ? `<div class="st0"><span class="ic dg">${I(IC.warn)}</span><div><b>PIN rifiutato</b><span>Controlla le cifre: troppi tentativi sbagliati possono bloccare l'utente. Le letture sono sospese finché non salvi un PIN nuovo.</span></div></div><button class="cta" data-a="alCambia">Inserisci il PIN corretto</button>`
+      : t && !t.ok ? `<div class="st0"><span class="ic dg">${I(IC.warn)}</span><div><b>Non raggiungibile</b><span>${esc(AL_PERCHE[t.errore] || AL_PERCHE.rete)} · ultimo tentativo ${hm(t.il)}${AL.letta_il ? ` · ultima lettura ${quando(AL.letta_il)}` : ''}</span></div></div>${dub(`<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alRiprova">${AL.inLettura ? 'Lettura…' : 'Riprova adesso'}</button>`)}`
+        : `<div class="st0"><span class="ic okc">${I(IC.check)}</span><div><b>Collegata</b><span>${AL.letta_il ? `Letta ${quando(AL.letta_il)}` : 'In attesa della prima lettura'} · ${esc(a.host)}${info ? '<br>' + esc(info) : ''}</span></div></div>${dub(`<button class="cta g${AL.inLettura ? ' off' : ''}" data-a="alVerifica">${AL.inLettura ? 'Verifica…' : 'Verifica di nuovo'}</button>`)}`;
+  return `<div class="cs">${tit('Integrazione allarme')}
+  <div class="panel"><div class="row0"><div><b>Abilita integrazione allarme</b><span>Mostra settori, zone e problemi della centrale. In sola lettura.</span></div><button class="sw ${AL.attiva ? 'on' : ''}" data-a="alAttiva" role="switch" aria-checked="${AL.attiva}" aria-label="Integrazione allarme"></button></div></div>
+  <div class="lb">Centrale Bentel Absoluta</div><div class="panel">${stato}</div>
+  <p class="note">Il PIN resta sul server dell'impianto e dopo il salvataggio non viene più mostrato. Usa un utente della centrale con meno permessi possibili: l'app legge soltanto.</p>
+  ${a.configurato ? '<p class="note">Nomi e stanze delle zone si cambiano in Configurazione → Zone antifurto.</p>' : ''}</div>`;
+}
+
+Object.assign(ACT, {
+  alApri(d) { AL_APRI.has(d.k) ? AL_APRI.delete(d.k) : AL_APRI.add(d.k); render(); },
+  alConf() { TAB = 'sistema'; SUB = { k: 'ali' }; S.ak = null; scrollTo(0, 0); caricaAllarme(); render(); },
+  alZone() { TAB = 'ambienti'; SUB = { k: 'alz', da: null }; scrollTo(0, 0); caricaZoneAllarme(); render(); },
+  alZona(d) { const z = AL_ZC?.find(x => x.n === Number(d.n)); if (!z) return; S.az = { n: z.n, nome: z.nome || '', ambiente: z.ambiente_id ?? '' }; SHEET = { k: 'alZona', n: z.n }; render(); },
+  alAmb(d) { S.az.ambiente = d.v; render(); },
+  async alSalvaZona() {
+    const f = S.az;
+    try { AL_ZC = (await api('/api/allarme/zone/' + f.n, 'PUT', { nome: f.nome, ambiente_id: f.ambiente === '' ? null : f.ambiente })).zone; SHEET = null; toast('Zona salvata'); } catch (e) { toast(e.message, 'err'); }
+    render(); caricaAllarme();
+  },
+  async alRiprova() {
+    if (AL?.inLettura) return; if (AL) AL.inLettura = true; render();
+    try { AL = await api('/api/allarme/leggi', 'POST', {}); if (AL.tentativo && !AL.tentativo.ok) toast('Centrale ancora non raggiungibile', 'warn', AL_PERCHE[AL.tentativo.errore] || ''); } catch (e) { toast(e.message, 'err'); await caricaAllarme(); }
+    render();
+  },
+  async alVerifica() {
+    if (AL?.inLettura) return; AL.inLettura = true; render();
+    try { AL = await api('/api/allarme/leggi', 'POST', { nomi: true }); toast(AL.tentativo?.ok ? 'Centrale letta, nomi aggiornati' : 'Centrale non raggiungibile', AL.tentativo?.ok ? 'ok' : 'warn'); } catch (e) { toast(e.message, 'err'); await caricaAllarme(); }
+    render();
+  },
+  async alVisto() { try { AL = await api('/api/allarme/visto', 'POST'); } catch (e) { toast(e.message, 'err'); } render(); },
+  async alAttiva() {
+    try { AL = await api('/api/allarme/integrazione', 'PUT', { attiva: !AL.attiva }); const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; } catch (e) { toast(e.message, 'err'); }
+    render();
+  },
+  alCambia() { const a = AL.accesso; S.ak = { host: a.host || '', porta: a.porta ? String(a.porta) : '', pin: '', cambia: !S.ak?.cambia && a.configurato, invio: false }; render(); },
+  async alSalvaAcc() {
+    const f = S.ak; if (f.invio) return;
+    if (!f.host.trim()) return toast('Scrivi l\'indirizzo della centrale', 'warn');
+    f.invio = true; render();
+    try {
+      AL = await api('/api/allarme/accesso', 'POST', { host: f.host, porta: f.porta || null, pin: f.pin });
+      S.ak = null;
+      if (AL.accesso.esito === 'pin') toast('PIN rifiutato dalla centrale', 'err', 'Controlla le cifre prima di riprovare');
+      else if (AL.tentativo?.ok) toast('Centrale collegata', 'ok', `${AL.settori.length} settori · ${AL.totaleZone} zone`);
+      else toast('Dati salvati, ma la centrale non risponde', 'warn', AL_PERCHE[AL.tentativo?.errore] || '');
+    } catch (e) { f.invio = false; toast(e.message, 'err'); }
+    render();
+  },
+});

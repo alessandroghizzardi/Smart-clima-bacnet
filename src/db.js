@@ -107,6 +107,13 @@ const MIGRAZIONI = [
   `),
   // 5 · Casa: un canale può essere nascosto (es. uscita del 2PM senza niente collegato): non compare in Casa né in «Spegni tutto».
   (d) => d.exec('ALTER TABLE shelly_uscite ADD COLUMN nascosta INTEGER NOT NULL DEFAULT 0'),
+  // 6 · Allarme (sola lettura): nome e stanza di ogni zona, dati in Configurazione. Il nome vuoto usa quello della centrale.
+  (d) => d.exec(`
+    CREATE TABLE allarme_zone (
+      zona INTEGER PRIMARY KEY,
+      nome TEXT,
+      ambiente_id INTEGER
+    )`),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;

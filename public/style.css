@@ -601,7 +601,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .cs .sen{text-align:center;margin:10px 0 14px}.cs .sen .tv{font-size:64px;font-weight:700;letter-spacing:-2.5px;line-height:68px}.cs .sen .tv small{font-size:24px;color:var(--muted);letter-spacing:-.5px;margin-left:2px}
 .cs .sen .ts{display:flex;gap:6px;justify-content:center;align-items:center;font-size:15px;font-weight:600;margin-top:4px}.cs .sen .ts svg{width:16px;height:16px;color:var(--muted)}.cs .sen .tm{font-size:12.5px;color:var(--muted);margin-top:6px}.cs .sen.old .tv{color:var(--muted)}.cs .sen .tm b{color:var(--text)}
 .cs .gp{padding:12px 10px 8px}.cs svg.g24,.cs svg.g7{display:block;width:100%;height:auto}
-.cs .g24 polyline{fill:none;stroke:var(--gl);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}.cs .g24 circle{fill:var(--gl)}.cs .g24 .gr line{stroke:var(--line);stroke-width:1}.cs .g24 text,.cs .g7 text{fill:var(--muted);font-size:10.5px;font-weight:600}
+.cs .g24 polyline{fill:none;stroke:var(--gl);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}.cs .g24 circle{fill:var(--gl)}.g24 polyline.pn{stroke-width:1.6;stroke-dasharray:2 6;opacity:.5}.cs .g24 .gr line{stroke:var(--line);stroke-width:1}.cs .g24 text,.cs .g7 text{fill:var(--muted);font-size:10.5px;font-weight:600}
 .cs .g7 rect{fill:color-mix(in srgb,var(--gl) 55%,var(--card2))}.cs .g7 text{text-anchor:middle}.cs .g7 text.mx{fill:var(--text)}.cs .g7 text.gg{font-size:11px}
 .cs .cap2{font-size:13px;color:var(--muted);line-height:18px;margin:2px 4px 14px}
 .cs .bar{height:6px;margin-top:10px}.cs .bar i{background:var(--gl);transition:width .4s}

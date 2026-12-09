@@ -212,7 +212,7 @@ const TABLET = matchMedia('(min-width:600px) and (min-height:500px), (min-width:
 TABLET.addEventListener('change', () => rerender());
 // ---- Menu: un solo componente. Le chiavi interne delle schede restano quelle di prima (stato = Home, ambienti =
 // Configurazione, altro = Sistema). Casa e Allarme compaiono solo quando la loro integrazione è attiva (v3.1 / v3.2).
-const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], ambienti: ['Configurazione', 'tConf'], altro: ['Sistema', 'tSis'] };
+const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], ambienti: ['Configurazione', 'tConf'], sistema: ['Sistema', 'tSis'] };
 const integr = () => CFG?.integrazioni || {};
 const conCasa = () => !!(integr().shelly || integr().allarme);
 let MENU_ALTRO = false;                          // telefono: pillola «Altro» aperta sopra la barra
@@ -222,14 +222,14 @@ function navBar() {
   let h;
   if (TABLET.matches) {
     // tablet: tutte le voci, Grafico / Configurazione / Sistema in un secondo gruppo
-    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : []), 'grafico', 'ambienti', 'altro'].map(k => voce(k)).join('');
+    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : []), 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
   } else if (!conCasa()) {
-    // telefono senza Casa e Allarme: c'è posto per Grafico e Configurazione; «Altro» porta a Sistema
-    h = ['stato', 'programma', 'grafico', 'ambienti'].map(k => voce(k)).join('') + voce('altro', 'Altro', TAB === 'altro', undefined, 'tAltro');
+    // telefono senza Casa e Allarme: c'è posto per Grafico e Configurazione; la quinta voce è Sistema
+    h = ['stato', 'programma', 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
   } else {
-    const dentro = ['grafico', 'ambienti', 'altro'];
+    const dentro = ['grafico', 'ambienti', 'sistema'];
     h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : [])].map(k => voce(k)).join('')
-      + voce('altro', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
+      + voce('sistema', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
     // fuori dal nav: il suo backdrop-filter chiuderebbe dentro la barra anche gli elementi fissi
     $('#mx').innerHTML = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
   }
@@ -239,9 +239,9 @@ function navBar() {
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
 // I vecchi indirizzi (#/stato, #/scenari, #/ambienti, #/altro) portano alla pagina nuova.
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'altro'];
-const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', ambienti: 'configurazione', altro: 'sistema' };
-const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'altro', altro: 'altro' };
+const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'sistema'];
+const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', ambienti: 'configurazione', sistema: 'sistema' };
+const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema' };
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
@@ -259,7 +259,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'altro') caricaAltro(); }
+function caricaTab() { if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
 function applicaRotta() {
   const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -267,7 +267,7 @@ function applicaRotta() {
   else {
     TAB = TABS.includes(a) ? a : 'stato';
     if (a === 'programma' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
-    const k = a === 'altro' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === (id === 'sistema' ? 'impianto' : id));   // #/altro/sistema era «Impianto e sistema»
+    const k = a === 'sistema' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === (id === 'sistema' ? 'impianto' : id));   // #/altro/sistema era «Impianto e sistema»
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
   caricaTab();
@@ -284,7 +284,7 @@ function render() {
   const lato = $('#v .lato'), scorso = lato && [lato.dataset.k, lato.scrollTop];
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
-  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, altro: vAltro }[TAB]();
+  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, sistema: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -357,7 +357,7 @@ function vStatoOffline() {
     <h2>Nessuna comunicazione</h2><div class="big"><div>${bigTemp(avg)}</div><small>${TS ? `ultimo valore noto<br>${hm(TS)} · ${giornoTxt(TS)}` : 'nessun valore<br>ricevuto'}</small></div>
     <div class="stat"><div><b>${ko ? durata(ora - ko) : '–'}</b><span>senza risposta</span></div><div><b>${c ? c.fallite : '–'}</b><span>tentativi falliti</span></div></div></div>
   ${conn}
-  ${ERRORI.length ? `<div class="lb lbr"><span>Ultimi errori</span><button data-a="tab" data-t="altro">Registro</button></div>
+  ${ERRORI.length ? `<div class="lb lbr"><span>Ultimi errori</span><button data-a="tab" data-t="sistema">Registro</button></div>
   <div class="panel" style="padding:6px 14px">${errori.map(l => `<div class="lg"><time>${hm(l.ts)}</time>${tag(l)}<p>${esc(l.testo)}</p></div>`).join('')}
     ${altri > 0 ? `<button class="piu" data-a="errtutti">Mostra altri ${altri}</button>` : ''}</div>` : ''}
   <div class="lb">${TS ? `Unità · valori delle ${hm(TS)}` : 'Unità'}</div>
@@ -1243,7 +1243,7 @@ async function caricaPush() {
   else try { PUSH = !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()) && Notification.permission === 'granted'; } catch { PUSH = 'nd'; }
   rerender();
 }
-// Dati della pagina aperta in Altro (e del riepilogo nell'elenco).
+// Dati della pagina aperta in Sistema (e del riepilogo nell'elenco).
 async function caricaAltro() {
   await caricaMe(); rerender();
   const k = SUB?.k;
@@ -1257,7 +1257,7 @@ async function caricaAltro() {
 function vAltro() {
   const pr = ME?.tipo === 'principale', osp = ME?.tipo === 'ospite';
   const push = PUSH === 'nd' ? 'Servono HTTPS e l\'app nella schermata Home' : PUSH ? 'Attive su questo dispositivo' : 'Spente su questo dispositivo';
-  return `<div class="h1">${TABLET.matches || conCasa() ? 'Sistema' : 'Altro'}</div>
+  return `<div class="h1">Sistema</div>
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
@@ -1510,8 +1510,8 @@ const ACT = {
   tab(d) { if (!TABS.includes(d.t)) return;   // Casa e Allarme: pagine in arrivo con v3.1 / v3.2
     TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
   menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
-  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'altro') caricaAltro(); render(); aPosto(); },
-  // ---- Altro
+  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
+  // ---- Sistema
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
   esci() {
     conferma('Su questo dispositivo dovrai reinserire il PIN. Le notifiche continuano ad arrivare.', async () => {
@@ -1820,7 +1820,7 @@ async function salvaWz() {
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a && !a.classList.contains('dis') && !a.closest('.dis') && ACT[a.dataset.a]) ACT[a.dataset.a](a.dataset, a); });
 document.addEventListener('input', (e) => {
   const fk = e.target.dataset.f;
-  if (fk) {            // moduli di Altro: si aggiorna solo lo stato (e il contatore), senza ridisegnare il campo
+  if (fk) {            // moduli di Sistema: si aggiorna solo lo stato (e il contatore), senza ridisegnare il campo
     const [o, k] = fk.split('.'), f = o === 'CP' ? CP : ON; if (!f) return;
     if (e.target.inputMode === 'numeric') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8);
     f[k] = e.target.value; const c = document.querySelector(`[data-conta="${k}"]`); if (c) c.textContent = f[k].length ? `${f[k].length} di 8` : '';
@@ -1848,13 +1848,13 @@ const PIN_SVG = {
   rete: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg>',
   info: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
 };
-const NOMI_VISTE = { stato: 'Stato', grafico: 'Grafico', programma: 'Programma', ambienti: 'Ambienti', altro: 'Altro' };
+const NOMI_VISTE = { stato: 'Home', grafico: 'Grafico', programma: 'Programma', ambienti: 'Configurazione', sistema: 'Sistema' };
 const SEMPLICE = ['PIN troppo semplice', 'Evita cifre tutte uguali o in sequenza, come 12345678 o 00000000'];
 // PIN: schermata aperta, { modo: 'pin'|'crea'|'conferma', cifre, primo, busy, err, scuoti, offline, fino, scaduto }.
 let PIN = null, PIN_ATTESA = null;
 
 // Tutte le richieste fermate da una 401 aspettano la stessa promessa: si chiude quando il dispositivo è di nuovo collegato.
-// `scaduto` false: uscita voluta da Altro (niente avviso «Accesso scaduto»).
+// `scaduto` false: uscita voluta da Sistema (niente avviso «Accesso scaduto»).
 function chiediPin(tipo, scaduto = true) {
   if (!PIN_ATTESA) PIN_ATTESA = new Promise(ok => {
     PIN = { modo: tipo === 'primo' ? 'crea' : 'pin', cifre: '', primo: '', scaduto: scaduto && !!CFG && tipo !== 'primo', fatto: ok };
@@ -1993,7 +1993,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);

@@ -1,0 +1,170 @@
+// Shelly veri: unico modulo che parla con prese, relè e sensori (CODE_POLICY §1).
+// Ogni comando prova prima la rete locale (RPC dei Gen2+); se non risponde in tempo passa al cloud e lo dice.
+// Il cloud accetta circa una richiesta al secondo: le chiamate vanno in fila. La chiave non compare mai negli errori.
+const os = require('node:os');
+
+const ATTESA = { ricerca: 1200, presa: 3000, lento: 5000, cloud: 10000 };
+const PARALLELE = 48;                       // richieste contemporanee durante la ricerca in rete locale
+const MODELLI = {                           // `app` di /shelly (Gen2+) e `code` del cloud → nome leggibile
+  PlugSG3: 'Plug S Gen3', PlugS: 'Plug S', Plus2PM: 'Plus 2PM', Plus1PM: 'Plus 1PM', Plus1: 'Plus 1', Pro2PM: 'Pro 2PM',
+  'SHHT-1': 'H&T', HTG3: 'H&T Gen3', PlusHT: 'Plus H&T',
+};
+const nomeModello = (codice) => MODELLI[codice] || codice || 'Shelly';
+// dispositivi a più uscite o lontani: un po' più di pazienza prima di passare al cloud
+const attesaDi = (d) => (/2PM|Pro/.test(d.modello) ? ATTESA.lento : ATTESA.presa);
+
+// ---- cloud
+let coda = Promise.resolve(), ultima = 0;
+const nascondi = (testo, chiave) => (chiave ? String(testo).replaceAll(chiave, '***') : String(testo));
+function cloud(acc, percorso, corpo, json = false) {
+  if (!acc?.chiave || !acc?.server) return Promise.reject(Object.assign(new Error('cloud non configurato'), { senzaCloud: true }));
+  const esegui = async () => {
+    const attesa = ultima + 1100 - Date.now(); if (attesa > 0) await new Promise(r => setTimeout(r, attesa));
+    ultima = Date.now();
+    const base = `https://${acc.server}`;
+    try {
+      const r = await fetch(base + percorso + (json ? '?auth_key=' + encodeURIComponent(acc.chiave) : ''), json
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(ATTESA.cloud) }
+        : { method: 'POST', body: new URLSearchParams({ auth_key: acc.chiave, ...corpo }), signal: AbortSignal.timeout(ATTESA.cloud) });
+      if (r.status === 401 || r.status === 403) throw Object.assign(new Error('chiave rifiutata dal cloud'), { rifiutata: true });
+      if (!r.ok) throw new Error('il cloud ha risposto ' + r.status);
+      const j = await r.json();
+      if (j && j.isok === false) throw Object.assign(new Error('il cloud ha rifiutato la richiesta: ' + JSON.stringify(j.errors || {})), { rifiutata: !!j.errors?.wrong_auth_key || !!j.errors?.invalid_token });
+      return j;
+    } catch (e) { throw Object.assign(new Error(nascondi(e.name === 'TimeoutError' ? 'il cloud non risponde' : e.message, acc.chiave)), { rifiutata: e.rifiutata }); }
+  };
+  const p = coda.then(esegui, esegui); coda = p.catch(() => {}); return p;
+}
+
+// ---- rete locale
+const rpc = (ip, metodo, attesaMs) => fetch(`http://${ip}/rpc/${metodo}`, { signal: AbortSignal.timeout(attesaMs) })
+  .then(r => { if (!r.ok) throw new Error('il dispositivo ha risposto ' + r.status); return r.json(); });
+const motivo = (e, ms) => (e.name === 'TimeoutError' ? `nessuna risposta (${Math.round(ms / 1000)} s)` : 'non raggiungibile');
+
+// Indirizzi da provare: SHELLY_RETE (es. 192.168.1.0/24) oppure la rete della prima scheda IPv4. Al massimo 1024 indirizzi.
+function indirizzi(rete = process.env.SHELLY_RETE) {
+  let base, bit;
+  if (rete) [base, bit] = rete.split('/');
+  else {
+    const s = Object.values(os.networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal);
+    if (!s) return [];
+    base = s.address; bit = s.cidr ? s.cidr.split('/')[1] : 24;
+  }
+  bit = Math.max(22, Math.min(30, Number(bit) || 24));
+  const n = base.split('.').reduce((a, x) => a * 256 + Number(x), 0) >>> 0;
+  const maschera = bit === 0 ? 0 : (0xffffffff << (32 - bit)) >>> 0, primo = (n & maschera) >>> 0, quanti = 2 ** (32 - bit);
+  const out = [];
+  for (let i = 1; i < quanti - 1; i++) { const x = primo + i; out.push([x >>> 24, (x >> 16) & 255, (x >> 8) & 255, x & 255].join('.')); }
+  return out;
+}
+
+// Stato Gen2+ (uguale dalla rete locale e dal cloud v2) → { canali: {n: {on, watt, wh, timerFine}}, rssi, aggiornamento }
+function daStatoGen2(s = {}) {
+  const canali = {};
+  for (const [k, v] of Object.entries(s)) {
+    const m = k.match(/^switch:(\d+)$/); if (!m) continue;
+    canali[m[1]] = { on: !!v.output, watt: typeof v.apower === 'number' ? v.apower : null, wh: v.aenergy?.total ?? null,
+      timerFine: v.timer_started_at && v.timer_duration ? Math.round((v.timer_started_at + v.timer_duration) * 1000) : null };
+  }
+  return { canali, rssi: s.wifi?.rssi ?? null, aggiornamento: s.sys?.available_updates?.stable?.version || null };
+}
+// Sensore: Gen1 (tmp/hum/bat) o Gen2+ (temperature:0/humidity:0/devicepower:0) dal cloud.
+function daSensore(s = {}) {
+  const temp = s.tmp?.tC ?? s['temperature:0']?.tC ?? null, um = s.hum?.value ?? s['humidity:0']?.rh ?? null;
+  const bat = s.bat?.value ?? s['devicepower:0']?.battery?.percent ?? null;
+  const agg = s._updated ? Date.parse(s._updated.replace(' ', 'T') + 'Z') : null;
+  return { temp, um, bat, misurato: Number.isFinite(agg) ? agg : null, rssi: s.wifi_sta?.rssi ?? s.wifi?.rssi ?? null };
+}
+const eSensore = (s) => s && (s.tmp || s['temperature:0']);
+
+async function provaLocale(ip) {
+  const info = await rpc(ip, 'Shelly.GetDeviceInfo', ATTESA.ricerca).catch(() => null);
+  if (!info?.mac || !(info.gen >= 2)) return null;
+  const st = await rpc(ip, 'Shelly.GetStatus', ATTESA.presa).catch(() => ({}));
+  const g = daStatoGen2(st), canali = Object.keys(g.canali).map(Number);
+  if (!canali.length) return null;                                   // solo prese e relè: gli altri non si comandano da qui
+  return { id: info.mac.toLowerCase(), mac: info.mac, modello: nomeModello(info.app), ip, fw: info.ver || null,
+    uscite: canali, tipo: canali.length > 1 ? 'luce' : 'presa', soloCloud: false, ...g };
+}
+
+// Ricerca: rete locale. Ogni dispositivo: `uscite` = numeri delle uscite, `canali` = loro stato (come leggi()).
+// Ricerca: (Gen2+ con uscite) e, con la chiave, il cloud (sensori che dormono e dispositivi fuori rete locale).
+async function cerca(acc, avanzamento = () => {}) {
+  const ips = indirizzi(), trovati = new Map();
+  let fatti = 0, i = 0;
+  const lavora = async () => {
+    while (i < ips.length) {
+      const ip = ips[i++];
+      const d = await provaLocale(ip).catch(() => null);
+      if (d) trovati.set(d.id, d);
+      avanzamento(++fatti / (ips.length + 1), trovati.size);
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLELE }, lavora));
+  if (acc?.chiave) {
+    try {
+      const r = await cloud(acc, '/device/all_status', {});
+      for (const [id, s] of Object.entries(r.data?.devices_status || {})) {
+        if (trovati.has(id)) { trovati.get(id).cloud = true; continue; }
+        const codice = s._dev_info?.code;
+        if (eSensore(s)) trovati.set(id, { id, mac: s.mac || null, modello: nomeModello(codice || 'SHHT-1'), ip: null, fw: s.update?.old_version || null,
+          uscite: [], tipo: 'temperatura', soloCloud: true, cloud: true, ...daSensore(s) });
+        else {
+          const g = daStatoGen2(s), canali = Object.keys(g.canali).map(Number);
+          if (canali.length) trovati.set(id, { id, mac: s.sys?.mac || null, modello: nomeModello(codice), ip: null, fw: null, uscite: canali, tipo: canali.length > 1 ? 'luce' : 'presa', soloCloud: true, cloud: true, ...g });
+        }
+      }
+    } catch { /* senza cloud la ricerca vale lo stesso: restano i dispositivi della rete locale */ }
+  }
+  avanzamento(1, trovati.size);
+  return [...trovati.values()];
+}
+
+// Stato di un dispositivo con uscite: locale, poi cloud. Restituisce anche da dove è arrivato e quanto ci ha messo.
+async function leggi(d, acc) {
+  const t0 = Date.now(), ms = attesaDi(d);
+  let erroreLocale = null;
+  if (d.ip && !d.soloCloud) {
+    try { return { ...daStatoGen2(await rpc(d.ip, 'Shelly.GetStatus', ms)), via: 'locale', ms: Date.now() - t0 }; }
+    catch (e) { erroreLocale = motivo(e, ms); }
+  }
+  const r = await cloud(acc, '/v2/devices/api/get', { ids: [d.id], select: ['status'] }, true).catch(e => { throw Object.assign(e, { erroreLocale }); });
+  const x = Array.isArray(r) ? r[0] : null;
+  if (!x?.status || x.online === false) throw Object.assign(new Error('non raggiungibile neanche dal cloud'), { erroreLocale });
+  return { ...daStatoGen2(x.status), via: 'cloud', ms: Date.now() - t0, erroreLocale };
+}
+// Comando su un'uscita. `durata` (secondi): si inverte da sola alla fine (toggle_after), anche senza l'app.
+async function imposta(d, canale, on, durata, acc) {
+  const t0 = Date.now(), ms = attesaDi(d);
+  let erroreLocale = null;
+  if (d.ip && !d.soloCloud) {
+    try {
+      await rpc(d.ip, `Switch.Set?id=${canale}&on=${on ? 'true' : 'false'}${durata ? `&toggle_after=${durata}` : ''}`, ms);
+      return { via: 'locale', ms: Date.now() - t0 };
+    } catch (e) { erroreLocale = motivo(e, ms); }
+  }
+  try {
+    await cloud(acc, '/v2/devices/api/set/switch', { id: d.id, channel: canale, on: !!on, ...(durata ? { toggle_after: durata } : {}) }, true);
+    return { via: 'cloud', ms: Date.now() - t0, erroreLocale };
+  } catch (e) { throw Object.assign(e, { erroreLocale }); }
+}
+// Sensori (solo cloud): ultima misura di tutti in una chiamata.
+async function sensori(acc) {
+  const r = await cloud(acc, '/device/all_status', {});
+  const out = {};
+  for (const [id, s] of Object.entries(r.data?.devices_status || {})) if (eSensore(s)) out[id] = daSensore(s);
+  return out;
+}
+// Storico del sensore: `giorno` (ore) o `settimana` (giorni), solo i punti con una misura. Ora in millisecondi UTC.
+async function storico(id, intervallo, acc) {
+  const r = await cloud(acc, '/statistics/sensor/values', { id, channel: 0, date_range: intervallo === 'settimana' ? 'week' : 'day' });
+  return (r.data?.history || []).filter(h => h.available)
+    .map(h => ({ t: Date.parse(h.datetime.replace(' ', 'T') + 'Z'), min: h.min_temperature, max: h.max_temperature }));
+}
+// Chiave e server: una chiamata leggera; `rifiutata` distingue la chiave sbagliata dal cloud che non risponde.
+async function verifica(acc) {
+  const r = await cloud(acc, '/device/all_status', {});
+  return { dispositivi: Object.keys(r.data?.devices_status || {}).length };
+}
+
+module.exports = { cerca, leggi, imposta, sensori, storico, verifica, _indirizzi: indirizzi, _daStatoGen2: daStatoGen2, _daSensore: daSensore };

@@ -1,0 +1,80 @@
+// Casa (Shelly): logica pura di engine/casa.js e lettura dello stato Shelly (shelly-reale.js, senza rete).
+const test = require('node:test'), assert = require('node:assert/strict');
+const C = require('../src/engine/casa');
+const reale = require('../src/shelly-reale');
+
+const ambienti = [{ id: '1', nome: 'Soggiorno' }, { id: '2', nome: 'Esterno' }];
+const disp = [
+  { id: 'p1', modello: 'Plug S Gen3', tipo: 'presa', nome: 'Stufetta', ambiente_id: 1, uscite: [{ canale: 0, nome: null, tipo: 'presa', mai_spegnere: 0 }] },
+  { id: 'r2', modello: 'Plus 2PM', tipo: 'luce', nome: 'Luci esterne', ambiente_id: 2, uscite: [
+    { canale: 0, nome: 'Portico', tipo: 'luce', mai_spegnere: 0 }, { canale: 1, nome: 'Giardino', tipo: 'luce', mai_spegnere: 1 }] },
+  { id: 'nuovo', modello: 'Plug S Gen3', tipo: 'presa', nome: null, uscite: [{ canale: 0, tipo: 'presa' }] },
+  { id: 'via', modello: 'Plug S Gen3', tipo: 'presa', nome: 'Lavanderia', assente: true, uscite: [{ canale: 0, tipo: 'presa' }] },
+  { id: 'ht', modello: 'H&T', tipo: 'temperatura', nome: 'H&T esterno', ambiente_id: 2, uscite: [] },
+];
+const ORA = 1_800_000_000_000;
+const stati = {
+  p1: { raggiungibile: true, via: 'locale', canali: { 0: { on: true, watt: 1250.4 } } },
+  r2: { raggiungibile: true, via: 'cloud', canali: { 0: { on: true, watt: 24 }, 1: { on: true, watt: 9 } } },
+  ht: { temp: 6.8, um: 78, bat: 82, misurato: ORA - 2 * 3600e3, raggiungibile: true },
+};
+
+test('uscite: solo dispositivi con un nome e presenti; nome del canale o del dispositivo, stanza', () => {
+  const u = C.uscite(disp, stati, ambienti);
+  assert.deepEqual(u.map(x => [x.chiave, x.nome, x.stanza, x.on]), [['p1:0', 'Stufetta', 'Soggiorno', true], ['r2:0', 'Portico', 'Esterno', true], ['r2:1', 'Giardino', 'Esterno', true]]);
+  assert.equal(u[1].dispositivo, 'Luci esterne');
+  assert.equal(u[1].piu, true);
+});
+
+test('riepilogo e «Spegni tutto»: chi è segnato «non spegnere mai» resta acceso', () => {
+  const u = C.uscite(disp, stati, ambienti), s = C.sensori(disp, stati, ambienti, ORA);
+  assert.deepEqual(C.riepilogo(u, s), { accesi: 3, watt: 1283, daControllare: 0, totale: 4 });
+  const p = C.pianoSpegni(u);
+  assert.deepEqual(p.spegni.map(x => x.chiave), ['p1:0', 'r2:0']);
+  assert.deepEqual(p.restano.map(x => x.chiave), ['r2:1']);
+});
+
+test('da controllare: comando non arrivato, dispositivo che non risponde, dato vecchio, batteria', () => {
+  const st = { ...stati, p1: { ...stati.p1, raggiungibile: false, letto_il: ORA - 600e3 }, ht: { ...stati.ht, misurato: ORA - 7 * 3600e3 } };
+  const u = C.uscite(disp, st, ambienti, { 'r2:0': { ok: false, il: ORA, on: false } }), s = C.sensori(disp, st, ambienti, ORA);
+  assert.deepEqual(C.daControllare(u, s).map(x => [x.chiave, x.problema, x.azione]),
+    [['p1:0', 'irraggiungibile', 'rileggi'], ['r2:0', 'comando', 'riprova'], ['ht', 'vecchio', undefined]]);
+  const s2 = C.sensori(disp, { ht: { ...stati.ht, bat: 12 } }, ambienti, ORA);
+  assert.equal(C.daControllare([], s2)[0].problema, 'batteria');
+});
+
+test('consumo di oggi dal contatore di energia', () => {
+  assert.equal(C.kwhOggi({ wh_inizio: 1000, wh_ultimo: 2234 }), 1.2);
+  assert.equal(C.kwhOggi(null), null);
+});
+
+test('validazione del foglio di configurazione', () => {
+  const v = C.validaDispositivo({ nome: '  Luci   esterne ', ambiente: '2', uscite: [{ canale: 0, nome: 'Portico' }, { canale: 1, nome: 'Giardino', maiSpegnere: true }] }, disp[1], ambienti);
+  assert.deepEqual(v, { nome: 'Luci esterne', ambiente_id: 2, uscite: [{ canale: 0, nome: 'Portico', tipo: 'luce', mai_spegnere: 0 }, { canale: 1, nome: 'Giardino', tipo: 'luce', mai_spegnere: 1 }] });
+  assert.equal(C.validaDispositivo({ nome: 'Stufetta', ambiente: 'nessuna' }, disp[0], ambienti).ambiente_id, null);
+  assert.throws(() => C.validaDispositivo({ nome: '' }, disp[0], ambienti), /Dai un nome/);
+  assert.throws(() => C.validaDispositivo({ nome: 'x', ambiente: '9' }, disp[0], ambienti), /Stanza non trovata/);
+  assert.throws(() => C.validaDispositivo({ nome: 'x', uscite: [{ canale: 0, tipo: 'frigo' }] }, disp[0], ambienti), /luce o una presa/);
+});
+
+test('validazione di comandi e chiave del cloud', () => {
+  assert.deepEqual(C.validaComando({ id: 'p1', on: true, minuti: 60 }), { id: 'p1', canale: 0, on: true, durata: 3600 });
+  assert.throws(() => C.validaComando({ id: 'p1', on: 'si' }), /Comando non valido/);
+  assert.throws(() => C.validaComando({ id: 'p1', on: true, minuti: 45 }), /Durata/);
+  assert.throws(() => C.validaComando({ id: 'p1', on: false, minuti: 30 }), /Durata/);
+  assert.deepEqual(C.validaCloud({ chiave: ' abc ', server: 'https://SHELLY-12-eu.shelly.cloud/' }), { chiave: 'abc', server: 'shelly-12-eu.shelly.cloud' });
+  assert.throws(() => C.validaCloud({ chiave: 'a b', server: 'shelly-12-eu.shelly.cloud' }), /senza spazi/);
+  assert.throws(() => C.validaCloud({ chiave: 'abc', server: 'esempio.com' }), /server/);
+});
+
+test('stato Shelly: uscite, timer, sensori Gen1 e Gen2+, indirizzi da cercare', () => {
+  const g = reale._daStatoGen2({ 'switch:0': { output: true, apower: 24.5, aenergy: { total: 1200 }, timer_started_at: 100, timer_duration: 60 }, 'switch:1': { output: false }, wifi: { rssi: -70 } });
+  assert.deepEqual(g.canali, { 0: { on: true, watt: 24.5, wh: 1200, timerFine: 160000 }, 1: { on: false, watt: null, wh: null, timerFine: null } });
+  assert.equal(g.rssi, -70);
+  assert.deepEqual(reale._daSensore({ tmp: { tC: 6.8 }, hum: { value: 78 }, bat: { value: 82 }, _updated: '2026-12-09 10:00:00' }),
+    { temp: 6.8, um: 78, bat: 82, misurato: Date.UTC(2026, 11, 9, 10), rssi: null });
+  assert.equal(reale._daSensore({ 'temperature:0': { tC: 21 }, 'humidity:0': { rh: 50 }, 'devicepower:0': { battery: { percent: 60 } } }).bat, 60);
+  const ip = reale._indirizzi('192.0.2.77/24');
+  assert.equal(ip.length, 254); assert.equal(ip[0], '192.0.2.1'); assert.equal(ip.at(-1), '192.0.2.254');
+  assert.equal(reale._indirizzi('10.0.0.5/16').length, 1022);   // al massimo una /22
+});

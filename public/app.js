@@ -32,6 +32,7 @@ const IC = {
   orologio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   boost: '<path d="M5 4h14M12 20V9M6.5 14.5 12 9l5.5 5.5"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+  fulmine: '<path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/>',
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', powerNo: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
@@ -159,6 +160,7 @@ async function caricaStato(live) {
     STATO = applicaAttese(s.stato || {}); ORA = s.ora; TS = s.ts; ERR = s.errore || null; VERIFICA = !!s.inVerifica;
     CONN = s.connessione || null; ERRORI = s.erroriRecenti || []; if (!ERR) ERR_TUTTI = false;
   } catch (e) { ERR = e.message; CONN = null; }   // server irraggiungibile: restano gli ultimi valori ricevuti
+  if (TAB === 'stato' && !ERR) caricaH24();
   if (ROTTE_OK && (ERR || !VERIFICA)) fineBoot();   // all'avvio lo toglie il primo disegno completo
   rerender();
 }
@@ -208,7 +210,6 @@ function hdr() {
 // e la pagina è una colonna centrale da 680 px (stessa soglia in style.css).
 const TABLET = matchMedia('(min-width:600px) and (min-height:500px), (min-width:1024px)');
 TABLET.addEventListener('change', () => rerender());
-const duecol = (a, b, cl = '') => `<div class="tcols ${cl}"><div>${a}</div><div>${b}</div></div>`;
 // ---- Menu: un solo componente. Le chiavi interne delle schede restano quelle di prima (stato = Home, ambienti =
 // Configurazione, altro = Sistema). Casa e Allarme compaiono solo quando la loro integrazione è attiva (v3.1 / v3.2).
 const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], ambienti: ['Configurazione', 'tConf'], altro: ['Sistema', 'tSis'] };
@@ -258,7 +259,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'altro') caricaAltro(); }
+function caricaTab() { if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'altro') caricaAltro(); }
 function applicaRotta() {
   const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -320,9 +321,6 @@ function chipRiga(s) {
   ].join('');
   return c ? `<div class="cx">${c}</div>` : '';
 }
-// Allarme con il codice LG, se il gateway lo dà (0 = nessun codice)
-const alChip = (s) => s.allarme ? chip('a', IC.allarme, `allarme${s.codice ? ' ' + s.codice : ''}`) : '';
-const bars = (v) => { const n = v === 4 ? 3 : v; return `<span class="fb">${[5, 9, 14].map((h, i) => `<i style="height:${h}px;opacity:${i < n ? 1 : .3}"></i>`).join('')}</span>`; };
 const stepSp = (v, act, data = '') => `<div class="step"><button data-a="${act}" data-d="-0.5" ${data}>${I(IC.minus)}</button><span data-a="spsheet" data-k="${act}" ${data}>${v == null ? '–' : fmt(v) + ' °C'}</span><button data-a="${act}" data-d="0.5" ${data}>${I(IC.plus)}</button></div>`;
 const bst = (v, act, unit = '°C', extra = '') => `<div class="bst"><button data-a="${act}" data-d="-0.5" ${extra}>${I(IC.minus)}</button><div data-a="spsheet" data-k="${act}" ${extra}><b>${fmt(v)}</b> <small>${unit}</small></div><button data-a="${act}" data-d="0.5" ${extra}>${I(IC.plus)}</button></div>`;
 const oscSeg = (cur, act) => `<div class="seg">${[[false, 'Ferma'], [true, 'Su–giù']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-a="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -363,13 +361,11 @@ function vStatoOffline() {
   <div class="panel" style="padding:6px 14px">${errori.map(l => `<div class="lg"><time>${hm(l.ts)}</time>${tag(l)}<p>${esc(l.testo)}</p></div>`).join('')}
     ${altri > 0 ? `<button class="piu" data-a="errtutti">Mostra altri ${altri}</button>` : ''}</div>` : ''}
   <div class="lb">${TS ? `Unità · valori delle ${hm(TS)}` : 'Unità'}</div>
-  <div class="offdim">${segFiltro()}${elenco(ids, 'g2', true)}</div>`;
+  <div class="offdim home">${segFiltro()}${riquadri(ids, true)}</div>`;
 }
 // Server appena riavviato, primo tentativo di lettura in corso: niente valori vecchi spacciati per attuali.
 const vStatoAttesa = () => `<div class="hero attesa"><i class="ld" aria-hidden="true"></i><h2>Collegamento all'impianto…</h2>
   <small>${TS ? 'ultima lettura ' + hm(TS) : 'in attesa della prima lettura'}</small></div>`;
-// scheda: su tablet il dettaglio dell'unità aperta, nella colonna a destra (da 1024) o in un pannello sopra l'elenco.
-const elenco = (ids, cl = '', ro = false) => `<div class="list ${cl}">${ids.map(id => cardUnita(unita(id), STATO[id] || {}, ro)).join('')}</div>`;
 const lato = (k, h, cl = 'pane') => `<aside class="lato ${cl}" data-k="${k}">${h}</aside>`;
 function vStato(scheda = '') {
   const conScheda = (h) => !scheda ? h : `${h}<div class="scrim" data-a="back"></div>${lato('u' + S.ud.id, scheda, 'drawer')}`;
@@ -377,19 +373,80 @@ function vStato(scheda = '') {
   if (ERR) return conScheda(vStatoOffline());
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
-  const ids = idsFiltro(), nome = FILTRO === 'tutti' ? 'Tutte' : grp(FILTRO).nome, PT = S.pt;
-  const eroe = `<div class="hero"><div class="l"><span>${saluto()}</span><button class="badge act" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
-    <h2>${titolo}</h2><div class="big"><div>${bigTemp(avg)}</div><small>media interna<br>${TS ? 'aggiornato ' + hm(TS) : 'in attesa lettura'}</small></div>
-    <div class="stat"><div><b>${on} / ${CFG.unita.length}</b><span>unità accese</span></div><div><b>${all.filter(s => s.allarme).length}</b><span>allarmi</span></div></div></div>`;
-  const modifica = `<div class="panel"${PT.modo ? ` style="--c:var(--c${PT.modo})"` : ''}><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
-    <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
-    <div class="lbl">Modalità</div><div class="">${modiGrid(PT.modo, 'ptmodo')}</div>
-    <div class="lbl">Ventilatore</div><div class="">${seg(Object.entries(VENT), PT.vent, 'ptvent')}</div>
-    <div class="lbl">Oscillazione</div><div class="">${oscSeg(PT.osc, 'ptosc')}</div>
-    <button class="cta" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>`;
-  if (scheda) return conScheda(eroe + elenco(ids, 'g2'));
-  if (!TABLET.matches) return eroe + sezioneOggi(false) + segFiltro() + modifica + elenco(ids);
-  return duecol(eroe, modifica, 'pari') + sezioneOggi(false) + segFiltro() + elenco(ids, 'g2');
+  const ids = idsFiltro();
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardGrafico(avg, on)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}</div>`);
+}
+// ===== HOME (v3): titolo, card del grafico a 24 ore, «Avvio manuale» a fisarmonica, riquadri ad anello.
+// Storico delle ultime 24 ore per la card: media interna per fascia di mezz'ora, ricaricata al più ogni 10 minuti.
+const H24 = { pts: null, da: 0, busy: false };
+async function caricaH24(forza) {
+  if (H24.busy || (!forza && H24.pts && Date.now() - H24.da < 600e3)) return;
+  H24.busy = true;
+  try {
+    const b = Date.now(), a = b - 86400e3, h = await api(`/api/history?from=${a}&to=${b}`), F = 1800e3, m = new Map();
+    Object.values(h.serie).forEach(r => r.forEach(([ts, t]) => { if (t == null) return; const k = Math.floor(ts / F) * F, e = m.get(k) || [0, 0]; e[0] += t; e[1]++; m.set(k, e); }));
+    H24.pts = [...m.entries()].sort((x, y) => x[0] - y[0]).map(([k, [s, n]]) => [k + F / 2, s / n]); H24.da = b;
+  } catch { /* resta il grafico precedente */ }
+  H24.busy = false; if (TAB === 'stato') rerender();
+}
+// Curva morbida (Catmull-Rom → Bézier) per i punti già in coordinate dello schermo.
+const curva = (p) => p.map(([x, y], i) => {
+  if (!i) return `M${x.toFixed(1)},${y.toFixed(1)}`;
+  const a = p[i - 2] || p[i - 1], b = p[i - 1], d = p[i + 1] || p[i];
+  return `C${(b[0] + (x - a[0]) / 6).toFixed(1)},${(b[1] + (y - a[1]) / 6).toFixed(1)} ${(x - (d[0] - b[0]) / 6).toFixed(1)},${(y - (d[1] - b[1]) / 6).toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`;
+}).join(' ');
+function grafico24(avg) {
+  const b = Date.now(), a = b - 86400e3, pts = (H24.pts || []).filter(x => x[0] >= a);
+  if (avg != null) pts.push([b, avg]);
+  const W = TABLET.matches ? 640 : 330, X0 = 28, X1 = W - 34, Y0 = 12, Y1 = 124, t = () => `font-size="10.5" font-weight="500" fill="var(--muted)"`;
+  const ore = [3, 2, 1].map(k => b - k * 6 * 3600e3);
+  const asseX = ore.map(ts => `<text x="${(X0 + (ts - a) / 86400e3 * (X1 - X0)).toFixed(1)}" y="144" text-anchor="middle" ${t()}>${hm(ts)}</text>`).join('') + `<text x="${X1}" y="144" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)">ora</text>`;
+  if (pts.length < 2) return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Storico delle ultime 24 ore non ancora disponibile"><line x1="${X0}" x2="${X1}" y1="68" y2="68" stroke="var(--line)"/><text x="${(X0 + X1) / 2}" y="64" text-anchor="middle" ${t()}>${H24.pts ? 'Nessuna lettura nelle ultime 24 ore' : 'Caricamento…'}</text>${asseX}</svg>`;
+  const v = pts.map(x => x[1]); let lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)); if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (y) => Y1 - (y - lo) / (hi - lo) * (Y1 - Y0);
+  const p = pts.map(([ts, y]) => [sx(ts), sy(y)]), d = curva(p), [ux, uy] = p[p.length - 1], mid = (lo + hi) / 2;
+  const righe = [[Y0, hi], [(Y0 + Y1) / 2, mid], [Y1, lo]].map(([y, l]) => `<line x1="${X0}" x2="${X1}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 3.5}" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
+  const min = pts.reduce((m, x) => x[1] < m[1] ? x : m);
+  return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Temperatura interna nelle ultime 24 ore: da ${fmt(v[0])} a ${fmt(v[v.length - 1])} gradi, minimo ${fmt(min[1])} alle ${hm(min[0])}">
+    <defs><linearGradient id="g24f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".22"/><stop offset="1" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>
+    ${righe}${asseX}<path d="${d} L${ux.toFixed(1)},${Y1} L${p[0][0].toFixed(1)},${Y1} Z" fill="url(#g24f)"/>
+    <path d="${d}" fill="none" stroke="var(--gl)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
+    <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
+}
+const cardGrafico = (avg, on) => `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">media interna · ${on} ${on === 1 ? 'unità accesa' : 'unità accese'} su ${CFG.unita.length}</span></div></div>
+  ${grafico24(avg)}<div class="lgh"><span><i></i>Interna</span><em>ultime 24 ore</em></div></div>`;
+// Riquadro dell'unità: anello con la temperatura, accensione, nome, modo e setpoint, una riga di stato.
+const MODI_T = [1, 4, 5];   // modi che inseguono una temperatura (Raff., Auto, Risc.)
+function riquadro(id, ro = false) {
+  const u = unita(id), s = STATO[id] || {}, r = riferimento(id, s), pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r);
+  const conT = MODI_T.includes(s.modo), m = s.modo || 5;
+  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}${conT && r.setpoint != null ? ' · ' + gradi(r.setpoint) : ''}` : 'Spento';
+  const s2 = s.allarme ? `<span class="s2 al">Allarme${s.codice ? ' ' + s.codice : ''}</span>`
+    : s.filtro ? '<span class="s2">Pulire filtro</span>'
+    : !s.acceso ? '' : !conT ? `<span class="s2">Ventola ${(VENT[s.ventola] || '').toLowerCase()}</span>`
+    : pieno ? '<span class="s2">In temperatura</span>' : r.setpoint != null && s.temp != null ? `<span class="s2">${s.temp < r.setpoint ? 'Sale' : 'Scende'} a ${gradi(r.setpoint)}</span>` : '';
+  const aperta = TABLET.matches && SUB?.k === 'unit' && S.ud.id === u.id;
+  return `<div class="u2 ${s.acceso ? 'on' : 'off'}${ro ? ' ro' : ''}${aperta ? ' picked' : ''}" style="--c:var(--c${m});--p:${p}">
+    <div class="tp"><div class="rg"><div>${gradi(s.temp)}</div></div>${ro ? '' : `<button class="pw ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}" aria-label="${s.acceso ? 'Spegni' : 'Accendi'} ${esc(u.nome)}">${I(IC.power)}</button>`}</div>
+    <a${ro ? '' : ` data-a="unit" data-id="${u.id}" role="button" tabindex="0"`}><b>${esc(u.nome)}</b><span class="s">${riga}</span>${s2}</a></div>`;
+}
+const VISIBILI = () => TABLET.matches ? 12 : 10;
+function riquadri(ids, ro = false) {
+  const n = VISIBILI(), chiusa = !S.tutte && ids.length > n + 1, viste = chiusa ? ids.slice(0, n) : ids;
+  return `<div class="gu">${viste.map(id => riquadro(id, ro)).join('')}</div>${chiusa ? `<button class="more" data-a="tutte">Mostra tutte le ${ids.length} unità</button>` : ''}`;
+}
+// «Avvio manuale»: i comandi di gruppo di prima, chiusi in una fisarmonica.
+function avvioManuale(ids) {
+  const PT = S.pt, aperta = S.amOpen;
+  const corpo = `<div class="ab" style="--mc:var(--c${PT.modo || 5})">
+    <div class="lab">Accensione</div><div class="sg">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>
+    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
+    <div class="lab">Modalità</div>${modiGrid(PT.modo, 'ptmodo')}
+    <div class="lab">Ventilatore</div>${seg(Object.entries(VENT), PT.vent, 'ptvent')}
+    <div class="lab">Oscillazione</div>${oscSeg(PT.osc, 'ptosc')}
+    <button class="cta2" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="nt2">Poi puoi comunque ritoccare ogni stanza</div></div>`;
+  return `<div class="ac${aperta ? ' open' : ''}"><button class="ah" data-a="amtoggle" aria-expanded="${!!aperta}"><span class="ic">${I(IC.fulmine)}</span><span><b>Avvio manuale</b><span class="s">Accendi, spegni o imposta più unità insieme</span></span>${I(IC.down).replace('<svg', '<svg class="cv"')}</button>${aperta ? corpo : ''}</div>`;
 }
 // Riferimento di anello e card: per un'unità in una fase a temperatura di uno scenario in corso (non a mano, stesso modo)
 // è la temperatura di arrivo della fase (banner.arrivo: target del mantenimento o della fase), non il setpoint del gradino
@@ -423,17 +480,6 @@ const raggiunta = (s) => {
   return true;
 };
 const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
-// ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
-function cardUnita(u, s, ro = false) {
-  const r = riferimento(u.id, s);
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r), cmd = !ro;
-  const aperta = TABLET.matches && SUB?.k === 'unit' && S.ud.id === u.id;
-  return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}${aperta ? ' picked' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
-    <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}</span>${alChip(s)}
-      <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>${chipRiga(s)}
-      ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
-    ${cmd ? `<button class="pwb ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}">${I(IC.power)}</button>` : ''}</div>`;
-}
 
 // ===== DETTAGLIO UNITÀ
 function apriUnita(id) {
@@ -1574,6 +1620,8 @@ const ACT = {
   usp(d) { const s = STATO[d.id] || {}; ctl('unit:' + d.id, { setpoint: clamp((s.setpoint ?? 19) + Number(d.d)) }); },
   unit(d) { apriUnita(d.id); render(); },
   // modifica tutte
+  amtoggle() { S.amOpen = !S.amOpen; render(); },
+  tutte() { S.tutte = true; render(); },
   ptpw(d) { S.pt.pw = S.pt.pw === d.v ? null : d.v; render(); },
   ptsp(d) { S.pt.sp = clamp((S.pt.sp ?? 20) + Number(d.d)); render(); },
   ptmodo(d) { S.pt.modo = S.pt.modo === Number(d.v) ? null : Number(d.v); render(); },

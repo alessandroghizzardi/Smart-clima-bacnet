@@ -597,7 +597,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .cs .st0{display:flex;gap:12px;align-items:flex-start}.cs .st0 b{display:block;font-size:15px}.cs .st0 span{display:block;font-size:12.5px;color:var(--muted);line-height:1.4;margin-top:2px}.cs .st0 .ic{width:38px;height:38px;border-radius:12px;display:grid;margin:0}.cs .st0 .ic.okc{color:var(--ok)}.cs .st0 .ic.dg{color:var(--bad)}
 .cs .panel .dub{margin:12px 0 0}.cs .panel>.cta{margin-top:12px}
 .cs .row0{display:flex;align-items:center;gap:12px;justify-content:space-between}.cs .row0 b{display:block;font-size:15px}.cs .row0 span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}.cs .panel .seg+.row0{margin-top:14px}
-.cs .sw.on{background:linear-gradient(135deg,var(--g1),var(--g2))}
+.cs .sw.on{background:linear-gradient(135deg,var(--g1),var(--g2))}.cs .sw.on:after{background:var(--gT)}
 .cs .sen{text-align:center;margin:10px 0 14px}.cs .sen .tv{font-size:64px;font-weight:700;letter-spacing:-2.5px;line-height:68px}.cs .sen .tv small{font-size:24px;color:var(--muted);letter-spacing:-.5px;margin-left:2px}
 .cs .sen .ts{display:flex;gap:6px;justify-content:center;align-items:center;font-size:15px;font-weight:600;margin-top:4px}.cs .sen .ts svg{width:16px;height:16px;color:var(--muted)}.cs .sen .tm{font-size:12.5px;color:var(--muted);margin-top:6px}.cs .sen.old .tv{color:var(--muted)}.cs .sen .tm b{color:var(--text)}
 .cs .gp{padding:12px 10px 8px}.cs svg.g24,.cs svg.g7{display:block;width:100%;height:auto}

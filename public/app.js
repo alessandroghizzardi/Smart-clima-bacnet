@@ -18,6 +18,7 @@ let SPDRAG = null;   // slider del setpoint in trascinamento: niente render finc
 
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
 const IC = {
+  presa: '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="M10 9v2.5M14 9v2.5M9.5 15h5"/>', cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/>', wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0M12 19.5v.1"/>',
   cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   1: '<path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/>',
@@ -239,15 +240,19 @@ function navBar() {
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
 // I vecchi indirizzi (#/stato, #/scenari, #/ambienti, #/altro) portano alla pagina nuova.
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'sistema'];
-const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', ambienti: 'configurazione', sistema: 'sistema' };
-const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema' };
+const TABS = ['stato', 'grafico', 'programma', 'casa', 'ambienti', 'sistema'];
+const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', casa: 'casa', ambienti: 'configurazione', sistema: 'sistema' };
+const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema', casa: 'casa' };
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
   if (SUB?.k === 'scd') return '#/programma/' + SUB.id;
   if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/programma/' + S.wz.id : '#/programma';
   if (SUB?.k === 'amb') return '#/configurazione';
+  if (SUB?.k === 'shl') return '#/configurazione/shelly';
+  if (SUB?.k === 'csl') return '#/casa/' + SUB.t;
+  if (SUB?.k === 'csd') return '#/casa/dispositivo/' + encodeURIComponent(SUB.chiave);
+  if (SUB?.k === 'css') return '#/casa/sensore/' + encodeURIComponent(SUB.id);
   if (ALTRO_ROTTE[SUB?.k]) return '#/sistema/' + ALTRO_ROTTE[SUB.k];
   return '#/' + SLUG[TAB];
 }
@@ -259,14 +264,18 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
+function caricaTab() { if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
 function applicaRotta() {
-  const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
+  const [, a0, b, c] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
   if (a === 'unita' && id && CFG.unita.some(u => u.id === id)) { TAB = 'stato'; apriUnita(id); }
   else {
     TAB = TABS.includes(a) ? a : 'stato';
     if (a === 'programma' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
+    if (a === 'casa' && CS_TIPI[id]) SUB = { k: 'csl', t: id, da: null };
+    if (a === 'casa' && id === 'dispositivo' && c) SUB = { k: 'csd', chiave: decodeURIComponent(c), da: null };
+    if (a === 'casa' && id === 'sensore' && c) { SUB = { k: 'css', id: decodeURIComponent(c), da: null }; caricaSensore(SUB.id); }
+    if (a === 'ambienti' && id === 'shelly') SUB = { k: 'shl', da: null };
     const k = a === 'sistema' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === (id === 'sistema' ? 'impianto' : id));   // #/altro/sistema era «Impianto e sistema»
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
@@ -284,7 +293,7 @@ function render() {
   const lato = $('#v .lato'), scorso = lato && [lato.dataset.k, lato.scrollTop];
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
-  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, sistema: vAltro }[TAB]();
+  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, ambienti: vAmbienti, sistema: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -851,7 +860,9 @@ async function cambiaCasella(id, g, attiva, spegni) {
 // ===== AMBIENTI (gruppi di unità: elenco, nuovo, modifica)
 function vAmbienti() {
   const l = CFG.gruppi;
-  return `<div class="h1">Configurazione</div><div class="lb">Ambienti</div><div class="cap" style="margin:-4px 4px 14px">Gruppi di unità da usare in Home, Programma e comandi rapidi.</div>
+  const ds = CASA?.dispositivi?.filter(d => !d.assente) || [], ko = ds.filter(d => d.stato?.raggiungibile === false).length;
+  const shelly = integr().shelly ? `<div class="lb">Casa</div><div class="panel ls"><button class="li" data-a="csConf"><span class="ic">${I(IC.tCasa)}</span><span class="m"><b>Dispositivi Shelly</b><span>${!CASA ? '…' : ds.length ? `${ds.length} trovati${ko ? ` · ${ko} non raggiungibil${ko === 1 ? 'e' : 'i'}` : ''}${ds.some(d => !d.nome) ? ' · da configurare' : ''}` : 'Nessuno: cerca i dispositivi'}</span></span><span class="ch">${I(IC.chev)}</span></button></div>` : '';
+  return `<div class="h1">Configurazione</div>${shelly}<div class="lb">Ambienti</div><div class="cap" style="margin:-4px 4px 14px">Gruppi di unità da usare in Home, Programma e comandi rapidi.</div>
   <button class="cta cfg" data-a="ambnuovo" style="--c:var(--warm);margin:0 0 6px">${I(IC.plus)}Crea nuovo ambiente</button>
   <div class="lb">${l.length} ambient${l.length === 1 ? 'e' : 'i'}</div>
   <div class="ambl">${l.map(g => `<div class="amb" data-a="ambmod" data-id="${g.id}"><div class="ic">${I(IC.tAmb)}</div><div class="g"><b>${esc(g.nome)}</b><span class="s">${g.unita.length} unità${g.unita.length <= 4 ? ' · ' + g.unita.map(id => esc(unita(id).nome)).join(', ') : ''}</span></div><div class="ch">${I(IC.right)}</div></div>`).join('')}</div>${l.length ? '' : '<div class="note">Nessun ambiente: creane uno per comandare più unità insieme.</div>'}
@@ -1244,8 +1255,8 @@ function wzBody() {
 }
 
 // ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
-const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto' };
-const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn'];          // solo col PIN principale (gli ospiti non le vedono)
+const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto', shi: 'shelly' };
+const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn', 'shi'];          // solo col PIN principale (gli ospiti non le vedono)
 const ALTRO_SU = { cpin: 'acc', osp: 'acc', ospn: 'osp' };   // «indietro» da una sottopagina
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 let ME = null, ACC = null, OSP = null, PUSH = null;
@@ -1281,6 +1292,7 @@ async function caricaAltro() {
   if (k === 'osp' || k === 'acc') caricaOsp();
   if (k === 'reg') caricaLog();
   if (k === 'sis') caricaImp();
+  if ((!k && ME?.tipo === 'principale') || k === 'shi') caricaCasa();
 }
 
 function vAltro() {
@@ -1291,6 +1303,7 @@ function vAltro() {
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
   <div class="lb">Sistema</div>
+  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}</div>` : ''}
   <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
   <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
 }
@@ -1410,7 +1423,7 @@ function vImp() {
   ${IMP.length ? gr.map(g => `<div class="lbl">${esc(g)}</div>${IMP.filter(i => i.gruppo === g).map(i => `<label class="fld${PERIC ? '' : ' lock'}"><small>${esc(i.label)}${i.riavvio ? ' ↻' : ''}</small><input data-imp="${i.k}" value="${esc(String(IMPD[i.k] ?? i.valore).replace('.', i.tipo === 'num' ? ',' : '.'))}" ${PERIC ? '' : 'disabled'} inputmode="${i.tipo === 'testo' ? 'text' : 'decimal'}">${i.aiuto ? `<span class="cap">${esc(i.aiuto)}</span>` : ''}</label>`).join('')}`).join('') : '<div class="note">Caricamento…</div>'}
   <button class="cta bad${PERIC ? '' : ' off'}" data-a="impsalva">Salva modifiche</button></div>`;
 }
-const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis };
+const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis, shi: vShi };
 
 const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
@@ -1446,6 +1459,7 @@ function vSheet() {
     ${k?.soglia ? `<div class="shint" style="margin:-6px 0 12px">Soglia della stanza · non viene inviata all'impianto</div>` : ''}
     <button class="cta sp-cta" data-a="spval"></button></div>`;
   }
+  if (SHEET.k.startsWith('cs')) return foglioCasa();
   return foglioProgramma();
 }
 // Fogli del Programma. SHEET.sel = scelta corrente ('1'/'0' spegni sì/no, 'nuovo'/'vecchio', 'togli'/'indietro').
@@ -1536,10 +1550,10 @@ const ACT = {
     } catch (e) { toast(e.message, 'err'); }
     render();
   },
-  tab(d) { if (!TABS.includes(d.t)) return;   // Casa e Allarme: pagine in arrivo con v3.1 / v3.2
+  tab(d) { if (!TABS.includes(d.t)) return;   // Allarme: pagina in arrivo con v3.2
     TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
   menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
-  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
+  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : SUB && 'da' in SUB ? SUB.da : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
   // ---- Sistema
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
   esci() {
@@ -2022,11 +2036,304 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
 })();
+
+
+// ===== CASA (Shelly, v3.1): luci, prese e sensori. Server: src/casa.js (GET /api/casa dà tutto il quadro).
+// Rotte: #/casa · #/casa/luci|prese|temperatura · #/casa/dispositivo/<id:canale> · #/casa/sensore/<id> ·
+// #/configurazione/shelly (dispositivi trovati) · #/sistema/shelly (integrazione e chiave del cloud).
+// Solo grafite: niente colori caldi o freddi per Casa.
+let CASA = null, CASA_IN = false, CS_PEND = new Set(), SENS = {}, CS_RIC = null;
+const CS_TIPI = { luci: ['luce', 'Luci', 'Luce', 'luci'], prese: ['presa', 'Prese', 'Presa', 'prese'], temperatura: ['temperatura', 'Temperatura', 'Sensore', 'sensori'] };
+const icTipo = (t) => I(t === 'presa' ? IC.presa : t === 'temperatura' ? IC.termo : IC.tCasa);
+const nW = (w) => (w >= 1000 ? (w / 1000).toFixed(1).replace('.', ',') + ' kW' : Math.round(w || 0) + ' W');
+const nKwh = (k) => (k == null ? '–' : k.toFixed(k < 10 ? 2 : 1).replace('.', ',') + ' kWh');
+const nGradi = (v) => (v == null ? '–' : v.toFixed(1).replace('.', ','));
+const faTempo = (ts) => { const m = Math.max(0, Math.round((Date.now() - ts) / 60e3)); return m < 2 ? 'adesso' : m < 60 ? `${m} min fa` : m < 48 * 60 ? `${Math.round(m / 60)} h fa` : `${Math.round(m / 1440)} giorni fa`; };
+const csUscita = (k) => CASA?.uscite.find(u => u.chiave === k);
+const csSensore = (id) => CASA?.sensori.find(s => s.id === id);
+const csDisp = (id) => CASA?.dispositivi.find(d => d.id === id);
+
+async function caricaCasa() {
+  if (CASA_IN) return; CASA_IN = true;
+  try { CASA = await api('/api/casa'); } catch (e) { if (!CASA) toast(e.message, 'err'); }
+  CASA_IN = false; rerender();
+  if (CASA?.ricerca?.in_corso && !CS_RIC) CS_RIC = setTimeout(() => { CS_RIC = null; caricaCasa(); }, 1500);   // ricerca in corso: si segue da vicino
+}
+async function caricaSensore(id) { try { SENS[id] = await api('/api/casa/sensori/' + encodeURIComponent(id)); } catch (e) { SENS[id] = { errore: e.message }; } rerender(); }
+
+// Riga di stato di un'uscita: «Accesa · 24 W», «Si spegne alle 18:30», «Non raggiungibile».
+function csStato(u) {
+  if (CS_PEND.has(u.chiave)) return 'Invio del comando…';
+  if (u.comandoFallito) return `Comando non arrivato · ${hm(u.comandoFallito.il)}`;
+  if (u.raggiungibile === false) return u.ultimoContatto ? `Non raggiungibile · ultimo contatto ${faTempo(u.ultimoContatto)}` : 'Non raggiungibile';
+  if (u.on == null) return 'In attesa della prima lettura';
+  if (!u.on) return 'Spenta';
+  return ['Accesa', u.watt != null && u.tipo === 'presa' ? nW(u.watt) : '', u.timerFine ? `si spegne alle ${hm(u.timerFine)}` : ''].filter(Boolean).join(' · ');
+}
+const csPb = (u) => `<button class="pb${u.on ? ' on' : ''}${CS_PEND.has(u.chiave) ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'} ${esc(u.nome)}" aria-pressed="${!!u.on}">${I(IC.power)}</button>`;
+const csRiga = (u) => `<div class="row${u.on ? ' on' : ''}${u.raggiungibile === false ? ' off' : ''}"><button class="rv" data-a="csApri" data-k="${esc(u.chiave)}"><span class="ic">${icTipo(u.tipo)}</span><span class="g"><b>${esc(u.nome)}</b><span class="s">${esc(csStato(u))}</span></span></button>${csPb(u)}</div>`;
+const csTesta = (sub) => `<div class="top"><i class="${CASA?.daControllare?.length ? 'w' : ''}"></i>Shelly collegato${CASA?.aggiornato ? `<span>aggiornato ${hm(CASA.aggiornato)}</span>` : ''}${sub || ''}</div>`;
+const csSpenta = () => `<div class="h1">Casa</div><div class="panel"><div class="st"><span class="ic">${I(IC.tCasa)}</span><div><b>Integrazione Shelly spenta</b><span>Si attiva in Sistema → Integrazione Shelly.</span></div></div></div>`;
+const csProblema = (p) => p.problema === 'comando' ? `Comando non arrivato${p.il ? ' · ' + hm(p.il) : ''}` : p.problema === 'irraggiungibile' ? `Non raggiungibile${p.il ? ' · ultimo contatto ' + faTempo(p.il) : ''}`
+  : p.problema === 'vecchio' ? `Dato vecchio${p.il ? ' · misura ' + faTempo(p.il) : ''}` : `Batteria al ${p.bat}%`;
+
+function vCasa() {
+  if (!integr().shelly) return csSpenta();
+  if (!CASA) return '<div class="h1">Casa</div><div class="note">Caricamento…</div>';
+  const r = CASA.riepilogo, usc = CASA.uscite, sens = CASA.sensori, piano = usc.filter(u => u.on && !u.maiSpegnere).length;
+  if (!usc.length && !sens.length) return `<div class="cs">${csTesta()}<div class="h1">Casa</div><div class="panel"><div class="st"><span class="ic">${I(IC.tCasa)}</span><div><b>Nessun dispositivo configurato</b><span>Cerca i dispositivi Shelly e dai loro un nome: compaiono qui.</span></div></div><button class="cta" data-a="csConf">Vai a Dispositivi Shelly</button></div></div>`;
+  const tipo = (k) => { const [t, nome] = CS_TIPI[k];
+    if (t === 'temperatura') { if (!sens.length) return ''; const s0 = sens[0];
+      return `<button class="cat" data-a="csVai" data-t="${k}"><span class="ic">${icTipo(t)}</span><span class="g"><b>${nome}</b><span class="s">${sens.length === 1 ? esc(s0.nome) : sens.length + ' sensori'}</span></span><span class="v"><b>${nGradi(s0.temp)}°</b><span>${s0.um != null ? s0.um + '% umidità' : ''}</span></span></button>`; }
+    const l = usc.filter(u => u.tipo === t); if (!l.length) return ''; const on = l.filter(u => u.on), w = on.reduce((a, u) => a + (u.watt || 0), 0);
+    return `<button class="cat${on.length ? ' on' : ''}" data-a="csVai" data-t="${k}"><span class="ic">${icTipo(t)}</span><span class="g"><b>${nome}</b><span class="s">${on.length ? `${on.length} ${on.length === 1 ? 'accesa' : 'accese'} di ${l.length}` : `Tutte spente · ${l.length}`}</span></span><span class="v"><b>${on.length}</b><span>${t === 'presa' && on.length ? nW(w) : on.length === 1 ? 'accesa' : 'accese'}</span></span></button>`; };
+  return `<div class="cs">${csTesta()}<div class="h1">Casa</div>
+  <div class="k3"><div class="kt"><b>${r.accesi}</b><span>accesi</span></div><div class="kt"><b>${nW(r.watt)}</b><span>adesso</span></div><div class="kt${r.daControllare ? ' w' : ''}"><b>${r.daControllare}</b><span>da controllare</span></div></div>
+  ${piano ? `<button class="cta" data-a="csSpegni">${I(IC.power)}Spegni tutto · ${piano} acces${piano === 1 ? 'o' : 'i'}</button>` : ''}
+  <div class="lb">Per tipo</div>${['luci', 'prese', 'temperatura'].map(tipo).join('')}
+  ${CASA.daControllare.length ? `<div class="lb">Da controllare</div><div class="panel ls">${CASA.daControllare.map(p => `<div class="li"><span class="ic">${icTipo(p.tipo)}</span><span class="m"><b>${esc(p.nome)}</b><span>${esc(csProblema(p))}${p.stanza ? ' · ' + esc(p.stanza) : ''}</span></span>${p.azione ? `<button class="mini" data-a="csRiprova" data-k="${esc(p.chiave)}">${p.azione === 'riprova' ? 'Riprova' : 'Rileggi'}</button>` : ''}</div>`).join('')}</div>` : ''}</div>`;
+}
+
+// Luci / Prese: righe raggruppate per stanza, interruttore a destra. Temperatura: un sensore per riga.
+function vCsTipo() {
+  const k = SUB.t, [t, nome] = CS_TIPI[k];
+  if (!CASA) return wh(nome, '') + '<div class="note">Caricamento…</div>';
+  if (t === 'temperatura') {
+    return `<div class="cs">${wh(nome, `${CASA.sensori.length} ${CASA.sensori.length === 1 ? 'sensore' : 'sensori'}`)}${CASA.sensori.map(s => `<button class="row${s.vecchio ? ' off' : ''}" data-a="csSens" data-id="${esc(s.id)}"><span class="ic">${icTipo(t)}</span><span class="g"><b>${esc(s.nome)}</b><span class="s">${esc(s.stanza || 'Nessuna stanza')}${s.misurato ? ' · ' + faTempo(s.misurato) : ''}${s.vecchio ? ' · dato vecchio' : ''}</span></span><span class="v"><b>${nGradi(s.temp)}°</b><span>${s.um != null ? s.um + '%' : ''}</span></span></button>`).join('') || '<div class="note">Nessun sensore configurato.</div>'}</div>`;
+  }
+  const l = CASA.uscite.filter(u => u.tipo === t), on = l.filter(u => u.on), w = on.reduce((a, u) => a + (u.watt || 0), 0);
+  const kwh = l.reduce((a, u) => a + (u.kwhOggi || 0), 0), spegnibili = on.filter(u => !u.maiSpegnere), spente = l.filter(u => !u.on && u.raggiungibile !== false);
+  const stanze = [...new Set(l.map(u => u.stanza || ''))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b));
+  return `<div class="cs">${wh(nome, `${l.length} ${l.length === 1 ? CS_TIPI[k][2].toLowerCase() : k}`)}
+  <div class="k3"><div class="kt"><b>${on.length}<small> di ${l.length}</small></b><span>accese</span></div>${t === 'presa' ? `<div class="kt"><b>${nW(w)}</b><span>adesso</span></div><div class="kt"><b>${nKwh(kwh)}</b><span>consumo oggi</span></div>` : ''}</div>
+  <div class="dub">${t === 'luce' ? `<button class="cta g${spente.length ? '' : ' off'}" data-a="csTutte" data-t="${t}" data-v="1">Accendi tutte</button>` : ''}<button class="cta g${spegnibili.length ? '' : ' off'}" data-a="csTutte" data-t="${t}" data-v="0">Spegni tutte</button></div>
+  ${stanze.map(s => `<div class="lb">${esc(s || 'Senza stanza')}</div>${l.filter(u => (u.stanza || '') === s).map(csRiga).join('')}`).join('')}
+  ${on.some(u => u.maiSpegnere) ? '<p class="note">«Spegni tutte» non spegne le uscite segnate «Non spegnere mai».</p>' : ''}</div>`;
+}
+
+// Pagina di un'uscita: tasto grande, durata, percorso del comando (rete locale o cloud).
+function vCsDisp() {
+  const u = csUscita(SUB.chiave), d = u && csDisp(u.id);
+  if (!u) return wh('Dispositivo', '') + `<div class="note">${CASA ? 'Dispositivo non trovato: forse è stato eliminato.' : 'Caricamento…'}</div>`;
+  const pend = CS_PEND.has(u.chiave), via = u.via === 'cloud'
+    ? `<b>Dal cloud Shelly${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>In rete locale non risponde${u.erroreLocale ? ` (${esc(u.erroreLocale)})` : ''}: i comandi passano dal cloud, un po' più lenti.</span>`
+    : u.via === 'locale' ? `<b>Rete locale${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>I comandi arrivano direttamente, senza passare da Internet.</span>` : '<b>Nessuna lettura ancora</b><span>Il percorso del comando si vede dopo la prima lettura.</span>';
+  return `<div class="cs">${wh(u.nome, [u.stanza, d?.modello].filter(Boolean).join(' · '), `<button class="an" data-a="csConfDisp" data-id="${esc(u.id)}" aria-label="Impostazioni">${I(IC.gear)}</button>`)}
+  <div class="dsp"><button class="bigpw${u.on ? ' on' : ''}${pend ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'}" aria-pressed="${!!u.on}">${I(IC.power)}</button>
+    <b>${esc(csStato(u))}</b>${u.tipo === 'presa' && u.kwhOggi != null ? `<span>Consumo oggi ${nKwh(u.kwhOggi)}</span>` : ''}</div>
+  ${u.comandoFallito ? `<div class="panel"><div class="st bad"><span class="ic">${I(IC.warn)}</span><div><b>Comando non arrivato</b><span>${hm(u.comandoFallito.il)} · ${u.comandoFallito.on ? 'accendere' : 'spegnere'}</span></div><button data-a="csRiprova" data-k="${esc(u.chiave)}">Riprova</button></div></div>` : ''}
+  <div class="lb">Accendi per</div><div class="chs">${[[30, '30 min'], [60, '1 ora'], [120, '2 ore']].map(([m, l]) => `<button data-a="csPer" data-k="${esc(u.chiave)}" data-v="${m}"${u.raggiungibile === false ? ' class="dis"' : ''}>${l}</button>`).join('')}</div>
+  <p class="note">Si accende subito e si spegne da sola alla fine, anche se l'app è chiusa.</p>
+  <div class="lb">Collegamento</div><div class="panel"><div class="st0 via"><span class="ic">${I(u.via === 'cloud' ? IC.cloud : IC.wifi)}</span><div>${via}</div></div></div>
+  ${u.maiSpegnere ? '<p class="note">Segnata «Non spegnere mai»: «Spegni tutto» la lascia com\'è.</p>' : ''}</div>`;
+}
+
+// Grafici del sensore in SVG (niente Chart.js: due figure semplici, in grafite).
+function svg24(p) {
+  const W = TABLET.matches ? 560 : 340, H = 150, L = 30, B = 20, T = 8, fine = Date.now(), ini = fine - 24 * 3600e3;
+  const v = p.filter(x => x.t >= ini).map(x => ({ t: x.t, y: (x.min + x.max) / 2 }));
+  if (v.length < 2) return '<div class="note">Poche misure nelle ultime 24 ore.</div>';
+  let lo = Math.floor(Math.min(...v.map(x => x.y)) - 0.5), hi = Math.ceil(Math.max(...v.map(x => x.y)) + 0.5); if (hi - lo < 2) hi = lo + 2;
+  const X = (t) => L + (t - ini) / (fine - ini) * (W - L - 4), Y = (y) => T + (hi - y) / (hi - lo) * (H - T - B);
+  const passo = Math.min(...v.slice(1).map((x, i) => x.t - v[i].t)), seg = [[]];          // buco nei dati: la linea si interrompe
+  v.forEach((x, i) => { if (i && x.t - v[i - 1].t > passo * 1.6) seg.push([]); seg[seg.length - 1].push(`${X(x.t).toFixed(1)},${Y(x.y).toFixed(1)}`); });
+  const gy = [lo, (lo + hi) / 2, hi].map(y => `<line x1="${L}" x2="${W - 4}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${nGradi(y).replace(',0', '')}°</text>`).join('');
+  const gx = [0, 6, 12, 18, 24].map(h => { const t = ini + h * 3600e3; return `<text x="${X(t)}" y="${H - 4}" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${h === 24 ? 'ora' : hm(t)}</text>`; }).join('');
+  return `<svg class="g24" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura delle ultime 24 ore"><g class="gr">${gy}</g><g class="ax">${gx}</g>${seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}"/>`).join('')}${seg.filter(s => s.length === 1).map(s => `<circle r="2.5" cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}"/>`).join('')}</svg>`;
+}
+function svg7(p) {
+  if (!p.length) return '<div class="note">Nessun dato negli ultimi 7 giorni.</div>';
+  const W = TABLET.matches ? 560 : 340, H = 170, T = 18, B = 34, n = p.length, cw = W / n;
+  let lo = Math.floor(Math.min(...p.map(x => x.min)) - 0.5), hi = Math.ceil(Math.max(...p.map(x => x.max)) + 0.5); if (hi - lo < 3) hi = lo + 3;
+  const Y = (y) => T + (hi - y) / (hi - lo) * (H - T - B);
+  return `<svg class="g7" viewBox="0 0 ${W} ${H}" role="img" aria-label="Minima e massima degli ultimi 7 giorni">${p.map((x, i) => { const cx = cw * i + cw / 2, d = new Date(x.t);
+    return `<rect x="${cx - 9}" y="${Y(x.max)}" width="18" height="${Math.max(4, Y(x.min) - Y(x.max))}" rx="9"/><text x="${cx}" y="${Y(x.max) - 5}" class="mx">${nGradi(x.max)}</text><text x="${cx}" y="${Y(x.min) + 13}">${nGradi(x.min)}</text><text x="${cx}" y="${H - 4}" class="gg">${i === n - 1 ? 'Oggi' : GG[d.getDay()]}</text>`; }).join('')}</svg>`;
+}
+function vCsSens() {
+  const s = csSensore(SUB.id), st = SENS[SUB.id];
+  if (!s) return wh('Sensore', '') + `<div class="note">${CASA ? 'Sensore non trovato: forse è stato eliminato.' : 'Caricamento…'}</div>`;
+  const graf = !st ? '<div class="note">Caricamento dello storico…</div>' : st.errore ? `<div class="note">${esc(st.errore)}</div>` : null;
+  return `<div class="cs">${wh(s.nome, [s.stanza, s.modello].filter(Boolean).join(' · '), `<button class="an" data-a="csConfDisp" data-id="${esc(s.id)}" aria-label="Impostazioni">${I(IC.gear)}</button>`)}
+  <div class="sen${s.vecchio ? ' old' : ''}"><div class="tv">${nGradi(s.temp)}<small>°C</small></div><div class="ts">${s.um != null ? `${I(IC.goccia)}${s.um}% umidità` : ''}</div>
+    <div class="tm">${s.misurato ? `Misura delle ${hm(s.misurato)} · ${faTempo(s.misurato)}` : 'Nessuna misura ancora'}${s.vecchio ? ' · <b>dato vecchio</b>' : ''}</div></div>
+  <div class="k3"><div class="kt${s.bat != null && s.bat < 20 ? ' w' : ''}"><b>${s.bat != null ? s.bat + '%' : '–'}</b><span>batteria</span></div>${st?.giorno?.length ? (() => { const v = st.giorno.map(x => (x.min + x.max) / 2); return `<div class="kt"><b>${nGradi(Math.min(...v))}°</b><span>minima 24 h</span></div><div class="kt"><b>${nGradi(Math.max(...v))}°</b><span>massima 24 h</span></div>`; })() : ''}</div>
+  <div class="lb">Ultime 24 ore</div><div class="panel gp">${graf || svg24(st.giorno)}</div>
+  <div class="lb">Ultimi 7 giorni · minima e massima</div><div class="panel gp">${graf || svg7(st.settimana)}</div>
+  <p class="note">Il sensore misura ogni tanto per risparmiare la batteria: le misure arrivano dal cloud Shelly.${s.vecchio ? ' Se il dato resta vecchio, controlla la batteria e il Wi-Fi del sensore.' : ''}</p></div>`;
+}
+
+// ---- Configurazione → Dispositivi Shelly: ricerca, nome, stanza, identifica, elimina
+const csRigaConf = (d) => {
+  const st = d.stato, non = st && st.raggiungibile === false, sub = d.assente ? `Non trovato nell'ultima ricerca · ${esc(d.modello)}`
+    : [esc(d.modello), d.soloCloud ? 'solo cloud' : esc(d.ip || ''), d.ambiente_id ? esc(CASA.ambienti.find(a => String(a.id) === d.ambiente_id)?.nome || '') : '', non ? 'non raggiungibile' : ''].filter(Boolean).join(' · ');
+  return `<div class="cr${d.nome ? '' : ' nn'}${d.assente ? ' off' : ''}"><button class="rv" data-a="csConfDisp" data-id="${esc(d.id)}"><span class="ic">${icTipo(d.tipo === 'temperatura' ? 'temperatura' : d.uscite[0]?.tipo)}</span><span class="g"><b>${esc(d.nome || 'Senza nome')}</b><span class="s">${sub}</span></span></button>${d.assente ? `<button class="rm" data-a="csElimina" data-id="${esc(d.id)}" aria-label="Elimina">${I(IC.trash)}</button>` : `<span class="ed">${I(IC.edit)}</span>`}</div>`;
+};
+function vShelly() {
+  if (!integr().shelly) return wh('Dispositivi Shelly', '') + '<div class="panel"><div class="st"><span class="ic">' + I(IC.tCasa) + '</span><div><b>Integrazione Shelly spenta</b><span>Si attiva in Sistema → Integrazione Shelly.</span></div></div></div>';
+  if (!CASA) return wh('Dispositivi Shelly', '') + '<div class="note">Caricamento…</div>';
+  const ds = CASA.dispositivi, r = CASA.ricerca || {}, nuovi = ds.filter(d => !d.nome && !d.assente), ok = ds.filter(d => d.nome && !d.assente), via = ds.filter(d => d.assente);
+  const grp = (t, l, nota = '') => l.length ? `<div class="lb">${t} · ${l.length}</div>${nota}<div class="panel lst">${l.map(csRigaConf).join('')}</div>` : '';
+  const ricerca = r.in_corso
+    ? `<div class="panel"><b>Ricerca in corso…</b><div class="bar"><i style="width:${Math.round((r.avanzamento || 0) * 100)}%"></i></div><span class="cap" style="display:block;margin:8px 0 0">${r.trovati || 0} trovati finora · rete locale${CASA.cloud.configurato ? ' e cloud' : ''}</span></div>`
+    : `<button class="cta" data-a="csCerca">${I(IC.refresh)}${ds.length ? 'Cerca di nuovo' : 'Cerca dispositivi'}</button>${r.fine ? `<p class="note">Ultima ricerca ${quando(r.fine)} · ${r.trovati} trovati</p>` : ''}${r.errore ? `<p class="note" style="color:var(--bad)">${esc(r.errore)}</p>` : ''}`;
+  return `<div class="cs">${wh('Dispositivi Shelly', `${ds.filter(d => !d.assente).length} trovati`)}
+  <p class="cap2">Cerca i dispositivi Shelly in rete${CASA.cloud.configurato ? ' e sul tuo account cloud' : ''}, poi dai a ognuno un nome e una stanza: solo quelli con un nome compaiono in Casa.</p>
+  ${CASA.cloud.configurato ? '' : '<div class="panel"><div class="st0 via"><span class="ic">' + I(IC.cloud) + '</span><div><b>Chiave del cloud non configurata</b><span>Senza chiave la ricerca trova solo i dispositivi in rete locale: i sensori a batteria (H&amp;T) non si trovano. Aggiungila in Sistema → Integrazione Shelly.</span></div></div></div>'}
+  ${ricerca}
+  ${grp('Da configurare', nuovi)}${grp('Configurati', ok)}${grp('Non più trovati', via, '<p class="cap2" style="margin-top:-2px">Non hanno risposto all\'ultima ricerca. Se li hai tolti, eliminali.</p>')}
+  ${!ds.length && !r.in_corso ? '<p class="note">Nessun dispositivo ancora: premi «Cerca dispositivi».</p>' : ''}</div>`;
+}
+function apriConfDisp(id) {
+  const d = csDisp(id); if (!d) return;
+  S.sh = { id, nome: d.nome || '', ambiente: d.ambiente_id || '', uscite: d.uscite.map(u => ({ ...u, nome: u.nome || '' })) };
+  SHEET = { k: 'csDisp', id }; render();
+}
+function foglioCasa() {
+  const S0 = SHEET;
+  if (S0.k === 'csSpegni') {
+    if (S0.esiti) {
+      const ko = S0.esiti.filter(e => e.esito === 'non arrivato'), sp = S0.esiti.filter(e => e.esito === 'spento').length;
+      const res = { spento: ['k', IC.check, 'Spento'], 'non arrivato': ['b', IC.warn, 'Non arrivato'], saltato: ['m', IC.minus, 'Non spegnere mai'] };
+      return `${testaFoglio(ko.length ? `${sp} spent${sp === 1 ? 'o' : 'i'}, ${ko.length} non arrivat${ko.length === 1 ? 'o' : 'i'}` : 'Tutto spento')}
+      <div class="cs"><div class="panel ls">${S0.esiti.map(e => { const [c, ic, t] = res[e.esito]; return `<div class="li"><span class="ic">${icTipo(e.tipo)}</span><span class="m"><b>${esc(e.nome)}</b><span>${esc(e.stanza || '')}${e.via === 'cloud' ? ' · dal cloud' : ''}</span></span><span class="res ${c}">${I(ic)}${t}</span></div>`; }).join('')}</div>
+      ${ko.length ? `<button class="cta" data-a="csSpegniVai" data-v="ko">${I(IC.refresh)}Riprova ${ko.length === 1 ? esc(ko[0].nome) : ko.length + ' dispositivi'}</button>` : ''}<button class="cta g" data-a="close">Chiudi</button></div></div>`;
+    }
+    const on = CASA.uscite.filter(u => u.on), sp = on.filter(u => !u.maiSpegnere), re = on.filter(u => u.maiSpegnere);
+    return `${testaFoglio('Spegnere tutto?')}<p>Si spengono luci e prese accese. Chi è segnato <b class="hi">«Non spegnere mai»</b> resta com'è.</p>
+    <div class="cs"><div class="panel ls">${sp.map(u => `<div class="li"><span class="ic">${icTipo(u.tipo)}</span><span class="m"><b>${esc(u.nome)}</b><span>${esc([u.stanza, u.watt ? nW(u.watt) : ''].filter(Boolean).join(' · '))}</span></span></div>`).join('')}
+    ${re.map(u => `<div class="li g"><span class="ic">${icTipo(u.tipo)}</span><span class="m"><b>${esc(u.nome)}</b><span>Resta accesa · non spegnere mai</span></span></div>`).join('')}</div>
+    <button class="cta${S0.invio || !sp.length ? ' off' : ''}" data-a="csSpegniVai">${I(IC.power)}${S0.invio ? 'Spegnimento…' : `Spegni ${sp.length}`}</button></div></div>`;
+  }
+  if (S0.k === 'csDisp') {
+    const d = csDisp(S0.id), f = S.sh; if (!d) return `${testaFoglio('Dispositivo')}<p>Dispositivo non trovato: forse è stato eliminato.</p></div>`;
+    const acceso = !!d.stato?.canali?.[f.uscite[0]?.canale]?.on, sens = d.tipo === 'temperatura';
+    const amb = [['', 'Nessuna'], ...CASA.ambienti.map(a => [String(a.id), a.nome])];
+    const uscite = sens ? '' : f.uscite.map((u, i) => `<div class="lb">${f.uscite.length > 1 ? `Canale ${u.canale + 1}` : 'Uscita'}</div><div class="panel">
+      ${f.uscite.length > 1 ? `<label class="fld in"><small>Nome del canale</small><input data-shu="${i}" value="${esc(u.nome)}" placeholder="Es. Luce scala" maxlength="40"></label>` : ''}
+      <div class="seg">${[['luce', 'Luce'], ['presa', 'Presa']].map(([k, l]) => `<button class="${u.tipo === k ? 'on' : ''}" data-a="csUTipo" data-i="${i}" data-v="${k}">${icTipo(k)}${l}</button>`).join('')}</div>
+      <div class="row0"><div><b>Non spegnere mai</b><span>«Spegni tutto» la lascia com'è (frigo, router…)</span></div><button class="sw ${u.maiSpegnere ? 'on' : ''}" data-a="csUMai" data-i="${i}" role="switch" aria-checked="${u.maiSpegnere}" aria-label="Non spegnere mai"></button></div></div>`).join('');
+    return `${testaFoglio(d.nome || 'Nuovo dispositivo')}<div class="cs">
+    <p>${esc(d.modello)}${d.soloCloud ? ' · solo cloud' : d.ip ? ' · ' + esc(d.ip) : ''}${d.fw ? ' · firmware ' + esc(d.fw) : ''}</p>
+    ${d.assente ? `<div class="panel"><div class="st bad"><span class="ic">${I(IC.warn)}</span><div><b>Non trovato nell'ultima ricerca</b><span>Se l'hai tolto, eliminalo. Se è solo spento, ricompare alla prossima ricerca.</span></div></div><button class="cta d" data-a="csElimina" data-id="${esc(d.id)}">${I(IC.trash)}Elimina</button></div>` : ''}
+    <label class="fld"><small>Nome</small><input data-m="sh.nome" value="${esc(f.nome)}" placeholder="${sens ? 'Es. Sensore soggiorno' : 'Es. Lampada studio'}" maxlength="40"></label>
+    <div class="lb">Stanza</div><div class="zs">${amb.map(([k, l]) => `<button class="${String(f.ambiente) === k ? 'on' : ''}" data-a="csAmb" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    ${uscite}
+    ${!sens && !d.assente ? `<button class="cta g" data-a="csIdent" data-id="${esc(d.id)}">${I(IC.tCasa)}Identifica</button><p class="note">${acceso ? 'Adesso è acceso: si spegne per 3 secondi e poi si riaccende.' : 'Si accende per 3 secondi, così capisci qual è.'}</p>` : ''}
+    <button class="cta" data-a="csSalva">Salva</button></div></div>`;
+  }
+  return '';
+}
+
+// ---- Sistema → Integrazione Shelly (solo PIN principale): attiva/spegni, chiave del cloud (mai mostrata dopo il salvataggio)
+function vShi() {
+  if (!CASA) return tit('Integrazione Shelly') + '<div class="note">Caricamento…</div>';
+  const c = CASA.cloud, f = S.ck || (S.ck = { chiave: '', server: '', cambia: false, invio: false });
+  const valida = c.configurato && c.esito === 'valida' && !f.cambia;
+  const modulo = `<label class="fld"><small>Chiave di autorizzazione cloud</small><input data-m="ck.chiave" value="${esc(f.chiave)}" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="Incolla la chiave"></label>
+    <label class="fld"><small>Server</small><input data-m="ck.server" value="${esc(f.server)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="shelly-00-eu.shelly.cloud"></label>
+    <p class="note" style="margin-bottom:10px">Nell'app Shelly: Impostazioni utente → Chiave di autorizzazione cloud. Copia la chiave e l'indirizzo del server che c'è sopra.</p>
+    <button class="cta${f.invio ? ' off' : ''}" data-a="csCloud">${f.invio ? 'Verifica in corso…' : 'Verifica e salva'}</button>${c.configurato ? '<button class="cta g" data-a="csCambia">Annulla</button>' : ''}`;
+  const stato = valida ? `<div class="st0 via"><span class="ic okc">${I(IC.check)}</span><div><b>Chiave valida</b><span>Verificata ${quando(c.verificata_il)} · termina con …${esc(c.finale)} · ${esc(c.server)}</span></div></div>
+      <div class="dub"><button class="cta g${f.invio ? ' off' : ''}" data-a="csVerifica">${f.invio ? 'Verifica…' : 'Verifica di nuovo'}</button><button class="cta g" data-a="csCambia">Cambia chiave</button></div>`
+    : c.configurato && c.esito === 'rifiutata' && !f.cambia ? `<div class="st0 via"><span class="ic dg">${I(IC.warn)}</span><div><b>Chiave rifiutata</b><span>Il cloud Shelly non la accetta più (forse è stata rigenerata). I sensori non si aggiornano e i comandi non passano dal cloud.</span></div></div><button class="cta" data-a="csCambia">Inserisci la chiave nuova</button>`
+    : modulo;
+  return `<div class="cs">${tit('Integrazione Shelly')}
+  <div class="panel"><div class="row0"><div><b>Integrazione Shelly</b><span>${CASA.attiva ? 'Attiva: Casa compare nel menu' : 'Spenta: Casa non compare nel menu'}</span></div><button class="sw ${CASA.attiva ? 'on' : ''}" data-a="csAttiva" role="switch" aria-checked="${CASA.attiva}" aria-label="Integrazione Shelly"></button></div></div>
+  <div class="lb">Cloud Shelly</div><div class="panel">${stato}</div>
+  <p class="note">I comandi vanno prima in rete locale; il cloud serve per i sensori a batteria e quando un dispositivo in rete locale non risponde. La chiave resta sul server dell'app e non viene più mostrata.</p></div>`;
+}
+
+// ---- azioni
+async function csComando(k, on, minuti) {
+  const u = csUscita(k); if (!u || CS_PEND.has(k)) return;
+  CS_PEND.add(k); rerender();
+  try {
+    const r = await api('/api/casa/comando', 'POST', { id: u.id, canale: u.canale, on, ...(minuti ? { minuti } : {}) });
+    if (minuti) toast(`${u.nome}: accesa per ${minuti < 60 ? minuti + ' minuti' : minuti / 60 + (minuti === 60 ? ' ora' : ' ore')}`, 'ok', r.via === 'cloud' ? 'Comando passato dal cloud' : '');
+    else if (r.via === 'cloud') toast(`${u.nome} ${on ? 'accesa' : 'spenta'}`, 'ok', 'Comando passato dal cloud: in rete locale non risponde');
+  } catch (e) { toast(e.message, 'err'); }
+  CS_PEND.delete(k); await caricaCasa();
+}
+Object.assign(ACT, {
+  csVai(d) { SUB = { k: 'csl', t: d.t, da: null }; scrollTo(0, 0); render(); },
+  csApri(d) { SUB = { k: 'csd', chiave: d.k, da: SUB }; scrollTo(0, 0); render(); },
+  csSens(d) { SUB = { k: 'css', id: d.id, da: SUB }; scrollTo(0, 0); caricaSensore(d.id); render(); },
+  csConf() { TAB = 'ambienti'; SUB = { k: 'shl', da: null }; scrollTo(0, 0); caricaCasa(); render(); },
+  csTg(d) { const u = csUscita(d.k); if (u) return csComando(d.k, !u.on); },
+  csPer(d) { return csComando(d.k, true, Number(d.v)); },
+  async csTutte(d) {
+    const on = d.v === '1', l = CASA.uscite.filter(u => u.tipo === d.t && (on ? !u.on && u.raggiungibile !== false : u.on && !u.maiSpegnere));
+    if (!l.length) return;
+    if (on) { await Promise.all(l.map(u => csComando(u.chiave, true))); return; }
+    l.forEach(u => CS_PEND.add(u.chiave)); rerender();
+    try { const r = await api('/api/casa/spegni-tutto', 'POST', { chiavi: l.map(u => u.chiave) }); const ko = r.esiti.filter(e => e.esito !== 'spento').length;
+      if (ko) toast(`${ko} non ${ko === 1 ? 'ha' : 'hanno'} ricevuto il comando`, 'err', 'Le trovi in Casa → Da controllare'); } catch (e) { toast(e.message, 'err'); }
+    l.forEach(u => CS_PEND.delete(u.chiave)); caricaCasa();
+  },
+  async csRiprova(d) {
+    CS_PEND.add(d.k); rerender();
+    try { await api('/api/casa/riprova', 'POST', { chiave: d.k }); } catch (e) { toast(e.message, 'err'); }
+    CS_PEND.delete(d.k); caricaCasa();
+  },
+  csSpegni() { SHEET = { k: 'csSpegni' }; render(); },
+  async csSpegniVai(d) {
+    const S0 = SHEET; if (!S0 || S0.invio) return;
+    const chiavi = d.v === 'ko' ? S0.esiti.filter(e => e.esito === 'non arrivato').map(e => e.chiave) : null;
+    S0.invio = true; S0.esiti = null; render();
+    try { const r = await api('/api/casa/spegni-tutto', 'POST', chiavi ? { chiavi } : {}); if (SHEET === S0) { S0.esiti = r.esiti; S0.invio = false; } }
+    catch (e) { toast(e.message, 'err'); if (SHEET === S0) SHEET = null; }
+    await caricaCasa(); render();
+  },
+  csConfDisp(d) { if (!CASA) return; apriConfDisp(d.id); },
+  csAmb(d) { S.sh.ambiente = d.v; render(); },
+  csUTipo(d) { S.sh.uscite[d.i].tipo = d.v; render(); },
+  csUMai(d) { const u = S.sh.uscite[d.i]; u.maiSpegnere = !u.maiSpegnere; render(); },
+  async csSalva() {
+    const f = S.sh;
+    try { CASA = await api('/api/casa/dispositivi/' + encodeURIComponent(f.id), 'PUT', { nome: f.nome, ambiente: f.ambiente || null, uscite: f.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: u.maiSpegnere })) });
+      SHEET = null; toast('Dispositivo salvato', 'ok', 'Lo trovi in Casa'); } catch (e) { toast(e.message, 'err'); }
+    render();
+  },
+  async csIdent(d) {
+    try { const r = await api('/api/casa/dispositivi/' + encodeURIComponent(d.id) + '/identifica', 'POST', { canale: S.sh?.uscite?.[0]?.canale ?? 0 });
+      toast(r.eraAcceso ? 'Guarda quale si spegne' : 'Guarda quale si accende', 'ok', `Per 3 secondi, poi torna com'era${r.via === 'cloud' ? ' · dal cloud' : ''}`); } catch (e) { toast(e.message, 'err'); }
+  },
+  csElimina(d) {
+    const x = csDisp(d.id);
+    conferma(`«${x?.nome || x?.modello || 'Dispositivo'}» sparisce da Casa e dall'elenco. Se ricompare in rete, la prossima ricerca lo ritrova da configurare.`, async () => {
+      try { await api('/api/casa/dispositivi/' + encodeURIComponent(d.id), 'DELETE'); SHEET = null; toast('Dispositivo eliminato'); } catch (e) { toast(e.message, 'err'); }
+      caricaCasa();
+    }, { titolo: 'Eliminare il dispositivo?', ok: 'Elimina', pericolo: true });
+  },
+  async csCerca() {
+    try { await api('/api/casa/ricerca', 'POST'); } catch (e) { return toast(e.message, 'err'); }
+    caricaCasa();
+  },
+  async csAttiva() {
+    try { await api('/api/casa/integrazione', 'PUT', { attiva: !CASA.attiva }); const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; } catch (e) { toast(e.message, 'err'); }
+    caricaCasa();
+  },
+  csCambia() { S.ck = { chiave: '', server: S.ck?.server || CASA.cloud.server || '', cambia: !S.ck?.cambia && CASA.cloud.configurato, invio: false }; render(); },
+  async csCloud() {
+    const f = S.ck; if (f.invio) return;
+    if (!f.chiave.trim() || !f.server.trim()) return toast('Servono la chiave e il server', 'warn', 'Li trovi nell\'app Shelly, in Impostazioni utente');
+    f.invio = true; render();
+    try { CASA.cloud = await api('/api/casa/cloud', 'POST', { chiave: f.chiave, server: f.server }); S.ck = null; toast('Chiave valida e salvata'); }
+    catch (e) { f.invio = false; toast(e.message, 'err'); }
+    caricaCasa();
+  },
+  async csVerifica() {
+    const f = S.ck; f.invio = true; render();
+    try { CASA.cloud = await api('/api/casa/cloud/verifica', 'POST'); toast(CASA.cloud.esito === 'valida' ? 'Chiave valida' : 'Chiave rifiutata', CASA.cloud.esito === 'valida' ? 'ok' : 'err'); } catch (e) { toast(e.message, 'err'); }
+    f.invio = false; caricaCasa();
+  },
+});
+document.addEventListener('input', (e) => { const i = e.target.dataset.shu; if (i != null && S.sh) S.sh.uscite[i].nome = e.target.value; });
 
 // registro: carica le 30 voci successive quando si arriva in fondo alla finestra
 addEventListener('scroll', () => {

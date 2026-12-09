@@ -16,6 +16,7 @@ const clock = require('./clock');
 const impostazioni = require('./impostazioni');
 const nomi = require('./engine/nomi');
 const accesso = require('./accesso');
+const casa = require('./casa');
 const VERSIONE_APP = require('../package.json').version;
 const { dispositivo, cookie } = require('./engine/pin');
 const { HTTP, nonValido, nonTrovato, conflitto, vietato } = require('./errori');
@@ -71,6 +72,7 @@ const limitiApp = () => ({ setpoint: { ...limitiDa(units.unita.map(u => u.id)), 
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
+  integrazioni: { shelly: casa.attiva() },
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore` e ultimi avvisi/errori del registro,
 // sempre con lo storico della connessione (barra anche in «Impianto e sistema»), per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
@@ -144,6 +146,20 @@ app.delete('/api/ambienti/:id', wrap((req, res) => { if (!repoAmbienti.trova(req
 const situazione = (extra = {}) => ({ ...runner.situazione(), ...extra });
 const dopoSpegni = (spegni) => { if (spegni) poller.leggi(false).catch(() => {}); };
 const siNo = (v) => v === undefined ? undefined : v === true || v === 1 || v === '1' || v === 'true';
+// ---- Casa (Shelly, src/casa.js). Integrazione e chiave del cloud: solo PIN principale; la chiave non torna mai indietro.
+app.get('/api/casa', (req, res) => res.json(casa.quadro()));
+app.put('/api/casa/integrazione', soloPrincipale, wrap((req, res) => res.json(casa.imposta(req.body))));
+app.post('/api/casa/cloud', soloPrincipale, wrap(async (req, res) => res.json(await casa.salvaCloud(req.body))));
+app.post('/api/casa/cloud/verifica', soloPrincipale, wrap(async (req, res) => res.json(await casa.verificaCloud())));
+app.post('/api/casa/ricerca', wrap((req, res) => res.json(casa.cerca())));
+app.put('/api/casa/dispositivi/:id', wrap((req, res) => { casa.salva(req.params.id, req.body); res.json(casa.quadro()); }));
+app.delete('/api/casa/dispositivi/:id', wrap((req, res) => { casa.elimina(req.params.id); res.json({ ok: true }); }));
+app.post('/api/casa/dispositivi/:id/identifica', wrap(async (req, res) => res.json(await casa.identifica(req.params.id, req.body))));
+app.post('/api/casa/comando', wrap(async (req, res) => res.json(await casa.comando(req.body))));
+app.post('/api/casa/riprova', wrap(async (req, res) => res.json(await casa.riprova(req.body?.chiave))));
+app.post('/api/casa/spegni-tutto', wrap(async (req, res) => res.json(await casa.spegniTutto(req.body))));
+app.get('/api/casa/sensori/:id', wrap(async (req, res) => res.json(await casa.sensore(req.params.id))));
+
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
 app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, limitiDa)) })));   // solo «Salva»: lo scenario nasce senza giorni
 app.put('/api/scenari/:id', wrap(async (req, res) => {
@@ -230,7 +246,7 @@ app.use((err, req, res, next) => {
 
 // Potatura di registro e letture storiche (ultimi 3 mesi), sessioni scadute e tentativi vecchi: all'avvio e ogni 6 ore.
 const potatura = () => {
-  const n = pota(); if (n.log || n.letture) console.log(`[pulizia] tolte ${n.log} voci di registro e ${n.letture} letture oltre i 3 mesi`);
+  const n = pota(); if (n.log || n.letture || n.consumi) console.log(`[pulizia] tolte ${n.log} voci di registro, ${n.letture} letture e ${n.consumi} consumi oltre i 3 mesi`);
   const a = accesso.pota(); if (a.sessioni) console.log(`[pulizia] tolte ${a.sessioni} sessioni scadute`);
 };
 // Copia giornaliera del database (data/backup/, ultime 7). Un errore finisce nel registro, non ferma il server.
@@ -255,6 +271,7 @@ function avviaServer() {
     addLog('avvio', `arresto dell'app (${segnale})`);
     server.close();
     await Promise.race([runner.fermaTimer(), new Promise(r => setTimeout(r, 5000).unref())]);
+    casa.ferma();
     try { bac.chiudi(); } catch { /* già chiuso */ }
     try { db.close(); } catch { /* già chiuso */ }
     process.exit(0);

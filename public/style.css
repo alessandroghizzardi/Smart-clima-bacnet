@@ -572,3 +572,50 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
   #toast{left:auto;right:20px;top:16px;width:420px;max-width:calc(100vw - 40px);border-radius:20px;padding:14px 16px 18px;transform:translateY(calc(-100% - 24px))}
   .pin{max-width:390px}
 }
+/* ===== Casa (Shelly, v3.1): tutto sotto .cs, solo grafite (niente colori caldi o freddi). Il verde resta solo per «collegato» e «spento con successo». */
+.cs{--g1:var(--ac);--g2:var(--ac2)}
+.cs .top{display:flex;align-items:center;gap:8px;margin:0 4px 4px;font-size:12px;color:var(--muted);font-weight:600}.cs .top i{width:7px;height:7px;border-radius:50%;background:var(--ok)}.cs .top i.w{background:var(--warn)}.cs .top span{margin-left:auto}
+.cs .k3{display:flex;gap:8px;margin-bottom:12px}.cs .kt{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px;box-shadow:var(--sh)}.cs .kt b{display:block;font-size:22px;letter-spacing:-.5px;line-height:28px;white-space:nowrap}.cs .kt b small{font-size:14px;color:var(--muted);font-weight:600}.cs .kt span{font-size:11.5px;color:var(--muted)}.cs .kt.w{border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.cs>.cta{margin:0 0 4px}
+.cs .cat{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line);margin-bottom:8px;min-height:80px;text-align:left;color:inherit;box-shadow:var(--sh)}
+.cs .ic{width:44px;height:44px;border-radius:14px;background:var(--card2);display:grid;place-items:center;flex:none;color:var(--text)}.cs .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.cs .cat.on .ic,.cs .row.on .ic{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
+.cs .g{flex:1;min-width:0}.cs .g b{display:block;font-size:15.5px;line-height:20px}.cs .g .s{display:block;font-size:12.5px;color:var(--muted);line-height:17px;margin-top:1px}
+.cs .v{text-align:right;flex:none}.cs .v b{display:block;font-size:20px;line-height:24px;letter-spacing:-.4px}.cs .v span{font-size:11.5px;color:var(--muted)}
+.cs .row{padding:8px 8px 8px 12px;min-height:68px;border-radius:20px;width:100%;text-align:left;color:inherit}.cs .row.on{border-color:color-mix(in srgb,var(--g1) 55%,transparent);background:linear-gradient(120deg,color-mix(in srgb,var(--g1) 20%,var(--card)),var(--card) 65%)}.cs .row.off{border-style:dashed;opacity:.8}
+.cs .rv{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;color:inherit;min-height:48px}
+.cs .pb{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--card2);color:var(--muted)}.cs .pb.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
+.cs .pb svg,.cs .bigpw svg,.cs .res svg,.cs .ed svg,.cs .rm svg,.cs .an svg,.cs .sen svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.cs .pb svg{width:22px;height:22px}
+.cs .pe{opacity:.55;animation:cspe 1s ease-in-out infinite alternate}@keyframes cspe{to{opacity:.25}}
+.cs .dub{display:flex;gap:8px;margin-bottom:4px}.cs .dub .cta{margin:0;flex:1}
+.cs .mini{min-height:36px;padding:0 14px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700;flex:none;color:var(--text)}
+.cs .dsp{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:14px 0 6px}.cs .dsp b{font-size:17px;margin-top:14px}.cs .dsp span{font-size:13px;color:var(--muted)}
+.cs .bigpw{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--muted);box-shadow:var(--sh)}.cs .bigpw svg{width:44px;height:44px}
+.cs .bigpw.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT);border:0;box-shadow:0 0 0 9px color-mix(in srgb,var(--g1) 22%,transparent),0 10px 28px color-mix(in srgb,var(--g2) 45%,transparent)}
+.cs .chs{display:flex;gap:8px}.cs .chs button{flex:1;min-height:48px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--text)}.cs .chs button.dis{opacity:.45}
+.cs .wh .an{width:44px;height:44px;display:grid;place-items:center;margin-left:auto;color:var(--muted)}.cs .wh .an svg{width:22px;height:22px}
+.cs .st0{display:flex;gap:12px;align-items:flex-start}.cs .st0 b{display:block;font-size:15px}.cs .st0 span{display:block;font-size:12.5px;color:var(--muted);line-height:1.4;margin-top:2px}.cs .st0 .ic{width:38px;height:38px;border-radius:12px}.cs .st0 .ic.okc{color:var(--ok)}.cs .st0 .ic.dg{color:var(--bad)}
+.cs .panel .dub{margin:12px 0 0}.cs .panel>.cta{margin-top:12px}
+.cs .row0{display:flex;align-items:center;gap:12px;justify-content:space-between}.cs .row0 b{display:block;font-size:15px}.cs .row0 span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}.cs .panel .seg+.row0{margin-top:14px}
+.cs .sw.on{background:linear-gradient(135deg,var(--g1),var(--g2))}
+.cs .sen{text-align:center;margin:10px 0 14px}.cs .sen .tv{font-size:64px;font-weight:700;letter-spacing:-2.5px;line-height:68px}.cs .sen .tv small{font-size:24px;color:var(--muted);letter-spacing:-.5px;margin-left:2px}
+.cs .sen .ts{display:flex;gap:6px;justify-content:center;align-items:center;font-size:15px;font-weight:600;margin-top:4px}.cs .sen .ts svg{width:16px;height:16px;color:var(--muted)}.cs .sen .tm{font-size:12.5px;color:var(--muted);margin-top:6px}.cs .sen.old .tv{color:var(--muted)}.cs .sen .tm b{color:var(--text)}
+.cs .gp{padding:12px 10px 8px}.cs svg.g24,.cs svg.g7{display:block;width:100%;height:auto}
+.cs .g24 polyline{fill:none;stroke:var(--gl);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}.cs .g24 circle{fill:var(--gl)}.cs .g24 .gr line{stroke:var(--line);stroke-width:1}.cs .g24 text,.cs .g7 text{fill:var(--muted);font-size:10.5px;font-weight:600}
+.cs .g7 rect{fill:color-mix(in srgb,var(--gl) 55%,var(--card2))}.cs .g7 text{text-anchor:middle}.cs .g7 text.mx{fill:var(--text)}.cs .g7 text.gg{font-size:11px}
+.cs .cap2{font-size:13px;color:var(--muted);line-height:18px;margin:2px 4px 14px}
+.cs .bar{height:6px;margin-top:10px}.cs .bar i{background:var(--gl);transition:width .4s}
+.cs .lst{padding:2px 12px}
+.cs .cr{display:flex;align-items:center;gap:10px;min-height:68px;padding:6px 0}.cs .cr+.cr{border-top:1px solid var(--line)}
+.cs .cr.nn b{color:var(--muted);font-weight:500;font-style:italic}.cs .cr.nn .ic{background:transparent;outline:2px dashed var(--muted);outline-offset:-2px}.cs .cr.off .rv{opacity:.55}
+.cs .ed{width:36px;height:40px;display:grid;place-items:center;color:var(--muted);flex:none}.cs .ed svg{width:18px;height:18px}
+.cs .rm{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--bad);border:1.5px solid color-mix(in srgb,var(--bad) 50%,transparent);flex:none}.cs .rm svg{width:18px;height:18px}
+.cs .zs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.cs .zs button{min-height:40px;padding:0 14px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700;color:var(--muted)}.cs .zs button.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
+.cs .seg button{display:flex;align-items:center;justify-content:center;gap:6px}.cs .seg button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.cs .fld.in{background:var(--bg);margin-bottom:12px}
+.cs .res{margin-left:auto;font-size:12px;font-weight:700;display:inline-flex;gap:4px;align-items:center;flex:none}.cs .res svg{width:14px;height:14px}.cs .res.k{color:var(--ok)}.cs .res.b{color:var(--bad)}.cs .res.m{color:var(--muted)}
+.sheet .cs .cta.g{background:var(--card2);color:var(--text)}.sheet .cs .panel{background:var(--bg);box-shadow:none}.sheet .cs .panel.ls .li{padding:10px 12px}
+.cs svg text{stroke:none}.cs .g7 rect,.cs .g24 circle{stroke:none}
+.cs .row.on{background:linear-gradient(120deg,color-mix(in srgb,var(--g1) 10%,var(--card)),var(--card) 65%)}
+.cs .seg button.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
+.cs .fld input::placeholder{color:var(--muted);font-weight:500}

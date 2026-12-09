@@ -83,3 +83,14 @@ test('migrazione 3 senza run attiva: calendario vuoto', () => {
   assert.equal(d.prepare('SELECT COUNT(*) n FROM calendario').get().n, 0);
   assert.equal(d.prepare("SELECT COUNT(*) n FROM kv").get().n, 0);
 });
+
+test('migrazione 4 (Casa): tabelle Shelly, uscite che spariscono col dispositivo', () => {
+  const d = new DatabaseSync(':memory:'); d.exec('PRAGMA foreign_keys = ON');
+  MIGRAZIONI[3](d);
+  d.prepare("INSERT INTO shelly (id, modello, tipo, trovato_il, visto_il) VALUES ('a', 'Plus 2PM', 'luce', 1, 1)").run();
+  d.prepare("INSERT INTO shelly_uscite (dispositivo_id, canale, tipo) VALUES ('a', 0, 'luce'), ('a', 1, 'luce')").run();
+  assert.throws(() => d.prepare("INSERT INTO shelly (id, modello, tipo, trovato_il, visto_il) VALUES ('b', 'x', 'frigo', 1, 1)").run(), /CHECK/);
+  d.prepare("DELETE FROM shelly WHERE id = 'a'").run();
+  assert.equal(d.prepare('SELECT COUNT(*) n FROM shelly_uscite').get().n, 0);
+  assert.equal(d.prepare('SELECT COUNT(*) n FROM shelly_consumi').get().n, 0);
+});

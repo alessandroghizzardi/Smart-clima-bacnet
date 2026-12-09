@@ -94,6 +94,17 @@ const MIGRAZIONI = [
     d.prepare("DELETE FROM kv WHERE k = 'run' OR k LIKE 'auto:%'").run();
     d.prepare("UPDATE scenari SET giorni = '[]'").run();
   },
+  // 4 · Casa (Shelly): dispositivi trovati dalla ricerca, le loro uscite (nome, luce o presa, «non spegnere mai»)
+  //     e il contatore di energia a inizio e fine giorno per il consumo di oggi. La chiave del cloud sta in kv.
+  (d) => d.exec(`
+    CREATE TABLE shelly (id TEXT PRIMARY KEY, modello TEXT NOT NULL, tipo TEXT NOT NULL CHECK (tipo IN ('presa','luce','temperatura')),
+      ip TEXT, mac TEXT, fw TEXT, solo_cloud INTEGER NOT NULL DEFAULT 0, nome TEXT, ambiente_id INTEGER,
+      trovato_il INTEGER NOT NULL, visto_il INTEGER NOT NULL);
+    CREATE TABLE shelly_uscite (dispositivo_id TEXT NOT NULL REFERENCES shelly(id) ON DELETE CASCADE, canale INTEGER NOT NULL,
+      nome TEXT, tipo TEXT NOT NULL CHECK (tipo IN ('presa','luce')), mai_spegnere INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (dispositivo_id, canale));
+    CREATE TABLE shelly_consumi (dispositivo_id TEXT NOT NULL, canale INTEGER NOT NULL, giorno TEXT NOT NULL,
+      wh_inizio REAL NOT NULL, wh_ultimo REAL NOT NULL, PRIMARY KEY (dispositivo_id, canale, giorno));
+  `),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;
@@ -122,6 +133,7 @@ const q = {
   kvSet: db.prepare('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v'),
   potaLog: db.prepare('DELETE FROM log WHERE ts < ?'),
   potaLetture: db.prepare('DELETE FROM readings WHERE ts < ?'),
+  potaConsumi: db.prepare('DELETE FROM shelly_consumi WHERE giorno < ?'),
 };
 const addLog = (tipo, testo) => { q.log.run(Date.now(), tipo, testo); console.log(`[${tipo}] ${testo}`); };
 const kvGet = (k) => { const r = q.kvGet.get(k); return r ? JSON.parse(r.v) : null; };
@@ -131,7 +143,8 @@ const kvSet = (k, v) => q.kvSet.run(k, JSON.stringify(v));
 const CONSERVA_GIORNI = 90;
 const pota = (ora = Date.now()) => {
   const limite = ora - CONSERVA_GIORNI * 86400e3;
-  return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes) };
+  const giorno = new Date(limite).toLocaleDateString('sv-SE', { timeZone: cfg.timezone });
+  return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes), consumi: Number(q.potaConsumi.run(giorno).changes) };
 };
 
 module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI, migra, MIGRAZIONI, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI };

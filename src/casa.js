@@ -8,7 +8,7 @@ const C = require('./engine/casa');
 const { nonValido, nonTrovato, conflitto, impianto } = require('./errori');
 
 const OGNI_USCITE = 30e3, OGNI_SENSORI = 5 * 60e3, SENSORE_CACHE = 10 * 60e3;
-const K = { attiva: 'shelly.attiva', cloud: 'shelly.cloud', ricerca: 'shelly.ricerca' };
+const K = { attiva: 'shelly.attiva', cloud: 'shelly.cloud', ricerca: 'shelly.ricerca', esterno: 'shelly.esterno' };
 
 const q = {
   tutti: db.prepare('SELECT * FROM shelly ORDER BY trovato_il, id'),
@@ -97,7 +97,7 @@ function quadro() {
     attiva: attiva(), aggiornato,
     cloud: c ? { configurato: true, server: c.server, finale: c.chiave.slice(-4), verificata_il: c.verificata_il, esito: c.esito } : { configurato: false },
     ricerca: { ...(r || {}), in_corso: !!ricerca },
-    ambienti, uscite: usc, sensori: sens, daControllare: C.daControllare(usc, sens), riepilogo: C.riepilogo(usc, sens),
+    esterno: C.esterno(sens, kvGet(K.esterno)), ambienti, uscite: usc, sensori: sens, daControllare: C.daControllare(usc, sens), riepilogo: C.riepilogo(usc, sens),
     dispositivi: disp.map(d => ({ id: d.id, modello: d.modello, tipo: d.tipo, ip: d.ip, mac: d.mac, fw: d.fw, soloCloud: d.solo_cloud, nome: d.nome,
       ambiente_id: d.ambiente_id == null ? null : String(d.ambiente_id), visto_il: d.visto_il, assente: d.assente,
       uscite: d.uscite.map(u => ({ canale: u.canale, nome: u.nome, tipo: u.tipo, maiSpegnere: !!u.mai_spegnere })), stato: stati[d.id] || null })),
@@ -225,6 +225,15 @@ async function sensore(id) {
   } catch { throw impianto('Il cloud Shelly non risponde: lo storico del sensore non è disponibile adesso. Riprova tra poco'); }
 }
 
+// ---- sensore esterno, mostrato nel grafico della Home: scelto in Sistema (null = nessuno)
+function impostaEsterno(body) {
+  const id = body?.id;
+  if (id !== null && (typeof id !== 'string' || trova(id).tipo !== 'temperatura')) throw nonValido('Scegli uno dei sensori di temperatura');
+  kvSet(K.esterno, { id });
+  addLog('impostazioni', id ? `Casa: sensore esterno «${trova(id).nome || id}»` : 'Casa: nessun sensore esterno in Home');
+  return { esterno: quadro().esterno };
+}
+
 // ---- integrazione: attiva/spenta e chiave del cloud (mai restituita)
 function imposta(body) {
   if (typeof body?.attiva !== 'boolean') throw nonValido('Valore non valido: ricarica la pagina e riprova');
@@ -255,4 +264,4 @@ async function verificaCloud() {
 }
 
 if (attiva()) setImmediate(avvia);
-module.exports = { quadro, cerca, salva, elimina, comando, riprova, spegniTutto, identifica, sensore, imposta, salvaCloud, verificaCloud, avvia, ferma, attiva };
+module.exports = { quadro, cerca, salva, elimina, comando, riprova, spegniTutto, identifica, sensore, imposta, impostaEsterno, salvaCloud, verificaCloud, avvia, ferma, attiva };

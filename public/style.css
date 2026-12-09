@@ -619,3 +619,12 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .cs .row.on{background:linear-gradient(120deg,color-mix(in srgb,var(--g1) 10%,var(--card)),var(--card) 65%)}
 .cs .seg button.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
 .cs .fld input::placeholder{color:var(--muted);font-weight:500}
+.gc .ge{text-align:right}.gc .ge .v{font-size:24px;letter-spacing:-.6px;line-height:28px;color:var(--muted)}.gc .ge .v small{font-size:13px}
+.lgh i.e{border-top:2px dashed var(--muted)}
+.cs .ht{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cs .ctl{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px;aspect-ratio:3/2;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.cs .ctl.on{background:linear-gradient(120deg,color-mix(in srgb,var(--g1) 10%,var(--card)),var(--card) 65%);border-color:color-mix(in srgb,var(--g1) 40%,transparent)}
+.cs .ctl.on .ic{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--acT)}
+.cs .ctl .tt{display:flex;justify-content:space-between;align-items:center}.cs .ctl .pb{width:40px;height:40px}.cs .ctl .pb svg{width:18px;height:18px}
+.cs .ctl a{cursor:pointer;min-width:0;color:inherit}.cs .ctl b,.cs .ctl span:not(.ic){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cs .ctl b{font-size:14.5px}.cs .ctl a span{font-size:12px;color:var(--muted);margin-top:2px}
+@media (min-width:600px){.cs .ht{grid-template-columns:repeat(3,1fr)}}

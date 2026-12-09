@@ -51,6 +51,13 @@ function daControllare(usc, sens) {
   return out;
 }
 
+// Sensore esterno per la Home: quello scelto (se esiste ancora), altrimenti uno con «estern» nel nome o nella stanza,
+// altrimenti l'unico sensore. `scelta` = { id } salvato in Sistema; { id: null } vuol dire «nessuno».
+function esterno(sens, scelta) {
+  if (scelta && 'id' in scelta) return sens.some(x => x.id === scelta.id) ? scelta.id : null;
+  const e = sens.find(x => /estern/i.test(`${x.nome} ${x.stanza || ''}`));
+  return e ? e.id : sens.length === 1 ? sens[0].id : null;
+}
 function riepilogo(usc, sens) {
   const accese = usc.filter(u => u.on);
   return { accesi: accese.length, watt: Math.round(accese.reduce((a, u) => a + (u.watt || 0), 0)), daControllare: daControllare(usc, sens).length,
@@ -109,4 +116,4 @@ function validaCloud(b) {
   return { chiave, server };
 }
 
-module.exports = { uscite, sensori, daControllare, riepilogo, pianoSpegni, kwhOggi, validaDispositivo, validaComando, validaCloud, DURATE, DATO_VECCHIO_MS };
+module.exports = { uscite, sensori, esterno, daControllare, riepilogo, pianoSpegni, kwhOggi, validaDispositivo, validaComando, validaCloud, DURATE, DATO_VECCHIO_MS };

@@ -151,6 +151,7 @@ app.get('/api/casa', (req, res) => res.json(casa.quadro()));
 app.put('/api/casa/integrazione', soloPrincipale, wrap((req, res) => res.json(casa.imposta(req.body))));
 app.post('/api/casa/cloud', soloPrincipale, wrap(async (req, res) => res.json(await casa.salvaCloud(req.body))));
 app.post('/api/casa/cloud/verifica', soloPrincipale, wrap(async (req, res) => res.json(await casa.verificaCloud())));
+app.put('/api/casa/esterno', soloPrincipale, wrap((req, res) => res.json(casa.impostaEsterno(req.body))));
 app.post('/api/casa/ricerca', wrap((req, res) => res.json(casa.cerca())));
 app.put('/api/casa/dispositivi/:id', wrap((req, res) => { casa.salva(req.params.id, req.body); res.json(casa.quadro()); }));
 app.delete('/api/casa/dispositivi/:id', wrap((req, res) => { casa.elimina(req.params.id); res.json({ ok: true }); }));

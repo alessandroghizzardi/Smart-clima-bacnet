@@ -73,3 +73,14 @@ test('il lettore della centrale non contiene comandi', () => {
     assert.doesNotMatch(s, /\.(arm|disarm|set_output|bypass\w*|send_command|remote_command)\s*\(/, f);
   }
 });
+
+test('leggi.py: i problemi diventano testi in italiano, non lo stato grezzo «trouble»', () => {
+  const { execFileSync } = require('child_process');
+  const dir = path.join(__dirname, '..', 'allarme');
+  const py = 'import importlib.util,json,sys;sys.dont_write_bytecode=True;sys.path.insert(0,".");'
+    + 's=importlib.util.spec_from_file_location("l","leggi.py");m=importlib.util.module_from_spec(s);s.loader.exec_module(m);'
+    + 'print(json.dumps(m.problemi({(0xF2,0x22,0):"trouble",(0x01,0x03,5):"memory",(0x99,0x77,0):"trouble"})))';
+  let out;
+  try { out = execFileSync('python3', ['-I', '-B', '-c', py], { cwd: dir, encoding: 'utf8' }); } catch (e) { if (e.code === 'ENOENT') return; throw e; }   // solo senza python3 il test non si applica
+  assert.deepEqual(JSON.parse(out), ['Comunicatore IP: Guasto comunicazioni', 'Dispositivo 0x99: Guasto 0x77', 'Dispositivo di zona 5: Batteria dispositivo scarica (in memoria)']);
+});

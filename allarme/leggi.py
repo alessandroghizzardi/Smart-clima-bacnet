@@ -19,11 +19,17 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from itv2.client import AbsolutaClient, AuthenticationFailed, HandshakeFailed, TcpConnectFailed  # noqa: E402
+from itv2.troubles import describe_trouble  # noqa: E402
 
 logging.disable(logging.CRITICAL)   # la libreria non deve scrivere su stdout/stderr (e mai il PIN)
 
 SETTORE = ("armed", "stay", "away", "night", "exit_delay", "entry_delay", "ready", "alarm", "alarm_in_memory", "troubles", "bypassed_zones", "fire_alarm")
 ZONA = ("open", "tamper", "fault", "low_battery", "alarm", "alarm_in_memory", "bypassed")
+
+
+def problemi(attivi):
+    """{(dispositivo, guasto, numero): "trouble"|"memory"} -> testi in italiano, es. «Comunicatore IP: Guasto comunicazioni»."""
+    return sorted({describe_trouble(d, t, n, True) + (" (in memoria)" if v == "memory" else "") for (d, t, n), v in attivi.items()})
 
 
 def flags(s, nomi):
@@ -41,7 +47,7 @@ async def leggi(r):
             "settori": {str(p): flags(s, SETTORE) for p, s in c.partitions.items()},
             "zone": {str(z): flags(s, ZONA) for z, s in c.zones.items() if z not in c.invalid_zones},
             "settori_zone": {str(p): sorted(z) for p, z in c.partition_zones.items()},
-            "problemi": sorted(set(str(v) for v in c.active_troubles.values())),
+            "problemi": problemi(c.active_troubles),
         }
         if r.get("nomi"):
             out["nomi"] = {"zone": {str(k): v for k, v in c.zone_labels.items() if v},

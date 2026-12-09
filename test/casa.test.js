@@ -78,3 +78,13 @@ test('stato Shelly: uscite, timer, sensori Gen1 e Gen2+, indirizzi da cercare', 
   assert.equal(ip.length, 254); assert.equal(ip[0], '192.0.2.1'); assert.equal(ip.at(-1), '192.0.2.254');
   assert.equal(reale._indirizzi('10.0.0.5/16').length, 1022);   // al massimo una /22
 });
+
+test('sensore esterno: scelta salvata, poi «estern» nel nome o nella stanza, poi l\'unico sensore', () => {
+  const a = { id: 'a', nome: 'Sensore soggiorno', stanza: 'Soggiorno' }, b = { id: 'b', nome: 'Giardino', stanza: 'Esterno' };
+  assert.equal(C.esterno([a], undefined), 'a');
+  assert.equal(C.esterno([a, b], undefined), 'b');
+  assert.equal(C.esterno([a, { ...b, stanza: null }], undefined), null);
+  assert.equal(C.esterno([a, b], { id: 'a' }), 'a');
+  assert.equal(C.esterno([a, b], { id: null }), null);
+  assert.equal(C.esterno([b], { id: 'sparito' }), null);
+});

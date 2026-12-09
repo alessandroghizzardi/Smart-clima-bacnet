@@ -264,7 +264,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
+function caricaTab() { if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
 function applicaRotta() {
   const [, a0, b, c] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -383,7 +383,17 @@ function vStato(scheda = '') {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro();
-  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}</div>`);
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${sezioneCasa()}</div>`);
+}
+// Casa in fondo alla Home: fino a 6 uscite (prima le accese) in riquadri 3:2, poi «Tutti i dispositivi».
+// L'allarme (v3.2) andrà sopra questi riquadri.
+function sezioneCasa() {
+  if (!integr().shelly || !CASA?.attiva || !CASA.uscite.length) return '';
+  const l = [...CASA.uscite].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)).slice(0, 6);
+  const t = (u) => `<div class="ctl${u.on ? ' on' : ''}"><div class="tt"><span class="ic">${icTipo(u.tipo)}</span><button class="pb${u.on ? ' on' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'} ${esc(u.nome)}">${I(IC.power)}</button></div>
+    <a data-a="csApri" data-k="${esc(u.chiave)}" role="button" tabindex="0"><b>${esc(u.nome)}</b><span>${csStato(u)}</span></a></div>`;
+  return `<div class="sh"><h2>Casa</h2></div><div class="cs"><div class="ht">${l.map(t).join('')}</div>
+    <button class="more" data-a="tab" data-t="casa">Tutti i dispositivi${CASA.uscite.length > l.length ? ` (${CASA.uscite.length})` : ''}</button></div>`;
 }
 // ===== HOME (v3): titolo, card del grafico a 24 ore, «Avvio manuale» a fisarmonica, riquadri ad anello.
 // Storico delle ultime 24 ore per la card: media interna per fascia di mezz'ora, ricaricata al più ogni 10 minuti.
@@ -415,16 +425,35 @@ function grafico24(avg) {
   const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (y) => Y1 - (y - lo) / (hi - lo) * (Y1 - Y0);
   const p = pts.map(([ts, y]) => [sx(ts), sy(y)]), d = curva(p), [ux, uy] = p[p.length - 1], mid = (lo + hi) / 2;
   const righe = [[Y0, hi], [(Y0 + Y1) / 2, mid], [Y1, lo]].map(([y, l]) => `<line x1="${X0}" x2="${X1}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 3.5}" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
-  const min = pts.reduce((m, x) => x[1] < m[1] ? x : m);
-  return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Temperatura interna nelle ultime 24 ore: da ${fmt(v[0])} a ${fmt(v[v.length - 1])} gradi, minimo ${fmt(min[1])} alle ${hm(min[0])}">
+  const min = pts.reduce((m, x) => x[1] < m[1] ? x : m), est = linEsterna(a, b, X0, X1, Y0, Y1);
+  return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Temperatura interna nelle ultime 24 ore: da ${fmt(v[0])} a ${fmt(v[v.length - 1])} gradi, minimo ${fmt(min[1])} alle ${hm(min[0])}${est.testo}">
     <defs><linearGradient id="g24f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".22"/><stop offset="1" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>
-    ${righe}${asseX}<path d="${d} L${ux.toFixed(1)},${Y1} L${p[0][0].toFixed(1)},${Y1} Z" fill="url(#g24f)"/>
+    ${righe}${asseX}${est.svg}<path d="${d} L${ux.toFixed(1)},${Y1} L${p[0][0].toFixed(1)},${Y1} Z" fill="url(#g24f)"/>
     <path d="${d}" fill="none" stroke="var(--gl)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
     <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
 }
-const cardGrafico = (avg) => `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">interna</span></div></div>
-  ${grafico24(avg)}<div class="lgh"><span><i></i>Interna</span><em>ultime 24 ore</em></div></div>`;
+// Sensore esterno (Casa): ultima misura e storico a 24 ore, se l'integrazione è attiva e un sensore è scelto in Sistema.
+const sensEsterno = () => CASA?.attiva && CASA.esterno ? CASA.sensori.find(x => x.id === CASA.esterno) || null : null;
+// Linea esterna tratteggiata con il suo asse a destra; si interrompe dove mancano misure.
+function linEsterna(a, b, X0, X1, Y0, Y1) {
+  const s = sensEsterno(), st = s && SENS[s.id]?.giorno, v = (st || []).filter(x => x.t >= a).map(x => [x.t, (x.min + x.max) / 2]);
+  if (s?.temp != null && s.misurato && s.misurato > (v[v.length - 1]?.[0] || 0)) v.push([Math.min(s.misurato, b), s.temp]);
+  if (v.length < 2) return { svg: '', testo: '' };
+  const y = v.map(x => x[1]); let lo = Math.floor(Math.min(...y)), hi = Math.ceil(Math.max(...y)); if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (t) => Y1 - (t - lo) / (hi - lo) * (Y1 - Y0);
+  const passo = Math.min(...v.slice(1).map((x, i) => x[0] - v[i][0])), seg = [[]];
+  v.forEach((x, i) => { if (i && x[0] - v[i - 1][0] > Math.max(passo * 1.6, 3600e3)) seg.push([]); seg[seg.length - 1].push([sx(x[0]), sy(x[1])]); });
+  const assi = [[Y0, hi], [(Y0 + Y1) / 2, (lo + hi) / 2], [Y1, lo]].map(([yy, l]) => `<text x="${X1 + 34}" y="${yy + 3.5}" text-anchor="end" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
+  const linee = seg.filter(x => x.length > 1).map(x => `<path d="${curva(x)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4" stroke-linecap="round"/>`).join('');
+  return { svg: assi + linee, testo: `; esterna da ${fmt(y[0])} a ${fmt(y[y.length - 1])} gradi` };
+}
+function cardGrafico(avg) {
+  const e = sensEsterno();
+  const est = e ? `<div class="ge"><span class="v">${e.temp != null ? fmt(e.temp) : '–'}<small>°C</small></span><span class="l">esterna${e.misurato ? ' · ' + faTempo(e.misurato) : ''}</span></div>` : '';
+  return `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">interna</span></div>${est}</div>
+  ${grafico24(avg)}<div class="lgh"><span><i></i>Interna</span>${e ? '<span><i class="e"></i>Esterna</span>' : ''}<em>ultime 24 ore</em></div></div>`;
+}
 // «Unità accese»: quante, i primi nomi, una tacca per unità nell'ordine reale. Caldo o freddo secondo il modo più usato tra le accese.
 function cardAccese() {
   const tot = CFG.unita.length, accese = CFG.unita.filter(u => STATO[u.id]?.acceso), n = accese.length;
@@ -2036,7 +2065,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
@@ -2047,7 +2076,7 @@ async function caricaConfig() {
 // Rotte: #/casa · #/casa/luci|prese|temperatura · #/casa/dispositivo/<id:canale> · #/casa/sensore/<id> ·
 // #/configurazione/shelly (dispositivi trovati) · #/sistema/shelly (integrazione e chiave del cloud).
 // Solo grafite: niente colori caldi o freddi per Casa.
-let CASA = null, CASA_IN = false, CS_PEND = new Set(), SENS = {}, CS_RIC = null;
+let CASA = null, CASA_IN = false, CS_PEND = new Set(), SENS = {}, CS_RIC = null, SENS_T = {};
 const CS_TIPI = { luci: ['luce', 'Luci', 'Luce', 'luci'], prese: ['presa', 'Prese', 'Presa', 'prese'], temperatura: ['temperatura', 'Temperatura', 'Sensore', 'sensori'] };
 const icTipo = (t) => I(t === 'presa' ? IC.presa : t === 'temperatura' ? IC.termo : IC.tCasa);
 const nW = (w) => (w >= 1000 ? (w / 1000).toFixed(1).replace('.', ',') + ' kW' : Math.round(w || 0) + ' W');
@@ -2062,6 +2091,8 @@ async function caricaCasa() {
   if (CASA_IN) return; CASA_IN = true;
   try { CASA = await api('/api/casa'); } catch (e) { if (!CASA) toast(e.message, 'err'); }
   CASA_IN = false; rerender();
+  const e = CASA?.attiva && CASA.esterno;   // storico del sensore esterno per il grafico della Home, al più ogni 10 minuti
+  if (e && TAB === 'stato' && !(Date.now() - (SENS_T[e] || 0) < 600e3)) { SENS_T[e] = Date.now(); caricaSensore(e); }
   if (CASA?.ricerca?.in_corso && !CS_RIC) CS_RIC = setTimeout(() => { CS_RIC = null; caricaCasa(); }, 1500);   // ricerca in corso: si segue da vicino
 }
 async function caricaSensore(id) { try { SENS[id] = await api('/api/casa/sensori/' + encodeURIComponent(id)); } catch (e) { SENS[id] = { errore: e.message }; } rerender(); }
@@ -2245,6 +2276,8 @@ function vShi() {
   return `<div class="cs">${tit('Integrazione Shelly')}
   <div class="panel"><div class="row0"><div><b>Integrazione Shelly</b><span>${CASA.attiva ? 'Attiva: Casa compare nel menu' : 'Spenta: Casa non compare nel menu'}</span></div><button class="sw ${CASA.attiva ? 'on' : ''}" data-a="csAttiva" role="switch" aria-checked="${CASA.attiva}" aria-label="Integrazione Shelly"></button></div></div>
   <div class="lb">Cloud Shelly</div><div class="panel">${stato}</div>
+  ${CASA.sensori.length ? `<div class="lb">Temperatura esterna in Home</div><div class="zs">${[...CASA.sensori.map(x => [x.id, x.nome]), [null, 'Nessuna']].map(([id, n]) => `<button class="${CASA.esterno === id ? 'on' : ''}" data-a="csEsterno" data-id="${esc(id ?? '')}">${esc(n)}</button>`).join('')}</div>
+  <p class="note">Il sensore scelto compare nel grafico della Home con la linea tratteggiata.</p>` : ''}
   <p class="note">I comandi vanno prima in rete locale; il cloud serve per i sensori a batteria e quando un dispositivo in rete locale non risponde. La chiave resta sul server dell'app e non viene più mostrata.</p></div>`;
 }
 
@@ -2331,6 +2364,10 @@ Object.assign(ACT, {
     const f = S.ck; f.invio = true; render();
     try { CASA.cloud = await api('/api/casa/cloud/verifica', 'POST'); toast(CASA.cloud.esito === 'valida' ? 'Chiave valida' : 'Chiave rifiutata', CASA.cloud.esito === 'valida' ? 'ok' : 'err'); } catch (e) { toast(e.message, 'err'); }
     f.invio = false; caricaCasa();
+  },
+  async csEsterno(d) {
+    try { Object.assign(CASA, await api('/api/casa/esterno', 'PUT', { id: d.id || null })); toast(d.id ? 'Sensore esterno scelto' : 'Temperatura esterna tolta dalla Home', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    render();
   },
 });
 document.addEventListener('input', (e) => { const i = e.target.dataset.shu; if (i != null && S.sh) S.sh.uscite[i].nome = e.target.value; });

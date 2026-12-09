@@ -32,6 +32,7 @@ const IC = {
   orologio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   boost: '<path d="M5 4h14M12 20V9M6.5 14.5 12 9l5.5 5.5"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+  fulmine: '<path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/>',
   power: '<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>', powerNo: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/><path d="M4 4l16 16"/>', termo: '<path d="M14 14.5V5a2 2 0 00-4 0v9.5a4 4 0 104 0z"/><path d="M12 11v6"/>', refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="3.2"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8"/>', stop: '<circle cx="12" cy="12" r="9.5" stroke-width="2.6"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="2" fill="currentColor" stroke="none"/>', play: '<path d="M7 4l13 8-13 8z"/>',
@@ -43,7 +44,8 @@ const IC = {
   ospiti: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>', esci: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>',
   occhio: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', occhioNo: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   dado: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="3"/>',
-  tStato: '<path d="M4 11l8-7 8 7v9H4z"/>', tGraf: '<path d="M3 17l5-6 4 3 8-9"/>', tScen: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', tAmb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', tAltro: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
+  tStato: '<path d="M4 11l8-7 8 7v9H4z"/>', tGraf: '<path d="M4 19V5M4 19h16M8 15l3-4 3 3 5-7"/>', tScen: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', tAmb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', tAltro: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+  tCasa: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', tAllarme: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/>', tConf: '<path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 4v6M10 14v6"/>', tSis: '<path d="M4 5h16v11H4zM8 20h8M12 16v4"/>',
 };
 // ---- utilità
 const NO_SERVER = 'Connessione al server non riuscita: controlla la rete e riprova';
@@ -158,6 +160,7 @@ async function caricaStato(live) {
     STATO = applicaAttese(s.stato || {}); ORA = s.ora; TS = s.ts; ERR = s.errore || null; VERIFICA = !!s.inVerifica;
     CONN = s.connessione || null; ERRORI = s.erroriRecenti || []; if (!ERR) ERR_TUTTI = false;
   } catch (e) { ERR = e.message; CONN = null; }   // server irraggiungibile: restano gli ultimi valori ricevuti
+  if (TAB === 'stato' && !ERR) caricaH24();
   if (ROTTE_OK && (ERR || !VERIFICA)) fineBoot();   // all'avvio lo toglie il primo disegno completo
   rerender();
 }
@@ -204,47 +207,67 @@ function hdr() {
     : `<span class="lv"><i class="${cls}"></i>${eta == null ? 'In attesa della prima lettura' : cls ? `Ultima lettura ${hm(TS)}` : 'Impianto collegato'}</span>${ORA ? `<span>·</span><span><b>${giorno}</b> · ${ORA.ora}</span>` : ''}`;
 }
 // ---- tablet: sotto i 600 px (o su un telefono girato) la pagina resta quella del telefono. Da 600 il menu va a sinistra
-// (solo icone e nomi), da 1024 è la barra laterale con le zone di Stato e le pagine si dividono in due colonne.
-// Le stesse due soglie sono in style.css.
-const TABLET = matchMedia('(min-width:600px) and (min-height:500px), (min-width:1024px)'), AMPIO = matchMedia('(min-width:1024px)');
-for (const q of [TABLET, AMPIO]) q.addEventListener('change', () => rerender());
-const duecol = (a, b, cl = '') => `<div class="tcols ${cl}"><div>${a}</div><div>${b}</div></div>`;
-const colonne = (a, b, cl) => AMPIO.matches ? duecol(a, b, cl) : a + b;      // due colonne solo da 1024, altrimenti di seguito
+// e la pagina è una colonna centrale da 680 px (stessa soglia in style.css).
+const TABLET = matchMedia('(min-width:600px) and (min-height:500px), (min-width:1024px)');
+TABLET.addEventListener('change', () => rerender());
+// ---- Menu: un solo componente. Le chiavi interne delle schede restano quelle di prima (stato = Home, ambienti =
+// Configurazione, altro = Sistema). Casa e Allarme compaiono solo quando la loro integrazione è attiva (v3.1 / v3.2).
+const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], ambienti: ['Configurazione', 'tConf'], sistema: ['Sistema', 'tSis'] };
+const integr = () => CFG?.integrazioni || {};
+const conCasa = () => !!(integr().shelly || integr().allarme);
+let MENU_ALTRO = false;                          // telefono: pillola «Altro» aperta sopra la barra
 function navBar() {
-  const t = [['stato', 'Stato', 'tStato'], ['grafico', 'Grafico', 'tGraf'], ['programma', 'Programma', 'tScen'], ['ambienti', 'Ambienti', 'tAmb'], ['altro', 'Altro', 'tAltro']];
-  $('#nav').innerHTML = t.map(([k, n, i]) => `<button class="${TAB === k ? 'on' : ''}" data-a="tab" data-t="${k}">${I(IC[i])}${n}</button>`).join('') + (AMPIO.matches && TAB === 'stato' ? zone() : '');
+  const voce = (k, nome = VOCI[k][0], on = TAB === k, a = `data-a="tab" data-t="${k}"`, ic = VOCI[k][1]) =>
+    `<button class="${on ? 'on' : ''}${k === 'grafico' ? ' sep' : ''}" ${a}>${I(IC[ic])}${nome}</button>`;
+  let h;
+  if (TABLET.matches) {
+    // tablet: tutte le voci, Grafico / Configurazione / Sistema in un secondo gruppo
+    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : []), 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
+  } else if (!conCasa()) {
+    // telefono senza Casa e Allarme: c'è posto per Grafico e Configurazione; la quinta voce è Sistema
+    h = ['stato', 'programma', 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
+  } else {
+    const dentro = ['grafico', 'ambienti', 'sistema'];
+    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : [])].map(k => voce(k)).join('')
+      + voce('sistema', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
+    // fuori dal nav: il suo backdrop-filter chiuderebbe dentro la barra anche gli elementi fissi
+    $('#mx').innerHTML = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
+  }
+  if (TABLET.matches || !conCasa()) $('#mx').innerHTML = '';
+  $('#nav').innerHTML = h;
 }
-// Barra laterale, in Stato: le zone prendono il posto del selettore sopra l'elenco.
-const zone = () => `<div class="tz"><h4>Zone</h4>${vociFiltro().map(([k, l]) => `<button class="${FILTRO === k ? 'on' : ''}" data-a="filtro" data-v="${k}"><span>${esc(l)}</span>${k === 'tutti' ? `<small>${CFG.unita.length}</small>` : ''}</button>`).join('')}</div>`;
-// ---- rotte (hash): #/stato #/grafico #/programma #/programma/<id> (i vecchi #/scenari… portano lì) #/ambienti #/altro #/unita/<id>
+// ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
+// I vecchi indirizzi (#/stato, #/scenari, #/ambienti, #/altro) portano alla pagina nuova.
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'altro'];
+const TABS = ['stato', 'grafico', 'programma', 'ambienti', 'sistema'];
+const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', ambienti: 'configurazione', sistema: 'sistema' };
+const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema' };
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
   if (SUB?.k === 'scd') return '#/programma/' + SUB.id;
   if (SUB?.k === 'wiz' || SUB?.k === 'ph') return S.wz?.id ? '#/programma/' + S.wz.id : '#/programma';
-  if (SUB?.k === 'amb') return '#/ambienti';
-  if (ALTRO_ROTTE[SUB?.k]) return '#/altro/' + ALTRO_ROTTE[SUB.k];
-  return '#/' + TAB;
+  if (SUB?.k === 'amb') return '#/configurazione';
+  if (ALTRO_ROTTE[SUB?.k]) return '#/sistema/' + ALTRO_ROTTE[SUB.k];
+  return '#/' + SLUG[TAB];
 }
 function sincronizzaRotta() {
   if (!ROTTE_OK) return;
-  const r = rotta(), h = location.hash || '#/stato';
+  const r = rotta(), h = location.hash || '#/home';
   if (h === r) return;
   if (h.startsWith('#/unita/') && r.startsWith('#/unita/')) return history.replaceState(history.state, '', r);
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'altro') caricaAltro(); }
+function caricaTab() { if (TAB === 'stato') caricaH24(); if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
 function applicaRotta() {
-  const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = a0 === 'scenari' ? 'programma' : a0;
+  const [, a0, b] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
   if (a === 'unita' && id && CFG.unita.some(u => u.id === id)) { TAB = 'stato'; apriUnita(id); }
   else {
     TAB = TABS.includes(a) ? a : 'stato';
     if (a === 'programma' && id && SC.some(s => s.id === Number(id))) ACT.scd({ id });
-    const k = a === 'altro' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === id);
+    const k = a === 'sistema' && Object.keys(ALTRO_ROTTE).find(x => ALTRO_ROTTE[x] === (id === 'sistema' ? 'impianto' : id));   // #/altro/sistema era «Impianto e sistema»
     if (k && (!ALTRO_PRINC.includes(k) || ME?.tipo === 'principale')) SUB = { k };
   }
   caricaTab();
@@ -261,7 +284,7 @@ function render() {
   const lato = $('#v .lato'), scorso = lato && [lato.dataset.k, lato.scrollTop];
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
-  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, altro: vAltro }[TAB]();
+  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, ambienti: vAmbienti, sistema: vAltro }[TAB]();
   const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
   $('#v').innerHTML = h;
   const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
@@ -281,7 +304,7 @@ function inCima() { scrollTo(0, 0); requestAnimationFrame(() => scrollTo(0, 0));
 // gesto del telefono) la pagina riappare dov'era. La chiave distingue le pagine con la stessa rotta (dettaglio e editor).
 // Il browser non rimette lui la posizione al «indietro» della cronologia: la sua arriva dopo la nostra e la annulla.
 history.scrollRestoration = 'manual';
-const POS = {}, vista = () => TABLET.matches && SUB?.k === 'unit' ? '#/stato|' : rotta() + '|' + (SUB?.k || '');
+const POS = {}, vista = () => TABLET.matches && SUB?.k === 'unit' ? '#/home|' : rotta() + '|' + (SUB?.k || '');
 addEventListener('scroll', () => { if (CFG) POS[vista()] = scrollY; }, { passive: true });
 function aPosto() { const y = POS[vista()] || 0, f = () => scrollTo(0, y); f(); requestAnimationFrame(f); }
 const wh = (t, s, extra = '') => `<div class="wh"><button class="bk" data-a="back">${I(IC.back)}</button><div><b>${esc(t)}</b><span>${esc(s || '')}</span></div>${extra}</div>`;
@@ -298,9 +321,6 @@ function chipRiga(s) {
   ].join('');
   return c ? `<div class="cx">${c}</div>` : '';
 }
-// Allarme con il codice LG, se il gateway lo dà (0 = nessun codice)
-const alChip = (s) => s.allarme ? chip('a', IC.allarme, `allarme${s.codice ? ' ' + s.codice : ''}`) : '';
-const bars = (v) => { const n = v === 4 ? 3 : v; return `<span class="fb">${[5, 9, 14].map((h, i) => `<i style="height:${h}px;opacity:${i < n ? 1 : .3}"></i>`).join('')}</span>`; };
 const stepSp = (v, act, data = '') => `<div class="step"><button data-a="${act}" data-d="-0.5" ${data}>${I(IC.minus)}</button><span data-a="spsheet" data-k="${act}" ${data}>${v == null ? '–' : fmt(v) + ' °C'}</span><button data-a="${act}" data-d="0.5" ${data}>${I(IC.plus)}</button></div>`;
 const bst = (v, act, unit = '°C', extra = '') => `<div class="bst"><button data-a="${act}" data-d="-0.5" ${extra}>${I(IC.minus)}</button><div data-a="spsheet" data-k="${act}" ${extra}><b>${fmt(v)}</b> <small>${unit}</small></div><button data-a="${act}" data-d="0.5" ${extra}>${I(IC.plus)}</button></div>`;
 const oscSeg = (cur, act) => `<div class="seg">${[[false, 'Ferma'], [true, 'Su–giù']].map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-a="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -313,7 +333,7 @@ function filtroValido() {
   FILTRO = 'tutti'; toast('Ambiente non più disponibile', 'err', 'È stato eliminato: ora vedi tutte le unità'); return false;
 }
 const vociFiltro = () => [['tutti', 'Tutte'], ...gruppiVisibili().map(g => [g.id, g.nome])];
-const segFiltro = () => AMPIO.matches ? '' : `<div class="segw"><div class="seg x">${vociFiltro().map(([k, l]) => `<button class="${FILTRO === k ? 'on' : ''}" data-a="filtro" data-v="${k}">${esc(l)}</button>`).join('')}</div></div>`;
+const segFiltro = () => `<div class="segw"><div class="seg x">${vociFiltro().map(([k, l]) => `<button class="${FILTRO === k ? 'on' : ''}" data-a="filtro" data-v="${k}">${esc(l)}</button>`).join('')}</div></div>`;
 const giornoTxt = (ts) => { const d = new Date(ts); return `${GG[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}`; };
 const mediaTemp = () => { const t = CFG.unita.map(u => STATO[u.id]?.temp).filter(v => v != null); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null; };
 const saluto = () => { const h = ORA ? Number(ORA.ora.slice(0, 2)) : 12; return h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; };
@@ -337,39 +357,106 @@ function vStatoOffline() {
     <h2>Nessuna comunicazione</h2><div class="big"><div>${bigTemp(avg)}</div><small>${TS ? `ultimo valore noto<br>${hm(TS)} · ${giornoTxt(TS)}` : 'nessun valore<br>ricevuto'}</small></div>
     <div class="stat"><div><b>${ko ? durata(ora - ko) : '–'}</b><span>senza risposta</span></div><div><b>${c ? c.fallite : '–'}</b><span>tentativi falliti</span></div></div></div>
   ${conn}
-  ${ERRORI.length ? `<div class="lb lbr"><span>Ultimi errori</span><button data-a="tab" data-t="altro">Registro</button></div>
+  ${ERRORI.length ? `<div class="lb lbr"><span>Ultimi errori</span><button data-a="tab" data-t="sistema">Registro</button></div>
   <div class="panel" style="padding:6px 14px">${errori.map(l => `<div class="lg"><time>${hm(l.ts)}</time>${tag(l)}<p>${esc(l.testo)}</p></div>`).join('')}
     ${altri > 0 ? `<button class="piu" data-a="errtutti">Mostra altri ${altri}</button>` : ''}</div>` : ''}
   <div class="lb">${TS ? `Unità · valori delle ${hm(TS)}` : 'Unità'}</div>
-  <div class="offdim">${segFiltro()}${elenco(ids, AMPIO.matches && SUB ? '' : 'g2', true)}</div>`;
+  <div class="offdim home">${segFiltro()}${riquadri(ids, true)}</div>`;
 }
 // Server appena riavviato, primo tentativo di lettura in corso: niente valori vecchi spacciati per attuali.
 const vStatoAttesa = () => `<div class="hero attesa"><i class="ld" aria-hidden="true"></i><h2>Collegamento all'impianto…</h2>
   <small>${TS ? 'ultima lettura ' + hm(TS) : 'in attesa della prima lettura'}</small></div>`;
-// scheda: su tablet il dettaglio dell'unità aperta, nella colonna a destra (da 1024) o in un pannello sopra l'elenco.
-const elenco = (ids, cl = '', ro = false) => `<div class="list ${cl}">${ids.map(id => cardUnita(unita(id), STATO[id] || {}, ro)).join('')}</div>`;
 const lato = (k, h, cl = 'pane') => `<aside class="lato ${cl}" data-k="${k}">${h}</aside>`;
 function vStato(scheda = '') {
-  const conScheda = (h) => !scheda ? h : AMPIO.matches ? duecol(h, lato('u' + S.ud.id, scheda), 'lati')
-    : `${h}<div class="scrim" data-a="back"></div>${lato('u' + S.ud.id, scheda, 'drawer')}`;
+  const conScheda = (h) => !scheda ? h : `${h}<div class="scrim" data-a="back"></div>${lato('u' + S.ud.id, scheda, 'drawer')}`;
   if (VERIFICA && !ERR) return conScheda(vStatoAttesa());
   if (ERR) return conScheda(vStatoOffline());
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
-  const ids = idsFiltro(), nome = FILTRO === 'tutti' ? 'Tutte' : grp(FILTRO).nome, PT = S.pt;
-  const eroe = `<div class="hero"><div class="l"><span>${saluto()}</span><button class="badge act" data-a="live">${I(IC.refresh)}Aggiorna ora</button></div>
-    <h2>${titolo}</h2><div class="big"><div>${bigTemp(avg)}</div><small>media interna<br>${TS ? 'aggiornato ' + hm(TS) : 'in attesa lettura'}</small></div>
-    <div class="stat"><div><b>${on} / ${CFG.unita.length}</b><span>unità accese</span></div><div><b>${all.filter(s => s.allarme).length}</b><span>allarmi</span></div></div></div>`;
-  const modifica = `<div class="panel"${PT.modo ? ` style="--c:var(--c${PT.modo})"` : ''}><div class="t"><b>Modifica</b><span class="chip">${esc(nome)} · ${ids.length} unità</span></div>
-    <div class="prow"><div class="pp">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>${stepSp(PT.sp, 'ptsp')}</div>
-    <div class="lbl">Modalità</div><div class="">${modiGrid(PT.modo, 'ptmodo')}</div>
-    <div class="lbl">Ventilatore</div><div class="">${seg(Object.entries(VENT), PT.vent, 'ptvent')}</div>
-    <div class="lbl">Oscillazione</div><div class="">${oscSeg(PT.osc, 'ptosc')}</div>
-    <button class="cta" style="--c:var(--c${PT.modo || 5})" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="note">Poi puoi comunque ritoccare ogni stanza</div></div>`;
-  if (scheda) return conScheda(eroe + elenco(ids, AMPIO.matches ? '' : 'g2'));
-  if (!TABLET.matches) return eroe + sezioneOggi(false) + segFiltro() + modifica + elenco(ids);
-  if (!AMPIO.matches) return duecol(eroe, modifica, 'pari') + sezioneOggi(false) + segFiltro() + elenco(ids, 'g2');
-  return duecol(eroe + sezioneOggi(false) + elenco(ids), lato('modifica', modifica, ''), 'lati');
+  const ids = idsFiltro();
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}</div>`);
+}
+// ===== HOME (v3): titolo, card del grafico a 24 ore, «Avvio manuale» a fisarmonica, riquadri ad anello.
+// Storico delle ultime 24 ore per la card: media interna per fascia di mezz'ora, ricaricata al più ogni 10 minuti.
+const H24 = { pts: null, da: 0, busy: false };
+async function caricaH24(forza) {
+  if (H24.busy || (!forza && H24.pts && Date.now() - H24.da < 600e3)) return;
+  H24.busy = true;
+  try {
+    const b = Date.now(), a = b - 86400e3, h = await api(`/api/history?from=${a}&to=${b}`), F = 1800e3, m = new Map();
+    Object.values(h.serie).forEach(r => r.forEach(([ts, t]) => { if (t == null) return; const k = Math.floor(ts / F) * F, e = m.get(k) || [0, 0]; e[0] += t; e[1]++; m.set(k, e); }));
+    H24.pts = [...m.entries()].sort((x, y) => x[0] - y[0]).map(([k, [s, n]]) => [k + F / 2, s / n]); H24.da = b;
+  } catch { /* resta il grafico precedente */ }
+  H24.busy = false; if (TAB === 'stato') rerender();
+}
+// Curva morbida (Catmull-Rom → Bézier) per i punti già in coordinate dello schermo.
+const curva = (p) => p.map(([x, y], i) => {
+  if (!i) return `M${x.toFixed(1)},${y.toFixed(1)}`;
+  const a = p[i - 2] || p[i - 1], b = p[i - 1], d = p[i + 1] || p[i];
+  return `C${(b[0] + (x - a[0]) / 6).toFixed(1)},${(b[1] + (y - a[1]) / 6).toFixed(1)} ${(x - (d[0] - b[0]) / 6).toFixed(1)},${(y - (d[1] - b[1]) / 6).toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`;
+}).join(' ');
+function grafico24(avg) {
+  const b = Date.now(), a = b - 86400e3, pts = (H24.pts || []).filter(x => x[0] >= a);
+  if (avg != null) pts.push([b, avg]);
+  const W = TABLET.matches ? 640 : 330, X0 = 28, X1 = W - 34, Y0 = 12, Y1 = 124, t = () => `font-size="10.5" font-weight="500" fill="var(--muted)"`;
+  const ore = [3, 2, 1].map(k => b - k * 6 * 3600e3);
+  const asseX = ore.map(ts => `<text x="${(X0 + (ts - a) / 86400e3 * (X1 - X0)).toFixed(1)}" y="144" text-anchor="middle" ${t()}>${hm(ts)}</text>`).join('') + `<text x="${X1}" y="144" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)">ora</text>`;
+  if (pts.length < 2) return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Storico delle ultime 24 ore non ancora disponibile"><line x1="${X0}" x2="${X1}" y1="68" y2="68" stroke="var(--line)"/><text x="${(X0 + X1) / 2}" y="64" text-anchor="middle" ${t()}>${H24.pts ? 'Nessuna lettura nelle ultime 24 ore' : 'Caricamento…'}</text>${asseX}</svg>`;
+  const v = pts.map(x => x[1]); let lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)); if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (y) => Y1 - (y - lo) / (hi - lo) * (Y1 - Y0);
+  const p = pts.map(([ts, y]) => [sx(ts), sy(y)]), d = curva(p), [ux, uy] = p[p.length - 1], mid = (lo + hi) / 2;
+  const righe = [[Y0, hi], [(Y0 + Y1) / 2, mid], [Y1, lo]].map(([y, l]) => `<line x1="${X0}" x2="${X1}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 3.5}" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
+  const min = pts.reduce((m, x) => x[1] < m[1] ? x : m);
+  return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Temperatura interna nelle ultime 24 ore: da ${fmt(v[0])} a ${fmt(v[v.length - 1])} gradi, minimo ${fmt(min[1])} alle ${hm(min[0])}">
+    <defs><linearGradient id="g24f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".22"/><stop offset="1" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>
+    ${righe}${asseX}<path d="${d} L${ux.toFixed(1)},${Y1} L${p[0][0].toFixed(1)},${Y1} Z" fill="url(#g24f)"/>
+    <path d="${d}" fill="none" stroke="var(--gl)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
+    <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
+}
+const cardGrafico = (avg) => `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">interna</span></div></div>
+  ${grafico24(avg)}<div class="lgh"><span><i></i>Interna</span><em>ultime 24 ore</em></div></div>`;
+// «Unità accese»: quante, i primi nomi, una tacca per unità nell'ordine reale. Caldo o freddo secondo il modo più usato tra le accese.
+function cardAccese() {
+  const tot = CFG.unita.length, accese = CFG.unita.filter(u => STATO[u.id]?.acceso), n = accese.length;
+  const conta = (m) => accese.filter(u => STATO[u.id].modo === m).length;
+  const cl = !n ? ' none' : conta(1) > conta(5) ? ' cool' : '';
+  const nomi = accese.slice(0, 4).map(u => esc(u.nome)).join(', ') + (n > 4 ? ` +${n - 4}` : '');
+  const testo = !n ? `<b>Nessuna unità accesa</b><span>Tutte e ${tot} spente</span>` : `<b>${n === 1 ? 'Unità accesa' : 'Unità accese'}</b><span>${nomi}</span>`;
+  const tacche = CFG.unita.map(u => `<i${STATO[u.id]?.acceso ? ' class="on"' : ''}></i>`).join('');
+  return `<div class="onc${cl}"><div class="oh"><div class="n1"><b>${n}</b><span>su ${tot}</span></div><div class="ot">${testo}</div></div><div class="pips" aria-hidden="true">${tacche}</div></div>`;
+}
+// Riquadro dell'unità: anello con la temperatura, accensione, nome, modo e setpoint, una riga di stato.
+const MODI_T = [1, 4, 5];   // modi che inseguono una temperatura (Raff., Auto, Risc.)
+function riquadro(id, ro = false) {
+  const u = unita(id), s = STATO[id] || {}, r = riferimento(id, s), pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r);
+  const conT = MODI_T.includes(s.modo), m = s.modo || 5;
+  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}${conT && r.setpoint != null ? ' · ' + gradi(r.setpoint) : ''}` : 'Spento';
+  const s2 = s.allarme ? `<span class="s2 al">Allarme${s.codice ? ' ' + s.codice : ''}</span>`
+    : s.filtro ? '<span class="s2">Pulire filtro</span>'
+    : !s.acceso ? '' : !conT ? `<span class="s2">Ventola ${(VENT[s.ventola] || '').toLowerCase()}</span>`
+    : pieno ? '<span class="s2">In temperatura</span>' : r.setpoint != null && s.temp != null ? `<span class="s2">${s.temp < r.setpoint ? 'Sale' : 'Scende'} a ${gradi(r.setpoint)}</span>` : '';
+  const aperta = TABLET.matches && SUB?.k === 'unit' && S.ud.id === u.id;
+  return `<div class="u2 ${s.acceso ? 'on' : 'off'}${ro ? ' ro' : ''}${aperta ? ' picked' : ''}" style="--c:var(--c${m});--p:${p}">
+    <div class="tp"><div class="rg"><div>${gradi(s.temp)}</div></div>${ro ? '' : `<button class="pw ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}" aria-label="${s.acceso ? 'Spegni' : 'Accendi'} ${esc(u.nome)}">${I(IC.power)}</button>`}</div>
+    <a${ro ? '' : ` data-a="unit" data-id="${u.id}" role="button" tabindex="0"`}><b>${esc(u.nome)}</b><span class="s">${riga}</span>${s2}</a></div>`;
+}
+const VISIBILI = () => TABLET.matches ? 12 : 10;
+function riquadri(ids, ro = false) {
+  const n = VISIBILI(), chiusa = !S.tutte && ids.length > n + 1, viste = chiusa ? ids.slice(0, n) : ids;
+  return `<div class="gu">${viste.map(id => riquadro(id, ro)).join('')}</div>${chiusa ? `<button class="more" data-a="tutte">Mostra tutte le ${ids.length} unità</button>` : ''}`;
+}
+// «Avvio manuale»: i comandi di gruppo di prima, chiusi in una fisarmonica.
+function avvioManuale(ids) {
+  const PT = S.pt, aperta = S.amOpen;
+  const corpo = `<div class="ab" style="--mc:var(--c${PT.modo || 5})">
+    <div class="lab">Accensione</div><div class="sg">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>
+    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
+    <div class="lab">Modalità</div>${modiGrid(PT.modo, 'ptmodo')}
+    <div class="lab">Ventilatore</div>${seg(Object.entries(VENT), PT.vent, 'ptvent')}
+    <div class="lab">Oscillazione</div>${oscSeg(PT.osc, 'ptosc')}
+    <button class="cta2" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="nt2">Poi puoi comunque ritoccare ogni stanza</div></div>`;
+  return `<div class="ac${aperta ? ' open' : ''}"><button class="ah" data-a="amtoggle" aria-expanded="${!!aperta}"><span class="ic">${I(IC.fulmine)}</span><span><b>Avvio manuale</b><span class="s">Accendi, spegni o imposta più unità insieme</span></span>${I(IC.down).replace('<svg', '<svg class="cv"')}</button>${aperta ? corpo : ''}</div>`;
 }
 // Riferimento di anello e card: per un'unità in una fase a temperatura di uno scenario in corso (non a mano, stesso modo)
 // è la temperatura di arrivo della fase (banner.arrivo: target del mantenimento o della fase), non il setpoint del gradino
@@ -403,17 +490,6 @@ const raggiunta = (s) => {
   return true;
 };
 const gradi = (v) => v == null ? fmt(v) : fmt(v) + '°';
-// ro: card di sola consultazione (impianto offline): niente comandi né dettaglio, solo l'ultimo setpoint letto.
-function cardUnita(u, s, ro = false) {
-  const r = riferimento(u.id, s);
-  const c = s.acceso ? `var(--c${s.modo || 5})` : 'var(--muted)', co = s.acceso ? `var(--co${s.modo || 5})` : c, pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r), cmd = !ro;
-  const aperta = TABLET.matches && SUB?.k === 'unit' && S.ud.id === u.id;
-  return `<div class="u ${s.acceso ? 'on' : ''}${s.acceso && !pieno ? ' half' : ''}${ro ? ' ro' : ''}${aperta ? ' picked' : ''}" style="--c:${c};--co:${co}"><div class="rw"><div class="ring" style="--p:${p}"><div>${gradi(s.temp)}</div></div>${s.acceso || (ro && s.modo) ? `<span class="rb">${I(IC[s.modo || 5])}</span>` : ''}</div>
-    <div class="m"${ro ? '' : ` data-a="unit" data-id="${u.id}"`}><b>${esc(u.nome)}</b><span>Gruppo ${u.id}</span>${alChip(s)}
-      <div class="mi">${s.acceso ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : `<span class="mf">Spento</span>${s.modo ? `<span class="mf">${MODI[s.modo] || ''}</span><span class="mf">${bars(s.ventola)} ${VENT[s.ventola] || ''}</span>` : ''}`}</div>${chipRiga(s)}
-      ${cmd ? stepSp(s.setpoint, 'usp', `data-id="${u.id}"`) : ro ? (s.setpoint != null ? `<div class="spro">Setpoint ${fmt(s.setpoint)} °C</div>` : '') : (s.acceso ? `<span class="mf">Setpoint ${fmt(s.setpoint)} °C</span>` : '')}</div>
-    ${cmd ? `<button class="pwb ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}">${I(IC.power)}</button>` : ''}</div>`;
-}
 
 // ===== DETTAGLIO UNITÀ
 function apriUnita(id) {
@@ -464,13 +540,15 @@ function vGrafico() {
   const mediaOra = (t) => { const v = pts.filter(x => x[0] > t - 3600e3 && x[0] <= t).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   let conf = ''; if (ult) { const ora = mediaOra(ult[0]), ieri = mediaOra(ult[0] - 86400e3); if (ora != null && ieri != null) { const d = Math.round((ora - ieri) * 10) / 10; conf = `<span class="dl ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}° vs ieri</span>`; } }
   const v = inP.map(x => x[1]);
-  const curva = `<div class="panel"><div class="gh"><div><small>${esc(nomeSerie(prim))} · ora</small><b>${ult ? fmt(ult[1]) + '°' : '–'}</b></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div></div>`;
+  // Card come in Home: valore grande, serie e confronto con ieri, grafico, legenda delle serie sovrapposte.
+  const leg = g.sel.map(k => `<span><i style="border-color:${colore(k)}"></i>${esc(nomeSerie(k))}</span>`).join('');
+  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))} · ultima lettura</span></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
   const scelta = `<div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
   <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>`;
   let numeri = `<div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>
   <div class="cap">${v.length ? `${v.length} letture · una ogni ${CFG.pollMinutes} min` : 'Nessun dato nel periodo (la prima lettura può richiedere qualche minuto).'}</div>`;
   if (g.range === 'c') numeri += `<div class="cap">Periodo: ${dm(S.dt.f)}${S.dt.t && S.dt.t !== S.dt.f ? ' – ' + dm(S.dt.t) : ''}</div>`;
-  return AMPIO.matches ? duecol(h + curva + numeri, scelta, 'graf') : h + curva + scelta + numeri;
+  return h + curva + scelta + numeri;
 }
 // Lista chiusa: le prime unità più quelle selezionate (una serie sul grafico resta sempre visibile anche qui).
 function chipUnita() {
@@ -484,9 +562,9 @@ function chipUnita() {
 let PAL = null;
 function palette() {
   const st = getComputedStyle(document.documentElement), v = (n) => st.getPropertyValue(n).trim();
-  const base = ['--m3', '--m1', '--m5', '--m4', '--m2'].map(v), evita = ['--ok', '--bad', '--warm'].map(v), bg = v('--bg');
+  const base = ['--m3', '--m1', '--m5', '--m4', '--m2'].map(v), evita = ['--ok', '--bad', '--gl'].map(v), bg = v('--bg');
   const key = [...base, ...evita, bg].join();
-  if (PAL?.key !== key) PAL = { key, base, evita, tutto: v('--warm'), scuro: Colori.luce(bg) < 50, seq: [] };
+  if (PAL?.key !== key) PAL = { key, base, evita, tutto: v('--gl'), scuro: Colori.luce(bg) < 50, seq: [] };
   return PAL;
 }
 function colore(k) {
@@ -515,7 +593,7 @@ function setpointSerie(k) {
 }
 // Dove mancano letture per più di tre intervalli la linea continua sottile, sbiadita e tratteggiata, senza riempimento.
 const buco = (passo) => (c) => c.p1.parsed.x - c.p0.parsed.x > 3 * passo;
-const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '55'); g.addColorStop(1, c + '00'); return g; };
+const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '38'); g.addColorStop(1, c + '00'); return g; };
 // Al tocco: riga verticale tratteggiata sull'istante scelto.
 const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
 const setpointPlugin = (y, col) => ({ id: 'setpoint', afterDatasetsDraw(c) { if (y == null) return; const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`setpoint ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
@@ -563,7 +641,7 @@ function vDate() {
     <div class="cal">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(x => `<span class="h">${x}</span>`).join('')}${cal}</div></div>`;
   const scorciatoie = `<div class="lb">Scorciatoie</div><div class="lgd">${[['we', 'Questo weekend'], ['wes', 'Weekend scorso'], ['14', 'Ultimi 14 giorni'], ['mese', 'Questo mese']].map(([k, l]) => `<button data-a="scorc" data-k="${k}">${l}</button>`).join('')}</div>
   <button class="cta ${dt.f ? '' : 'dis'}" style="--c:var(--warm)" data-a="mostra">${dt.f ? 'Mostra ' + lab : 'Scegli un periodo'}</button><div class="cap" style="text-align:center">${dt.f ? 'Letture nel periodo scelto' : ''}</div>`;
-  return colonne(calendario, scorciatoie, 'date');
+  return calendario + scorciatoie;
 }
 function scorciatoia(k) {
   const n = new Date(), oggi = new Date(n.getFullYear(), n.getMonth(), n.getDate()), dow = oggi.getDay();
@@ -626,11 +704,33 @@ function bannerScen(b, tap = true) {
   const [st, riga] = { attesa: ['In attesa', `parte alle ${b.parteAlle}`], avvio: ['In avvio', 'l\'impianto non ha ancora risposto'], finito: ['Finito per oggi', 'fasi di oggi finite'] }[b.stato] || ['In attesa', ''];
   return `<div class="ban wt${tap ? ' tap' : ''}" ${att}>${testa(st)}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona}${riga ? ' · ' + riga : ''}</span></div>${go}</div>${chips}</div>`;
 }
+// Scheda di uno scenario di oggi nella Home (tavola B-StatoScen): in corso con barra e avanzamento, altrimenti compatta.
+function schedaOggi(b) {
+  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
+  const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi' }[b.stato] || 'In attesa';
+  const riga = run ? `fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}`
+    : b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
+  const chip = [et, `${b.nUnita} unità`, b.inAttesa ? `${b.inAttesa} in attesa` : ''].filter(Boolean).join(' · ');
+  const poi = b.poi ? `poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'poi: fine scenario';
+  if (run) {
+    const pl = [`<span class="p1">${et}</span>`, `<span>${b.nUnita} unità</span>`, b.inAttesa ? `<span>${b.inAttesa} in attesa</span>` : '', b.inMantenimento ? `<span>${b.inMantenimento} in mantenimento</span>` : '',
+      b.aMano ? `<span>${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''].join('');
+    return `<div class="scr" style="--ph:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="rh"><span class="rk">${I(IC[b.modo])}${MODI_LUNGO[b.modo]}</span><span class="rs"><i></i>In corso</span></div>
+      <div class="rm"><span class="g"><b>${esc(b.nome)}</b><span class="s">${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}</span></span><span class="go">${I(IC.chev)}</span></div>
+      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi.replace(/^poi/, 'Poi')}</b></div></div>`;
+  }
+  const tra = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0); return t > Date.now() ? 'Tra ' + durataMin(Math.round((t - Date.now()) / 60000)) : ''; };
+  const ft = b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
+  return `<div class="scn" style="--c:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="ic">${I(IC.orologio)}</div>
+    <span class="g"><span class="stt">${st}</span><b>${esc(b.nome)}</b><span class="s">${zona}${riga ? ' · ' + riga : ''}</span><span class="chq"><span>${chip}</span></span>${ft ? `<span class="s ft">${ft}</span>` : ''}</span></div>`;
+}
 const bannerNil = (et, t, s) => `<div class="ban nil"><div class="bt"><span>${et}</span></div><div class="bn"><div><b>${t}</b><span>${s}</span></div></div></div>`;
 // Sezione «In corso oggi»: in Stato solo se c'è qualcosa; in Programma (vuoti=true) anche il banner tratteggiato.
 function sezioneOggi(vuoti) {
   const bb = RUN.inCorsoOggi || [], int = RUN.interrottiOggi || [];
-  if (bb.length) return `<div class="lb">${bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : 'In programma oggi'}</div>${bb.map(b => bannerScen(b)).join('')}`;
+  const tit = bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : 'In programma oggi';
+  if (bb.length && !vuoti) return `<div class="sh"><h2>${tit}</h2></div>${bb.map(schedaOggi).join('')}`;
+  if (bb.length) return `<div class="lb">${tit}</div>${bb.map(b => bannerScen(b)).join('')}`;
   if (!vuoti) return '';
   const n = (RUN.libereOggi || []).length;
   return `<div class="lb">Oggi</div>${int.length
@@ -679,7 +779,7 @@ function vProgramma() {
   ${SC.map(s => `<div class="scw${SW_APERTA === s.id ? ' ap' : ''}" style="--c:var(--c${s.modo})" data-sw="${s.id}">
     <div class="scwa">${[['modifica', 'edit', 'Modifica'], ['duplica', 'copy', 'Duplica'], ['cancella', 'trash', 'Elimina']].map(([a, ic, l]) => `<button class="${a}" data-a="${a}" data-id="${s.id}" aria-label="${l} ${esc(s.nome)}">${I(IC[ic])}</button>`).join('')}</div>
     <div class="sc2 k" data-a="scd" data-id="${s.id}"><div class="ico">${I(IC[s.modo])}</div><div><b>${esc(s.nome)}</b><span>${MODI[s.modo]} · ${orarioScen(s)} · ${s.unita.length} unità<br>${esc(nomeGruppoDi(s.unita))} · ${s.giorni.length ? giorniTxt(s) : 'Nessun giorno'}</span></div><span class="go">${I(IC.chev)}</span></div></div>`).join('')}`;
-  return colonne(settimana, scenari, 'prog');
+  return settimana + scenari;
 }
 function vScd() {
   const sc = SC.find(s => s.id === SUB.id); if (!sc) return wh('Scenario non trovato', '');
@@ -724,7 +824,7 @@ function vScd() {
   ${salta}
   ${b ? `<button class="cta stop" data-a="sheetOggi" data-id="${sc.id}">${I(IC.stop)}Interrompi oggi</button>` : ''}
   ${run ? '' : `<button class="cta d" data-a="cancella" data-id="${sc.id}">${I(IC.trash)}Elimina scenario</button>`}</div><div style="height:20px"></div>`;
-  return wh(sc.nome, sotto) + colonne(fasi, resto, 'pari');
+  return wh(sc.nome, sotto) + fasi + resto;
 }
 // Dopo un'azione del Programma: avviso (o conferma), elenco degli scenari ricaricato (i giorni cambiano), rilettura dell'impianto.
 async function dopoProgramma(t, avviso, d = '') {
@@ -754,9 +854,9 @@ async function cambiaCasella(id, g, attiva, spegni) {
 // ===== AMBIENTI (gruppi di unità: elenco, nuovo, modifica)
 function vAmbienti() {
   const l = CFG.gruppi;
-  return `<div class="h1">Ambienti</div><div class="cap" style="margin:-8px 4px 14px">Gruppi di unità da usare in Stato, Scenari e comandi rapidi.</div>
+  return `<div class="h1">Configurazione</div><div class="lb">Ambienti</div><div class="cap" style="margin:-4px 4px 14px">Gruppi di unità da usare in Home, Programma e comandi rapidi.</div>
   <button class="cta cfg" data-a="ambnuovo" style="--c:var(--warm);margin:0 0 6px">${I(IC.plus)}Crea nuovo ambiente</button>
-  <div class="lb">Ambienti · ${l.length}</div>
+  <div class="lb">${l.length} ambient${l.length === 1 ? 'e' : 'i'}</div>
   <div class="ambl">${l.map(g => `<div class="amb" data-a="ambmod" data-id="${g.id}"><div class="ic">${I(IC.tAmb)}</div><div class="g"><b>${esc(g.nome)}</b><span class="s">${g.unita.length} unità${g.unita.length <= 4 ? ' · ' + g.unita.map(id => esc(unita(id).nome)).join(', ') : ''}</span></div><div class="ch">${I(IC.right)}</div></div>`).join('')}</div>${l.length ? '' : '<div class="note">Nessun ambiente: creane uno per comandare più unità insieme.</div>'}
   ${l.length > 1 ? '<div class="cap" style="margin:10px 4px 0">Tieni premuto un ambiente e trascinalo per cambiare l\'ordine.</div>' : ''}`;
 }
@@ -767,7 +867,7 @@ function vAmb() {
   const scelte = `<div class="lb" style="display:flex;justify-content:space-between;align-items:center"><span>Unità · ${a.unita.length} di ${tutte}</span><button class="pillb" data-a="ambtutti"><i></i>${a.unita.length === tutte ? 'Deseleziona tutti' : 'Seleziona tutti'}</button></div>
   <div class="unr">${CFG.unita.map(u => { const on = a.unita.includes(u.id); return `<div class="row ${on ? 'sel' : ''}" style="--c:var(--warm)" data-a="ambun" data-id="${u.id}"><span class="ck ${on ? 'on' : ''}">${on ? I(IC.check) : ''}</span><div class="g"><b>${esc(u.nome)}</b><span class="s">${esc(u.stanza || '')}</span></div></div>`; }).join('')}</div>`;
   const elimina = a.id ? `<button class="cta bad" style="margin-top:6px" data-a="ambdel">Elimina ambiente</button><div class="cap" style="margin:10px 4px 0">Gli scenari che usano questo ambiente mantengono le unità già scelte.</div>` : '';
-  return testa + (AMPIO.matches ? duecol(nome + elimina, scelte, 'amb2') : nome + scelte + elimina) + `<div style="height:90px"></div><div class="foot"><button class="cta g" data-a="back">Annulla</button><button class="cta cfg" style="--c:var(--warm)" data-a="ambsalva">${a.id ? 'Salva modifiche' : 'Salva ambiente'}</button></div>`;
+  return testa + nome + scelte + elimina + `<div style="height:90px"></div><div class="foot"><button class="cta g" data-a="back">Annulla</button><button class="cta cfg" style="--c:var(--warm)" data-a="ambsalva">${a.id ? 'Salva modifiche' : 'Salva ambiente'}</button></div>`;
 }
 // Trascinamento: tocco prolungato (o mouse + movimento) sulla riga, poi si sposta; al rilascio l'ordine viene salvato.
 let DRAG = null, PRESS = null, SOPPRIMI = 0;
@@ -1133,7 +1233,7 @@ function vFase() {
   <div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
   ${p.mant ? mantPannello(p, risc, c) : ''}
   ${nTemp > 1 && !nuova ? `<button class="cta bad" data-a="phdel">Elimina fase</button>` : ''}`;
-  return testa + colonne(quando, come, 'pari') + `<div style="height:90px"></div>
+  return testa + quando + come + `<div style="height:90px"></div>
   <div class="foot"><button class="cta" style="--c:${c}" data-a="phsalva">Salva fase</button></div>`;
 }
 function wzBody() {
@@ -1147,7 +1247,7 @@ function wzBody() {
 }
 
 // ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
-const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'sistema' };
+const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto' };
 const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn'];          // solo col PIN principale (gli ospiti non le vedono)
 const ALTRO_SU = { cpin: 'acc', osp: 'acc', ospn: 'osp' };   // «indietro» da una sottopagina
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -1175,7 +1275,7 @@ async function caricaPush() {
   else try { PUSH = !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()) && Notification.permission === 'granted'; } catch { PUSH = 'nd'; }
   rerender();
 }
-// Dati della pagina aperta in Altro (e del riepilogo nell'elenco).
+// Dati della pagina aperta in Sistema (e del riepilogo nell'elenco).
 async function caricaAltro() {
   await caricaMe(); rerender();
   const k = SUB?.k;
@@ -1189,7 +1289,7 @@ async function caricaAltro() {
 function vAltro() {
   const pr = ME?.tipo === 'principale', osp = ME?.tipo === 'ospite';
   const push = PUSH === 'nd' ? 'Servono HTTPS e l\'app nella schermata Home' : PUSH ? 'Attive su questo dispositivo' : 'Spente su questo dispositivo';
-  return `<div class="h1">Altro</div>
+  return `<div class="h1">Sistema</div>
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
@@ -1439,9 +1539,11 @@ const ACT = {
     } catch (e) { toast(e.message, 'err'); }
     render();
   },
-  tab(d) { TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; caricaTab(); render(); inCima(); },
-  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'altro') caricaAltro(); render(); aPosto(); },
-  // ---- Altro
+  tab(d) { if (!TABS.includes(d.t)) return;   // Casa e Allarme: pagine in arrivo con v3.1 / v3.2
+    TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
+  menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
+  back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
+  // ---- Sistema
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
   esci() {
     conferma('Su questo dispositivo dovrai reinserire il PIN. Le notifiche continuano ad arrivare.', async () => {
@@ -1552,6 +1654,8 @@ const ACT = {
   usp(d) { const s = STATO[d.id] || {}; ctl('unit:' + d.id, { setpoint: clamp((s.setpoint ?? 19) + Number(d.d)) }); },
   unit(d) { apriUnita(d.id); render(); },
   // modifica tutte
+  amtoggle() { S.amOpen = !S.amOpen; render(); },
+  tutte() { S.tutte = true; render(); },
   ptpw(d) { S.pt.pw = S.pt.pw === d.v ? null : d.v; render(); },
   ptsp(d) { S.pt.sp = clamp((S.pt.sp ?? 20) + Number(d.d)); render(); },
   ptmodo(d) { S.pt.modo = S.pt.modo === Number(d.v) ? null : Number(d.v); render(); },
@@ -1748,7 +1852,7 @@ async function salvaWz() {
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (a && !a.classList.contains('dis') && !a.closest('.dis') && ACT[a.dataset.a]) ACT[a.dataset.a](a.dataset, a); });
 document.addEventListener('input', (e) => {
   const fk = e.target.dataset.f;
-  if (fk) {            // moduli di Altro: si aggiorna solo lo stato (e il contatore), senza ridisegnare il campo
+  if (fk) {            // moduli di Sistema: si aggiorna solo lo stato (e il contatore), senza ridisegnare il campo
     const [o, k] = fk.split('.'), f = o === 'CP' ? CP : ON; if (!f) return;
     if (e.target.inputMode === 'numeric') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8);
     f[k] = e.target.value; const c = document.querySelector(`[data-conta="${k}"]`); if (c) c.textContent = f[k].length ? `${f[k].length} di 8` : '';
@@ -1776,13 +1880,13 @@ const PIN_SVG = {
   rete: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg>',
   info: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>',
 };
-const NOMI_VISTE = { stato: 'Stato', grafico: 'Grafico', programma: 'Programma', ambienti: 'Ambienti', altro: 'Altro' };
+const NOMI_VISTE = { stato: 'Home', grafico: 'Grafico', programma: 'Programma', ambienti: 'Configurazione', sistema: 'Sistema' };
 const SEMPLICE = ['PIN troppo semplice', 'Evita cifre tutte uguali o in sequenza, come 12345678 o 00000000'];
 // PIN: schermata aperta, { modo: 'pin'|'crea'|'conferma', cifre, primo, busy, err, scuoti, offline, fino, scaduto }.
 let PIN = null, PIN_ATTESA = null;
 
 // Tutte le richieste fermate da una 401 aspettano la stessa promessa: si chiude quando il dispositivo è di nuovo collegato.
-// `scaduto` false: uscita voluta da Altro (niente avviso «Accesso scaduto»).
+// `scaduto` false: uscita voluta da Sistema (niente avviso «Accesso scaduto»).
 function chiediPin(tipo, scaduto = true) {
   if (!PIN_ATTESA) PIN_ATTESA = new Promise(ok => {
     PIN = { modo: tipo === 'primo' ? 'crea' : 'pin', cifre: '', primo: '', scaduto: scaduto && !!CFG && tipo !== 'primo', fatto: ok };
@@ -1913,7 +2017,7 @@ async function caricaConfig() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (cera && !ricaricata) { ricaricata = true; location.reload(); } });
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  const t = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; if (TABS.includes(t)) TAB = t; else if (t === 'scenari') TAB = 'programma';   // la scheda giusta già dal primo disegno
+  const t = DA_SLUG[(location.hash.match(/^#\/([a-z]+)/) || [])[1]]; if (t) TAB = t;   // la scheda giusta già dal primo disegno
   await Promise.all([caricaStato(), caricaRun(), caricaMe()]);
   try { SC = await api('/api/scenari'); } catch {}
   applicaRotta(); ROTTE_OK = true; history.replaceState(null, '', rotta()); render();
@@ -1921,7 +2025,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'altro' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);

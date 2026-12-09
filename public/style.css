@@ -512,6 +512,24 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .onc .pips{display:flex;gap:5px;margin-top:12px}
 .onc .pips i{flex:1;height:8px;border-radius:4px;background:var(--card2)}
 .onc .pips i.on{background:var(--oc)}
+/* Scenari di oggi nella Home (B-StatoScen): colore del modo dello scenario */
+.home .sh{display:flex;align-items:center;gap:8px;margin:22px 4px 10px}
+.home .sh h2{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.9px;line-height:18px;margin:0}
+.scn{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line);margin-bottom:10px;cursor:pointer}
+.scn:active{transform:scale(.99)}
+.scn .ic{width:40px;height:40px;border-radius:13px;background:var(--card2);display:grid;place-items:center;color:var(--muted);flex:none}
+.scn .ic svg{width:16px;height:16px}
+.scn.run{border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.scn.run .ic{background:var(--c);color:#fff}
+.scn .g{display:block;min-width:0;flex:1}
+.scn b{display:block;font-size:16px;line-height:20px;margin-top:6px}
+.scn .s{display:block;font-size:12.5px;color:var(--muted);line-height:17px}
+.scn .ft{margin-top:8px;font-weight:600}
+.scn .stt{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 12px;box-shadow:var(--sh)}
+.scn.run .stt{color:var(--c)}
+.scn .chq{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.scn .chq span{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--card2);font-size:11px;font-weight:700}
+.scn.run .chq span{background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
 /* ===== Tablet: stesse soglie di TABLET e AMPIO in app.js. Sotto restano le regole del telefono. ===== */
 .pari{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .scrim{position:fixed;inset:0;z-index:11;background:rgba(5,7,10,.55)}

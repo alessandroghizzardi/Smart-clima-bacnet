@@ -1302,8 +1302,8 @@ function vAltro() {
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
-  <div class="lb">Sistema</div>
   ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}</div>` : ''}
+  <div class="lb">Sistema</div>
   <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
   <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
 }

@@ -18,7 +18,7 @@ function uscite(dispositivi, stati, ambienti, comandi = {}) {
     for (const u of d.uscite) {
       const c = s.canali?.[u.canale] || {}, chiave = `${d.id}:${u.canale}`;
       out.push({
-        chiave, id: d.id, canale: u.canale, nome: u.nome || d.nome, dispositivo: d.nome, piu: d.uscite.length > 1, tipo: u.tipo, stanza,
+        chiave, id: d.id, canale: u.canale, nome: u.nome || (d.uscite.length > 1 ? `${d.nome} · canale ${u.canale + 1}` : d.nome), dispositivo: d.nome, piu: d.uscite.length > 1, tipo: u.tipo, stanza,
         maiSpegnere: !!u.mai_spegnere, on: c.on ?? null, watt: c.watt ?? null, timerFine: c.timerFine ?? null, kwhOggi: c.kwhOggi ?? null,
         raggiungibile: s.raggiungibile ?? null, via: s.via || null, ms: s.ms ?? null, erroreLocale: s.erroreLocale || null, ultimoContatto: s.letto_il || null,
         comandoFallito: comandi[chiave]?.ok === false ? comandi[chiave] : null,

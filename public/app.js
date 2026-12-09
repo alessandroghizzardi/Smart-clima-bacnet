@@ -435,6 +435,16 @@ function grafico24(avg) {
     <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
     <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
 }
+// Misure di un sensore a batteria: arrivano a intervalli irregolari. Tratti continui dove le misure sono fitte,
+// ponti (tratteggio leggero) sui buchi fino a 12 ore, linea interrotta solo oltre. `ts` sono i tempi in ms.
+const PONTE_MAX = 12 * 3600e3;
+function tratti(ts) {
+  const passo = Math.min(...ts.slice(1).map((t, i) => t - ts[i])), soglia = Math.max(passo * 1.6, 3600e3), seg = [[0]], ponti = [];
+  ts.forEach((t, i) => { if (!i) return; const d = t - ts[i - 1];
+    if (d > soglia) { if (d <= PONTE_MAX) ponti.push([i - 1, i]); seg.push([]); }
+    seg[seg.length - 1].push(i); });
+  return { seg, ponti };
+}
 // Sensore esterno (Casa): ultima misura e storico a 24 ore, se l'integrazione è attiva e un sensore è scelto in Sistema.
 const sensEsterno = () => CASA?.attiva && CASA.esterno ? CASA.sensori.find(x => x.id === CASA.esterno) || null : null;
 // Linea esterna tratteggiata con il suo asse a destra; si interrompe dove mancano misure.
@@ -444,10 +454,10 @@ function linEsterna(a, b, X0, X1, Y0, Y1) {
   if (v.length < 2) return { svg: '', testo: '' };
   const y = v.map(x => x[1]); let lo = Math.floor(Math.min(...y)), hi = Math.ceil(Math.max(...y)); if (hi - lo < 2) { lo -= 1; hi += 1; }
   const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (t) => Y1 - (t - lo) / (hi - lo) * (Y1 - Y0);
-  const passo = Math.min(...v.slice(1).map((x, i) => x[0] - v[i][0])), seg = [[]];
-  v.forEach((x, i) => { if (i && x[0] - v[i - 1][0] > Math.max(passo * 1.6, 3600e3)) seg.push([]); seg[seg.length - 1].push([sx(x[0]), sy(x[1])]); });
+  const { seg: si, ponti } = tratti(v.map(x => x[0])), pt = (i) => [sx(v[i][0]), sy(v[i][1])], seg = si.map(x => x.map(pt));
   const assi = [[Y0, hi], [(Y0 + Y1) / 2, (lo + hi) / 2], [Y1, lo]].map(([yy, l]) => `<text x="${X1 + 34}" y="${yy + 3.5}" text-anchor="end" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
-  const linee = seg.filter(x => x.length > 1).map(x => `<path d="${curva(x)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4" stroke-linecap="round"/>`).join('');
+  const linee = seg.filter(x => x.length > 1).map(x => `<path d="${curva(x)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4" stroke-linecap="round"/>`).join('')
+    + ponti.map(([i, j]) => { const [a1, b1] = pt(i), [a2, b2] = pt(j); return `<line x1="${a1.toFixed(1)}" y1="${b1.toFixed(1)}" x2="${a2.toFixed(1)}" y2="${b2.toFixed(1)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round" opacity=".55"/>`; }).join('');
   return { svg: assi + linee, testo: `; esterna da ${fmt(y[0])} a ${fmt(y[y.length - 1])} gradi` };
 }
 function cardGrafico(avg) {
@@ -2177,11 +2187,10 @@ function svg24(p) {
   if (v.length < 2) return '<div class="note">Poche misure nelle ultime 24 ore.</div>';
   let lo = Math.floor(Math.min(...v.map(x => x.y)) - 0.5), hi = Math.ceil(Math.max(...v.map(x => x.y)) + 0.5); if (hi - lo < 2) hi = lo + 2;
   const X = (t) => L + (t - ini) / (fine - ini) * (W - L - 4), Y = (y) => T + (hi - y) / (hi - lo) * (H - T - B);
-  const passo = Math.min(...v.slice(1).map((x, i) => x.t - v[i].t)), seg = [[]];          // buco nei dati: la linea si interrompe
-  v.forEach((x, i) => { if (i && x.t - v[i - 1].t > passo * 1.6) seg.push([]); seg[seg.length - 1].push(`${X(x.t).toFixed(1)},${Y(x.y).toFixed(1)}`); });
+  const { seg: si, ponti } = tratti(v.map(x => x.t)), pt = (i) => `${X(v[i].t).toFixed(1)},${Y(v[i].y).toFixed(1)}`, seg = si.map(x => x.map(pt));
   const gy = [lo, (lo + hi) / 2, hi].map(y => `<line x1="${L}" x2="${W - 4}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${nGradi(y).replace(',0', '')}°</text>`).join('');
   const gx = [0, 6, 12, 18, 24].map(h => { const t = ini + h * 3600e3; return `<text x="${X(t)}" y="${H - 4}" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${h === 24 ? 'ora' : hm(t)}</text>`; }).join('');
-  return `<svg class="g24" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura delle ultime 24 ore"><g class="gr">${gy}</g><g class="ax">${gx}</g>${seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}"/>`).join('')}${seg.filter(s => s.length === 1).map(s => `<circle r="2.5" cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}"/>`).join('')}</svg>`;
+  return `<svg class="g24" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura delle ultime 24 ore"><g class="gr">${gy}</g><g class="ax">${gx}</g>${ponti.map(([i, j]) => `<polyline class="pn" points="${pt(i)} ${pt(j)}"/>`).join('')}${seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}"/>`).join('')}${seg.filter(s => s.length === 1).map(s => `<circle r="2.5" cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}"/>`).join('')}</svg>`;
 }
 function svg7(p) {
   if (!p.length) return '<div class="note">Nessun dato negli ultimi 7 giorni.</div>';

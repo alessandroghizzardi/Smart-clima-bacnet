@@ -586,17 +586,14 @@ function medie(p, passo) {
   const xs = [...new Set(mm.flatMap(m => [...m.keys()]))].sort((a, b) => a - b);
   return mm.map(m => xs.map(b => { const e = m.get(b); return { x: b + passo / 2, y: e ? e[0] / e[1] : null }; }));
 }
-// Setpoint della serie principale: la linea tratteggiata compare solo se le sue unità accese all'ultima lettura ne hanno uno solo.
-function setpointSerie(k) {
-  const sp = new Set(idsSerie(k).map(id => S.g.hist.serie[id]?.at(-1)).filter(r => r && r[3] && r[2] != null).map(r => r[2]));
-  return sp.size === 1 ? [...sp][0] : null;
-}
 // Dove mancano letture per più di tre intervalli la linea continua sottile, sbiadita e tratteggiata, senza riempimento.
 const buco = (passo) => (c) => c.p1.parsed.x - c.p0.parsed.x > 3 * passo;
 const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '38'); g.addColorStop(1, c + '00'); return g; };
 // Al tocco: riga verticale tratteggiata sull'istante scelto.
 const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
-const setpointPlugin = (y, col) => ({ id: 'setpoint', afterDatasetsDraw(c) { if (y == null) return; const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`setpoint ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
+// Linea tratteggiata della media di tutte le letture in vista: sta dentro i dati, quindi non allarga la scala.
+const mediaPlugin = (col) => ({ id: 'media', afterDatasetsDraw(c) { const v = c.data.datasets.flatMap(d => d.data.map(q => q.y)).filter(y => y != null); if (!v.length) return; const y = v.reduce((t, x) => t + x, 0) / v.length;
+  const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`media ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
 // Tacche dell'asse x: ogni 6 ore (24 ore), a mezzanotte (7 giorni: giorno della settimana), ogni lunedì (30 giorni).
 function tacche(p, ore) {
   const d = new Date(p[0]); d.setMinutes(0, 0, 0); while (d.getHours() % Math.min(ore, 24) || (ore > 24 && d.getDay() !== 1)) d.setHours(d.getHours() + 1);
@@ -606,8 +603,8 @@ function tacche(p, ore) {
 let CHART_KEY = '';
 function disegna() {
   const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
-  const p = S.g.hist.p, passo = passoPer(p), sp = setpointSerie(S.g.sel[0]);
-  const key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key + '#' + sp;
+  const p = S.g.hist.p, passo = passoPer(p);
+  const key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
   if (chart && chart.canvas === cv && key === CHART_KEY) { medie(p, passo).forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
   if (chart) { chart.destroy(); chart = null; }
   CHART_KEY = key;
@@ -619,10 +616,10 @@ function disegna() {
   const r = S.g.range, ore = { 1: 6, 7: 24, 30: 168 }[r] || 0;
   const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche(p, ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
     : { ticks: { color: mu, maxTicksLimit: 5, maxRotation: 0, callback: v => new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } };
-  chart = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), setpointPlugin(sp, mu)],
+  chart = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), mediaPlugin(mu)],
     options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'index', intersect: false },
       scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
-        y: { suggestedMax: sp == null ? undefined : sp + .5, grid: { color: ln }, border: { display: false }, ticks: { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } } },
+        y: { grid: { color: ln }, border: { display: false }, ticks: { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } } },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
         callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: c => ` ${c.dataset.label}  ${fmt(c.parsed.y)}°`, labelColor: c => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }) } } } } });
 }

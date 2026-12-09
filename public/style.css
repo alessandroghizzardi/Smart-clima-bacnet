@@ -498,6 +498,20 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .u2 .s2{display:block;font-size:11.5px;color:var(--muted);line-height:16px;margin-top:2px}.u2 .s2.al{color:var(--bad);font-weight:700}
 .more{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;margin-top:10px;border-radius:18px;border:1px dashed var(--line);font-size:13px;font-weight:600;color:var(--muted);width:100%}
 
+/* Card «Unità accese»: caldo = colore del Risc., freddo = colore del Raff. */
+.onc{--oc:var(--c5);background:linear-gradient(120deg,color-mix(in srgb,var(--oc) 20%,transparent),var(--card) 65%);border:1px solid color-mix(in srgb,var(--oc) 50%,transparent);border-radius:24px;padding:14px;margin-bottom:10px}
+.onc.cool{--oc:var(--c1)}
+.onc.none{background:var(--card);border-color:var(--card2)}
+.onc .oh{display:flex;align-items:center;gap:14px}
+.onc .n1{display:flex;align-items:baseline;gap:5px;flex:none}
+.onc .n1 b{font-size:44px;line-height:44px;font-weight:700;letter-spacing:-1.5px}
+.onc .n1 span{font-size:15px;font-weight:600;color:var(--muted)}
+.onc .ot{min-width:0}
+.onc .ot b{display:block;font-size:16px;line-height:20px}
+.onc .ot span{display:block;font-size:12.5px;color:var(--muted);line-height:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onc .pips{display:flex;gap:5px;margin-top:12px}
+.onc .pips i{flex:1;height:8px;border-radius:4px;background:var(--card2)}
+.onc .pips i.on{background:var(--oc)}
 /* ===== Tablet: stesse soglie di TABLET e AMPIO in app.js. Sotto restano le regole del telefono. ===== */
 .pari{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .scrim{position:fixed;inset:0;z-index:11;background:rgba(5,7,10,.55)}

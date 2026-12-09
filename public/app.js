@@ -374,7 +374,7 @@ function vStato(scheda = '') {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro();
-  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardGrafico(avg, on)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}</div>`);
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}</div>`);
 }
 // ===== HOME (v3): titolo, card del grafico a 24 ore, «Avvio manuale» a fisarmonica, riquadri ad anello.
 // Storico delle ultime 24 ore per la card: media interna per fascia di mezz'ora, ricaricata al più ogni 10 minuti.
@@ -414,8 +414,18 @@ function grafico24(avg) {
     <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
     <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
 }
-const cardGrafico = (avg, on) => `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">media interna · ${on} ${on === 1 ? 'unità accesa' : 'unità accese'} su ${CFG.unita.length}</span></div></div>
+const cardGrafico = (avg) => `<div class="gc"><div class="gt"><div><span class="v">${avg != null ? fmt(avg) : '–'}<small>°C</small></span><span class="l">interna</span></div></div>
   ${grafico24(avg)}<div class="lgh"><span><i></i>Interna</span><em>ultime 24 ore</em></div></div>`;
+// «Unità accese»: quante, i primi nomi, una tacca per unità nell'ordine reale. Caldo o freddo secondo il modo più usato tra le accese.
+function cardAccese() {
+  const tot = CFG.unita.length, accese = CFG.unita.filter(u => STATO[u.id]?.acceso), n = accese.length;
+  const conta = (m) => accese.filter(u => STATO[u.id].modo === m).length;
+  const cl = !n ? ' none' : conta(1) > conta(5) ? ' cool' : '';
+  const nomi = accese.slice(0, 4).map(u => esc(u.nome)).join(', ') + (n > 4 ? ` +${n - 4}` : '');
+  const testo = !n ? `<b>Nessuna unità accesa</b><span>Tutte e ${tot} spente</span>` : `<b>${n === 1 ? 'Unità accesa' : 'Unità accese'}</b><span>${nomi}</span>`;
+  const tacche = CFG.unita.map(u => `<i${STATO[u.id]?.acceso ? ' class="on"' : ''}></i>`).join('');
+  return `<div class="onc${cl}"><div class="oh"><div class="n1"><b>${n}</b><span>su ${tot}</span></div><div class="ot">${testo}</div></div><div class="pips" aria-hidden="true">${tacche}</div></div>`;
+}
 // Riquadro dell'unità: anello con la temperatura, accensione, nome, modo e setpoint, una riga di stato.
 const MODI_T = [1, 4, 5];   // modi che inseguono una temperatura (Raff., Auto, Risc.)
 function riquadro(id, ro = false) {

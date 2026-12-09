@@ -356,9 +356,9 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .u.on.half{background:color-mix(in srgb,var(--c) 16%,var(--card));border-color:color-mix(in srgb,var(--c) 55%,transparent);box-shadow:var(--sh)}
 .u.on.half .mf:first-child{color:var(--c)}
 .ring div{font-size:16px}
-.ban{border:0;background:color-mix(in srgb,var(--c) 18%,var(--card));box-shadow:inset 5px 0 0 var(--c),0 12px 28px color-mix(in srgb,var(--c) 26%,transparent)}
-.ban .go{background:var(--c);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--c) 40%,transparent)}
-.ban.wt{background:color-mix(in srgb,var(--c) 8%,var(--card));box-shadow:inset 5px 0 0 color-mix(in srgb,var(--c) 55%,transparent),var(--sh)}
+.ban{border:0;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,var(--card)),color-mix(in srgb,var(--c) 8%,var(--card)));box-shadow:inset 5px 0 0 var(--c)}
+.ban .go{background:var(--c);color:#fff}
+.ban.wt{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 10%,var(--card)),var(--card));box-shadow:inset 5px 0 0 color-mix(in srgb,var(--c) 55%,transparent)}
 .ban.wt .go{background:var(--card2);color:var(--muted);box-shadow:none}.ban.nil{background:transparent;box-shadow:none}
 .cta.bad{border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
 /* rosso pieno solo sul tasto che conferma un'azione distruttiva nella finestra «Sei sicuro?» */

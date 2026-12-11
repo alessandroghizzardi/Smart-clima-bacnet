@@ -499,7 +499,9 @@ function riquadri(ids, ro = false) {
 // «Avvio manuale»: i comandi di gruppo di prima, chiusi in una fisarmonica.
 function avvioManuale(ids) {
   const PT = S.pt, aperta = S.amOpen;
-  const corpo = `<div class="ab" style="--mc:var(--c${PT.modo || 5})">
+  // Senza modalità i pulsanti sono grafite, poi ne prendono il colore (--mc: Accendi/Spegni, --mb e --mt: fondo e segno di − e +).
+  const tinta = PT.modo ? `--mc:var(--c${PT.modo});--mb:color-mix(in srgb,var(--mc) 18%,var(--card));--mt:var(--mc)` : '--mc:var(--ac);--mb:var(--ac);--mt:var(--acT)';
+  const corpo = `<div class="ab" style="${tinta}">
     <div class="lab">Accensione</div><div class="sg">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>
     <div class="lab">Modalità</div>${modiGrid(PT.modo, 'ptmodo')}
     <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}

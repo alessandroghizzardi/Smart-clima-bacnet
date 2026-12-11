@@ -533,6 +533,10 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .scr .rk,.scr .rs{display:flex;align-items:center;gap:6px;color:var(--ph)}
 .scr .rk svg{width:14px;height:14px}
 .scr .rs i{width:8px;height:8px;border-radius:50%;background:var(--ph)}
+/* Pallino «In corso» che pulsa: un anello si allarga e svanisce (solo transform e opacity). Con «riduci movimento» resta fermo. */
+@media(prefers-reduced-motion:no-preference){.ban:not(.wt) .live i,.scr .rs i{position:relative;box-shadow:none}
+.ban:not(.wt) .live i::after,.scr .rs i::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:pulsa 1.8s ease-out infinite}}
+@keyframes pulsa{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2.8);opacity:0}}
 .scr .rm{display:flex;align-items:center;gap:10px;margin-top:6px}
 .scr .rm .g{flex:1;min-width:0;display:block}
 .scr .rm b{display:block;font-size:19px;line-height:24px}

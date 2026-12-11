@@ -499,10 +499,12 @@ function riquadri(ids, ro = false) {
 // «Avvio manuale»: i comandi di gruppo di prima, chiusi in una fisarmonica.
 function avvioManuale(ids) {
   const PT = S.pt, aperta = S.amOpen;
-  const corpo = `<div class="ab" style="--mc:var(--c${PT.modo || 5})">
+  // Senza modalità i pulsanti sono grafite, poi ne prendono il colore (--mc: Accendi/Spegni, --mb e --mt: fondo e segno di − e +).
+  const tinta = PT.modo ? `--mc:var(--c${PT.modo});--mb:color-mix(in srgb,var(--mc) 18%,var(--card));--mt:var(--mc)` : '--mc:var(--ac);--mb:var(--ac);--mt:var(--acT)';
+  const corpo = `<div class="ab" style="${tinta}">
     <div class="lab">Accensione</div><div class="sg">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>
-    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
     <div class="lab">Modalità</div>${modiGrid(PT.modo, 'ptmodo')}
+    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
     <div class="lab">Ventilatore</div>${seg(Object.entries(VENT), PT.vent, 'ptvent')}
     <div class="lab">Oscillazione</div>${oscSeg(PT.osc, 'ptosc')}
     <button class="cta2" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="nt2">Poi puoi comunque ritoccare ogni stanza</div></div>`;
@@ -737,52 +739,40 @@ const oggiDi = (id) => (RUN.inCorsoOggi || []).find(b => b.scenario_id === id);
 // Unità degli scenari di oggi (tutti, o solo quello con id).
 const idsDiOggi = (id) => [...new Set((RUN.inCorsoOggi || []).filter(b => !id || b.scenario_id === id).flatMap(b => b.unita.map(u => u.id)))];
 
-// Banner di uno scenario di oggi: uguale in Stato e in Programma. In corso (fase, avanzamento, prossima fase) o in attesa.
-function bannerScen(b, tap = true) {
-  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
-  const testa = (st) => `<div class="bt"><span>${I(IC[b.modo])} ${MODI_LUNGO[b.modo]}</span><span class="live"><i></i>${st}</span></div>`;
-  const att = `style="--c:var(--c${b.modo})"${tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button"` : ''}`, go = tap ? `<div class="go">${I(IC.chev)}</div>` : '';
-  const chips = `<div class="chs"><span class="chp c">${et}</span><span class="chp">${b.nUnita} unità</span>${b.inMantenimento ? `<span class="chp">${b.inMantenimento} in mantenimento</span>` : ''}${b.aMano ? `<span class="chp">${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''}${b.inAttesa ? `<span class="chp">${I(IC.orologio)}${b.inAttesa} in attesa</span>` : ''}</div>`;
-  if (b.stato === 'in_corso') {
-    const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
-    return `<div class="ban${tap ? ' tap' : ''}" ${att}>${testa('In corso')}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(b.nomeFase)}</span></div>${go}</div>${chips}
-      <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Fino alle ${b.finoAlle}</span>${poi ? `<b>${poi}</b>` : ''}</div></div>`;
-  }
-  const [st, riga] = { attesa: ['In attesa', `parte alle ${b.parteAlle}`], avvio: ['In avvio', 'l\'impianto non ha ancora risposto'], finito: ['Finito per oggi', 'fasi di oggi finite'] }[b.stato] || ['In attesa', ''];
-  return `<div class="ban wt${tap ? ' tap' : ''}" ${att}>${testa(st)}<div class="bn"><div><b>${esc(b.nome)}</b><span>${zona}${riga ? ' · ' + riga : ''}</span></div>${go}</div>${chips}</div>`;
-}
-// Scheda di uno scenario di oggi nella Home (tavola B-StatoScen): in corso con barra e avanzamento, altrimenti compatta.
-function schedaOggi(b) {
-  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
-  const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi' }[b.stato] || 'In attesa';
-  const riga = run ? `fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}`
-    : b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
+// Scheda di uno scenario di oggi, la stessa in Home, in Programma e nel dettaglio (tavola B-StatoScen): in corso con barra
+// e avanzamento, altrimenti compatta. tap = false nel dettaglio dello scenario: non si tocca, ci siamo già.
+function schedaOggi(b, tap = true) {
+  const att = tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"` : '';
+  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', ferma = b.stato === 'interrotto', et = ferma ? '' : etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
+  const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi', interrotto: 'Interrotto per oggi' }[b.stato] || 'In attesa';
+  const riga = b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : ferma ? `fermato alle ${b.ora}` : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
   const chip = [et, `${b.nUnita} unità`, b.inAttesa ? `${b.inAttesa} in attesa` : ''].filter(Boolean).join(' · ');
-  const poi = b.poi ? `poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'poi: fine scenario';
+  const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
   if (run) {
     const pl = [`<span class="p1">${et}</span>`, `<span>${b.nUnita} unità</span>`, b.inAttesa ? `<span>${b.inAttesa} in attesa</span>` : '', b.inMantenimento ? `<span>${b.inMantenimento} in mantenimento</span>` : '',
       b.aMano ? `<span>${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''].join('');
-    return `<div class="scr" style="--ph:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="rh"><span class="rk">${I(IC[b.modo])}${MODI_LUNGO[b.modo]}</span><span class="rs"><i></i>In corso</span></div>
-      <div class="rm"><span class="g"><b>${esc(b.nome)}</b><span class="s">${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}</span></span><span class="go">${I(IC.chev)}</span></div>
-      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi.replace(/^poi/, 'Poi')}</b></div></div>`;
+    return `<div class="scr" style="--ph:var(--c${b.modo})"${att}><div class="rh"><span class="rk">${I(IC[b.modo])}${MODI_LUNGO[b.modo]}</span><span class="rs"><i></i>In corso</span></div>
+      <div class="rm"><span class="g"><b>${esc(b.nome)}</b><span class="s">${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}</span></span>${tap ? `<span class="go">${I(IC.chev)}</span>` : ''}</div>
+      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi}</b></div></div>`;
   }
   const tra = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0); return t > Date.now() ? 'Tra ' + durataMin(Math.round((t - Date.now()) / 60000)) : ''; };
-  const ft = b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
-  return `<div class="scn" style="--c:var(--c${b.modo})" data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"><div class="ic">${I(IC.orologio)}</div>
+  const ft = ferma ? (b.inCalendario ? 'Da domani riparte come da calendario' : '') : b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
+  return `<div class="scn" style="--c:var(--c${b.modo})"${att}><div class="ic">${I(ferma ? IC.stop : IC.orologio)}</div>
     <span class="g"><span class="stt">${st}</span><b>${esc(b.nome)}</b><span class="s">${zona}${riga ? ' · ' + riga : ''}</span><span class="chq"><span>${chip}</span></span>${ft ? `<span class="s ft">${ft}</span>` : ''}</span></div>`;
 }
 const bannerNil = (et, t, s) => `<div class="ban nil"><div class="bt"><span>${et}</span></div><div class="bn"><div><b>${t}</b><span>${s}</span></div></div></div>`;
-// Sezione «In corso oggi»: in Stato solo se c'è qualcosa; in Programma (vuoti=true) anche il banner tratteggiato.
+// Scenari interrotti per oggi, nella forma di schedaOggi: restano visibili fino a mezzanotte.
+const interrottiDiOggi = () => (RUN.interrottiOggi || []).flatMap(x => {
+  const sc = SC.find(s => s.id === x.scenario_id);
+  return sc ? [{ scenario_id: sc.id, nome: sc.nome, modo: sc.modo, stato: 'interrotto', ora: x.ora, inCalendario: sc.giorni.length > 0, unita: sc.unita.map(id => ({ id })), nUnita: sc.unita.length }] : [];
+});
+// Sezione «In corso oggi»: scenari di oggi, poi quelli interrotti. Senza niente: in Programma (vuoti=true) il banner tratteggiato.
 function sezioneOggi(vuoti) {
-  const bb = RUN.inCorsoOggi || [], int = RUN.interrottiOggi || [];
-  const tit = bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : 'In programma oggi';
-  if (bb.length && !vuoti) return `<div class="sh"><h2>${tit}</h2></div>${bb.map(schedaOggi).join('')}`;
-  if (bb.length) return `<div class="lb">${tit}</div>${bb.map(b => bannerScen(b)).join('')}`;
+  const bb = [...(RUN.inCorsoOggi || []), ...interrottiDiOggi()];
+  const tit = bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : bb.every(b => b.stato === 'interrotto') ? 'Oggi' : 'In programma oggi';
+  if (bb.length) return `${vuoti ? `<div class="lb">${tit}</div>` : `<div class="sh"><h2>${tit}</h2></div>`}${bb.map(b => schedaOggi(b)).join('')}`;
   if (!vuoti) return '';
-  const n = (RUN.libereOggi || []).length;
-  return `<div class="lb">Oggi</div>${int.length
-    ? bannerNil(`Interrotto alle ${int[int.length - 1].ora}`, 'Oggi nessuno scenario', `${virg(int.map(x => x.nome))} ${int.length === 1 ? 'interrotto' : 'interrotti'} oggi. Da domani si riparte come da calendario.`)
-    : bannerNil(`${n} unità libere`, 'Nessuno scenario oggi', 'L\'app non comanda le unità: restano come le lasci.')}`;
+  return `<div class="lb">Oggi</div>${bannerNil(`${(RUN.libereOggi || []).length} unità libere`, 'Nessuno scenario oggi', 'L\'app non comanda le unità: restano come le lasci.')}`;
 }
 
 // Griglia della settimana: una riga per scenario, colonne da lunedì a domenica. Le caselle accese vicine si uniscono.
@@ -843,7 +833,7 @@ function vScd() {
       <div class="bn"><div><b>${b.fase + 1} · ${esc(b.nomeFase)}</b><span>${etichettaFase(sc.modo, f)} · fino alle ${b.finoAlle}</span></div></div>
       ${b.inAttesa && b.prossimoGruppo != null ? `<div class="nx">${I(IC.orologio)}Prossimo gruppo entro <b>${durataMin(b.prossimoGruppo)}</b></div>` : ''}
       <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div></div>`
-    : b ? bannerScen(b, false) : '';
+    : b ? schedaOggi(b, false) : '';
   const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
   const fermo = b ? '' : `<div class="nonav"><span class="pl"><i></i>${int ? `Interrotto oggi alle ${int.ora}` : 'Oggi non è in corso'}</span><p>${int ? 'Da domani riparte come da calendario. ' : ''}${cal} Per cambiare i giorni tocca le sue caselle nel calendario, in Programma.</p></div>`;
   const ora = new Date(), oggi = run ? `<div class="lb">Oggi</div>${barraGiorno(sc, c, ora.getHours() * 60 + ora.getMinutes())}` : '';

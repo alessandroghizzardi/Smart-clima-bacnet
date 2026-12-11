@@ -741,9 +741,9 @@ const idsDiOggi = (id) => [...new Set((RUN.inCorsoOggi || []).filter(b => !id ||
 // e avanzamento, altrimenti compatta. tap = false nel dettaglio dello scenario: non si tocca, ci siamo già.
 function schedaOggi(b, tap = true) {
   const att = tap ? ` data-a="scd" data-id="${b.scenario_id}" role="button" tabindex="0"` : '';
-  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', et = etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
-  const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi' }[b.stato] || 'In attesa';
-  const riga = b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
+  const zona = esc(nomeGruppoDi(b.unita.map(u => u.id))), run = b.stato === 'in_corso', ferma = b.stato === 'interrotto', et = ferma ? '' : etichettaFase(b.modo, { tipo: b.faseTipo, target: b.target });
+  const st = run ? 'In corso' : { avvio: 'In avvio', finito: 'Finito per oggi', interrotto: 'Interrotto per oggi' }[b.stato] || 'In attesa';
+  const riga = b.stato === 'avvio' ? 'l\'impianto non ha ancora risposto' : b.stato === 'finito' ? 'fasi di oggi finite' : ferma ? `fermato alle ${b.ora}` : b.parteAlle ? `parte alle ${b.parteAlle}` : '';
   const chip = [et, `${b.nUnita} unità`, b.inAttesa ? `${b.inAttesa} in attesa` : ''].filter(Boolean).join(' · ');
   const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
   if (run) {
@@ -754,21 +754,23 @@ function schedaOggi(b, tap = true) {
       <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi}</b></div></div>`;
   }
   const tra = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0); return t > Date.now() ? 'Tra ' + durataMin(Math.round((t - Date.now()) / 60000)) : ''; };
-  const ft = b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
-  return `<div class="scn" style="--c:var(--c${b.modo})"${att}><div class="ic">${I(IC.orologio)}</div>
+  const ft = ferma ? (b.inCalendario ? 'Da domani riparte come da calendario' : '') : b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
+  return `<div class="scn" style="--c:var(--c${b.modo})"${att}><div class="ic">${I(ferma ? IC.stop : IC.orologio)}</div>
     <span class="g"><span class="stt">${st}</span><b>${esc(b.nome)}</b><span class="s">${zona}${riga ? ' · ' + riga : ''}</span><span class="chq"><span>${chip}</span></span>${ft ? `<span class="s ft">${ft}</span>` : ''}</span></div>`;
 }
 const bannerNil = (et, t, s) => `<div class="ban nil"><div class="bt"><span>${et}</span></div><div class="bn"><div><b>${t}</b><span>${s}</span></div></div></div>`;
-// Sezione «In corso oggi»: in Stato solo se c'è qualcosa; in Programma (vuoti=true) anche il banner tratteggiato.
+// Scenari interrotti per oggi, nella forma di schedaOggi: restano visibili fino a mezzanotte.
+const interrottiDiOggi = () => (RUN.interrottiOggi || []).flatMap(x => {
+  const sc = SC.find(s => s.id === x.scenario_id);
+  return sc ? [{ scenario_id: sc.id, nome: sc.nome, modo: sc.modo, stato: 'interrotto', ora: x.ora, inCalendario: sc.giorni.length > 0, unita: sc.unita.map(id => ({ id })), nUnita: sc.unita.length }] : [];
+});
+// Sezione «In corso oggi»: scenari di oggi, poi quelli interrotti. Senza niente: in Programma (vuoti=true) il banner tratteggiato.
 function sezioneOggi(vuoti) {
-  const bb = RUN.inCorsoOggi || [], int = RUN.interrottiOggi || [];
-  const tit = bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : 'In programma oggi';
+  const bb = [...(RUN.inCorsoOggi || []), ...interrottiDiOggi()];
+  const tit = bb.some(b => b.stato === 'in_corso') ? 'In corso oggi' : bb.every(b => b.stato === 'interrotto') ? 'Oggi' : 'In programma oggi';
   if (bb.length) return `${vuoti ? `<div class="lb">${tit}</div>` : `<div class="sh"><h2>${tit}</h2></div>`}${bb.map(b => schedaOggi(b)).join('')}`;
   if (!vuoti) return '';
-  const n = (RUN.libereOggi || []).length;
-  return `<div class="lb">Oggi</div>${int.length
-    ? bannerNil(`Interrotto alle ${int[int.length - 1].ora}`, 'Oggi nessuno scenario', `${virg(int.map(x => x.nome))} ${int.length === 1 ? 'interrotto' : 'interrotti'} oggi. Da domani si riparte come da calendario.`)
-    : bannerNil(`${n} unità libere`, 'Nessuno scenario oggi', 'L\'app non comanda le unità: restano come le lasci.')}`;
+  return `<div class="lb">Oggi</div>${bannerNil(`${(RUN.libereOggi || []).length} unità libere`, 'Nessuno scenario oggi', 'L\'app non comanda le unità: restano come le lasci.')}`;
 }
 
 // Griglia della settimana: una riga per scenario, colonne da lunedì a domenica. Le caselle accese vicine si uniscono.

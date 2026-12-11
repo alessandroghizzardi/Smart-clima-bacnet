@@ -501,8 +501,8 @@ function avvioManuale(ids) {
   const PT = S.pt, aperta = S.amOpen;
   const corpo = `<div class="ab" style="--mc:var(--c${PT.modo || 5})">
     <div class="lab">Accensione</div><div class="sg">${[['on', 'Accendi'], ['off', 'Spegni']].map(([k, l]) => `<button class="${PT.pw === k ? 'on' : ''}" data-a="ptpw" data-v="${k}">${I(k === 'on' ? IC.power : IC.powerNo)}${l}</button>`).join('')}</div>
-    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
     <div class="lab">Modalità</div>${modiGrid(PT.modo, 'ptmodo')}
+    <div class="lab">Temperatura</div>${stepSp(PT.sp, 'ptsp')}
     <div class="lab">Ventilatore</div>${seg(Object.entries(VENT), PT.vent, 'ptvent')}
     <div class="lab">Oscillazione</div>${oscSeg(PT.osc, 'ptosc')}
     <button class="cta2" data-a="ptapplica">Applica a ${ids.length} unità</button><div class="nt2">Poi puoi comunque ritoccare ogni stanza</div></div>`;

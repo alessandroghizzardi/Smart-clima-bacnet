@@ -158,8 +158,7 @@ nav .on{color:var(--nA)}nav>.on:before{content:"";position:absolute;top:-10px;wi
 .mfr{color:var(--muted)}.shint{font-size:11.5px;color:var(--muted);text-align:center;margin-top:12px}
 .okr{display:flex;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--ok) 14%,var(--card));font-size:12px;line-height:1.35;color:var(--text)}.okr svg{color:var(--ok);flex:none;width:16px;height:16px}.okr.ko{background:color-mix(in srgb,var(--bad) 14%,var(--card))}.okr.ko svg{color:var(--bad)}
 
-.ban.tap{cursor:pointer}.ban.tap:active{transform:scale(.99)}.ban .bn{display:flex;align-items:center;gap:12px}.ban .bn>div:first-child{flex:1;min-width:0}.ban .bn>div b{display:block}
-.ban .go{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,var(--card2));color:var(--c);flex:none}.ban .go svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ban .bn{display:flex;align-items:center;gap:12px}.ban .bn>div:first-child{flex:1;min-width:0}.ban .bn>div b{display:block}
 .ban .bt svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chp svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 
@@ -253,12 +252,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .pr{flex-wrap:wrap}.pr .hint{flex-basis:100%;order:3;margin-top:0}
 .pf input.nasc{-webkit-text-security:disc;text-security:disc}
 /* ===== Programma: banner degli scenari di oggi (anche in Stato), griglia della settimana, elenco, fogli */
-.ban .chs{margin-top:12px;gap:8px}
 .ban .bl b{color:var(--text)}
-.ban.wt{background:var(--card);border-color:var(--line);box-shadow:inset 5px 0 0 color-mix(in srgb,var(--c) 40%,transparent)}
-.ban.wt .bt{color:var(--muted)}.ban.wt .bt span:first-child{color:var(--c)}
-.ban.wt .live i{background:transparent;box-shadow:inset 0 0 0 2px var(--muted)}
-.ban.wt .bn b{font-size:17px}
 .ban.nil{background:transparent;border:1.5px dashed var(--line);box-shadow:none}
 .ban.nil .bt{color:var(--muted)}.ban.nil .bn{margin-top:4px}.ban.nil .bn b{font-size:16px}.ban.nil .bn span{display:block;margin-top:3px;line-height:1.4}
 .wkc{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px 8px 10px}
@@ -357,9 +351,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .u.on.half .mf:first-child{color:var(--c)}
 .ring div{font-size:16px}
 .ban{border:0;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 26%,var(--card)),color-mix(in srgb,var(--c) 8%,var(--card)));box-shadow:inset 5px 0 0 var(--c)}
-.ban .go{background:var(--c);color:#fff}
-.ban.wt{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 10%,var(--card)),var(--card));box-shadow:inset 5px 0 0 color-mix(in srgb,var(--c) 55%,transparent)}
-.ban.wt .go{background:var(--card2);color:var(--muted);box-shadow:none}.ban.nil{background:transparent;box-shadow:none}
+.ban.nil{background:transparent;box-shadow:none}
 .cta.bad{border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
 /* rosso pieno solo sul tasto che conferma un'azione distruttiva nella finestra «Sei sicuro?» */
 .dlg .cta.bad{background:var(--bad);color:#fff;border:0;box-shadow:0 8px 20px color-mix(in srgb,var(--bad) 30%,transparent)}
@@ -515,8 +507,9 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 /* Scenari di oggi nella Home (B-StatoScen): colore del modo dello scenario */
 .home .sh{display:flex;align-items:center;gap:8px;margin:22px 4px 10px}
 .home .sh h2{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.9px;line-height:18px;margin:0}
-.scn{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line);margin-bottom:10px;cursor:pointer}
-.scn:active{transform:scale(.99)}
+.scn{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line);margin-bottom:10px}
+.scn[data-a]{cursor:pointer}
+.scn[data-a]:active{transform:scale(.99)}
 .scn .ic{width:40px;height:40px;border-radius:13px;background:var(--card2);display:grid;place-items:center;color:var(--muted);flex:none}
 .scn .ic svg{width:16px;height:16px}
 .scn .g{display:block;min-width:0;flex:1}
@@ -527,15 +520,16 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .scn .chq{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .scn .chq span{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--card2);font-size:11px;font-weight:700}
 /* Scenario in corso nella Home (B-StatoScen): barra a sinistra e colore del modo */
-.scr{position:relative;padding:14px 14px 12px;border-radius:24px;border:1px solid color-mix(in srgb,var(--ph) 30%,transparent);border-left:4px solid var(--ph);background:linear-gradient(120deg,color-mix(in srgb,var(--ph) 22%,var(--card)),var(--card) 90%);margin-bottom:10px;cursor:pointer}
-.scr:active{transform:scale(.99)}
+.scr{position:relative;padding:14px 14px 12px;border-radius:24px;border:1px solid color-mix(in srgb,var(--ph) 30%,transparent);border-left:4px solid var(--ph);background:linear-gradient(120deg,color-mix(in srgb,var(--ph) 22%,var(--card)),var(--card) 90%);margin-bottom:10px}
+.scr[data-a]{cursor:pointer}
+.scr[data-a]:active{transform:scale(.99)}
 .scr .rh{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
 .scr .rk,.scr .rs{display:flex;align-items:center;gap:6px;color:var(--ph)}
 .scr .rk svg{width:14px;height:14px}
 .scr .rs i{width:8px;height:8px;border-radius:50%;background:var(--ph)}
 /* Pallino «In corso» che pulsa: un anello si allarga e svanisce (solo transform e opacity). Con «riduci movimento» resta fermo. */
-@media(prefers-reduced-motion:no-preference){.ban:not(.wt) .live i,.scr .rs i{position:relative;box-shadow:none}
-.ban:not(.wt) .live i::after,.scr .rs i::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:pulsa 1.8s ease-out infinite}}
+@media(prefers-reduced-motion:no-preference){.ban .live i,.scr .rs i{position:relative;box-shadow:none}
+.ban .live i::after,.scr .rs i::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:pulsa 1.8s ease-out infinite}}
 @keyframes pulsa{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2.8);opacity:0}}
 .scr .rm{display:flex;align-items:center;gap:10px;margin-top:6px}
 .scr .rm .g{flex:1;min-width:0;display:block}

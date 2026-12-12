@@ -392,7 +392,7 @@ function vStato(scheda = '') {
 function sezioneCasa() {
   if (!integr().shelly || !CASA?.attiva || !CASA.uscite.length) return '';
   const l = [...CASA.uscite].sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)).slice(0, 6);
-  const t = (u) => `<div class="ctl${u.on ? ' on' : ''}"><div class="tt"><span class="ic">${icTipo(u.tipo)}</span><button class="pb${u.on ? ' on' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'} ${esc(u.nome)}">${I(IC.power)}</button></div>
+  const t = (u) => `<div class="ctl${csOn(u) ? ' on' : ''}"><div class="tt"><span class="ic">${icTipo(u.tipo)}</span>${csPb(u)}</div>
     <a data-a="csApri" data-k="${esc(u.chiave)}" role="button" tabindex="0"><b>${esc(u.nome)}</b><span>${csStato(u)}</span></a></div>`;
   return `<div class="sh"><h2>Casa</h2></div><div class="cs"><div class="ht">${l.map(t).join('')}</div>
     <button class="more" data-a="tab" data-t="casa">Tutti i dispositivi${CASA.uscite.length > l.length ? ` (${CASA.uscite.length})` : ''}</button></div>`;
@@ -2084,7 +2084,7 @@ async function caricaConfig() {
 // Rotte: #/casa · #/casa/luci|prese|temperatura · #/casa/dispositivo/<id:canale> · #/casa/sensore/<id> ·
 // #/configurazione/shelly (dispositivi trovati) · #/sistema/shelly (integrazione e chiave del cloud).
 // Solo grafite: niente colori caldi o freddi per Casa.
-let CASA = null, CASA_IN = false, CS_PEND = new Set(), SENS = {}, CS_RIC = null, SENS_T = {};
+let CASA = null, CASA_IN = false, CS_PEND = new Map(), SENS = {}, CS_RIC = null, SENS_T = {};
 const CS_TIPI = { luci: ['luce', 'Luci', 'Luce', 'luci'], prese: ['presa', 'Prese', 'Presa', 'prese'], temperatura: ['temperatura', 'Temperatura', 'Sensore', 'sensori'] };
 const icTipo = (t) => I(t === 'presa' ? IC.presa : t === 'temperatura' ? IC.termo : IC.tCasa);
 const nW = (w) => (w >= 1000 ? (w / 1000).toFixed(1).replace('.', ',') + ' kW' : Math.round(w || 0) + ' W');
@@ -2105,17 +2105,19 @@ async function caricaCasa() {
 }
 async function caricaSensore(id) { try { SENS[id] = await api('/api/casa/sensori/' + encodeURIComponent(id)); } catch (e) { SENS[id] = { errore: e.message }; } rerender(); }
 
+// Acceso da mostrare: durante l'invio quello voluto (feedback subito al tocco), poi quello letto.
+const csOn = (u) => CS_PEND.get(u.chiave) ?? u.on;
 // Riga di stato di un'uscita: «Accesa · 24 W», «Si spegne alle 18:30», «Non raggiungibile».
 function csStato(u) {
-  if (CS_PEND.has(u.chiave)) return 'Invio del comando…';
+  if (CS_PEND.has(u.chiave)) return CS_PEND.get(u.chiave) === undefined ? 'Invio del comando…' : CS_PEND.get(u.chiave) ? 'Accensione…' : 'Spegnimento…';
   if (u.comandoFallito) return `Comando non arrivato · ${hm(u.comandoFallito.il)}`;
   if (u.raggiungibile === false) return u.ultimoContatto ? `Non raggiungibile · ultimo contatto ${faTempo(u.ultimoContatto)}` : 'Non raggiungibile';
   if (u.on == null) return 'In attesa della prima lettura';
   if (!u.on) return 'Spenta';
   return ['Accesa', u.watt != null && u.tipo === 'presa' ? nW(u.watt) : '', u.timerFine ? `si spegne alle ${hm(u.timerFine)}` : ''].filter(Boolean).join(' · ');
 }
-const csPb = (u) => `<button class="pb${u.on ? ' on' : ''}${CS_PEND.has(u.chiave) ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'} ${esc(u.nome)}" aria-pressed="${!!u.on}">${I(IC.power)}</button>`;
-const csRiga = (u) => `<div class="row${u.on ? ' on' : ''}${u.raggiungibile === false ? ' off' : ''}"><button class="rv" data-a="csApri" data-k="${esc(u.chiave)}"><span class="ic">${icTipo(u.tipo)}</span><span class="g"><b>${esc(u.nome)}</b><span class="s">${esc(csStato(u))}</span></span></button>${csPb(u)}</div>`;
+const csPb = (u) => { const on = csOn(u); return `<button class="pb${on ? ' on' : ''}${CS_PEND.has(u.chiave) ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${on ? 'Spegni' : 'Accendi'} ${esc(u.nome)}" aria-pressed="${!!on}">${I(IC.power)}</button>`; };
+const csRiga = (u) => `<div class="row${csOn(u) ? ' on' : ''}${u.raggiungibile === false ? ' off' : ''}"><button class="rv" data-a="csApri" data-k="${esc(u.chiave)}"><span class="ic">${icTipo(u.tipo)}</span><span class="g"><b>${esc(u.nome)}</b><span class="s">${esc(csStato(u))}</span></span></button>${csPb(u)}</div>`;
 const csTesta = (sub) => `<div class="top"><i class="${CASA?.daControllare?.length ? 'w' : ''}"></i>Shelly collegato${CASA?.aggiornato ? `<span>aggiornato ${hm(CASA.aggiornato)}</span>` : ''}${sub || ''}</div>`;
 const csSpenta = () => `<div class="h1">Casa</div><div class="panel"><div class="st"><span class="ic">${I(IC.tCasa)}</span><div><b>Integrazione Shelly spenta</b><span>Si attiva in Sistema → Integrazione Shelly.</span></div></div></div>`;
 const csProblema = (p) => p.problema === 'comando' ? `Comando non arrivato${p.il ? ' · ' + hm(p.il) : ''}` : p.problema === 'irraggiungibile' ? `Non raggiungibile${p.il ? ' · ultimo contatto ' + faTempo(p.il) : ''}`
@@ -2163,7 +2165,7 @@ function vCsDisp() {
     ? `<b>Dal cloud Shelly${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>In rete locale non risponde${u.erroreLocale ? ` (${esc(u.erroreLocale)})` : ''}: i comandi passano dal cloud, un po' più lenti.</span>`
     : u.via === 'locale' ? `<b>Rete locale${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>I comandi arrivano direttamente, senza passare da Internet.</span>` : '<b>Nessuna lettura ancora</b><span>Il percorso del comando si vede dopo la prima lettura.</span>';
   return `<div class="cs">${wh(u.nome, [u.stanza, d?.modello].filter(Boolean).join(' · '), `<button class="an" data-a="csConfDisp" data-id="${esc(u.id)}" aria-label="Impostazioni">${I(IC.gear)}</button>`)}
-  <div class="dsp"><button class="bigpw${u.on ? ' on' : ''}${pend ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${u.on ? 'Spegni' : 'Accendi'}" aria-pressed="${!!u.on}">${I(IC.power)}</button>
+  <div class="dsp"><button class="bigpw${csOn(u) ? ' on' : ''}${pend ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${csOn(u) ? 'Spegni' : 'Accendi'}" aria-pressed="${!!csOn(u)}">${I(IC.power)}</button>
     <b>${esc(csStato(u))}</b>${u.tipo === 'presa' && u.kwhOggi != null ? `<span>Consumo oggi ${nKwh(u.kwhOggi)}</span>` : ''}</div>
   ${u.comandoFallito ? `<div class="panel"><div class="st bad"><span class="ic">${I(IC.warn)}</span><div><b>Comando non arrivato</b><span>${hm(u.comandoFallito.il)} · ${u.comandoFallito.on ? 'accendere' : 'spegnere'}</span></div><button data-a="csRiprova" data-k="${esc(u.chiave)}">Riprova</button></div></div>` : ''}
   <div class="lb">Accendi per</div><div class="chs">${[[30, '30 min'], [60, '1 ora'], [120, '2 ore']].map(([m, l]) => `<button data-a="csPer" data-k="${esc(u.chiave)}" data-v="${m}"${u.raggiungibile === false ? ' class="dis"' : ''}>${l}</button>`).join('')}</div>
@@ -2292,13 +2294,13 @@ function vShi() {
 // ---- azioni
 async function csComando(k, on, minuti) {
   const u = csUscita(k); if (!u || CS_PEND.has(k)) return;
-  CS_PEND.add(k); rerender();
+  CS_PEND.set(k, on); rerender();
   try {
     const r = await api('/api/casa/comando', 'POST', { id: u.id, canale: u.canale, on, ...(minuti ? { minuti } : {}) });
     if (minuti) toast(`${u.nome}: accesa per ${minuti < 60 ? minuti + ' minuti' : minuti / 60 + (minuti === 60 ? ' ora' : ' ore')}`, 'ok', r.via === 'cloud' ? 'Comando passato dal cloud' : '');
     else if (r.via === 'cloud') toast(`${u.nome} ${on ? 'accesa' : 'spenta'}`, 'ok', 'Comando passato dal cloud: in rete locale non risponde');
   } catch (e) { toast(e.message, 'err'); }
-  CS_PEND.delete(k); await caricaCasa();
+  await caricaCasa(); CS_PEND.delete(k); rerender();   // tolto dopo la lettura: niente ritorno allo stato vecchio per un attimo
 }
 Object.assign(ACT, {
   csVai(d) { SUB = { k: 'csl', t: d.t, da: null }; scrollTo(0, 0); render(); },
@@ -2311,15 +2313,15 @@ Object.assign(ACT, {
     const on = d.v === '1', l = CASA.uscite.filter(u => u.tipo === d.t && (on ? !u.on && u.raggiungibile !== false : u.on && !u.maiSpegnere));
     if (!l.length) return;
     if (on) { await Promise.all(l.map(u => csComando(u.chiave, true))); return; }
-    l.forEach(u => CS_PEND.add(u.chiave)); rerender();
+    l.forEach(u => CS_PEND.set(u.chiave, false)); rerender();
     try { const r = await api('/api/casa/spegni-tutto', 'POST', { chiavi: l.map(u => u.chiave) }); const ko = r.esiti.filter(e => e.esito !== 'spento').length;
       if (ko) toast(`${ko} non ${ko === 1 ? 'ha' : 'hanno'} ricevuto il comando`, 'err', 'Le trovi in Casa → Da controllare'); } catch (e) { toast(e.message, 'err'); }
-    l.forEach(u => CS_PEND.delete(u.chiave)); caricaCasa();
+    await caricaCasa(); l.forEach(u => CS_PEND.delete(u.chiave)); rerender();
   },
   async csRiprova(d) {
-    CS_PEND.add(d.k); rerender();
+    CS_PEND.set(d.k, csUscita(d.k)?.comandoFallito?.on); rerender();
     try { await api('/api/casa/riprova', 'POST', { chiave: d.k }); } catch (e) { toast(e.message, 'err'); }
-    CS_PEND.delete(d.k); caricaCasa();
+    await caricaCasa(); CS_PEND.delete(d.k); rerender();
   },
   csSpegni() { SHEET = { k: 'csSpegni' }; render(); },
   async csSpegniVai(d) {

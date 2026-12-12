@@ -619,8 +619,10 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .lgh i.e{border-top:2px dashed var(--muted)}
 .cs .ht{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cs .ctl{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px;aspect-ratio:3/2;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
-.cs .ctl.on{background:linear-gradient(120deg,color-mix(in srgb,var(--g1) 10%,var(--card)),var(--card) 65%);border-color:color-mix(in srgb,var(--g1) 40%,transparent)}
-.cs .ctl.on .ic{background:linear-gradient(135deg,var(--g1),var(--g2));color:var(--gT)}
+/* Card Casa in Home (design 12/12): accesa = salvia, tinta 18%, bordino 50%, icona e tasto pieni, stato in salvia. */
+.cs{--sv:#7f9b9c;--svT:#a9c1c2}:root[data-theme=light] .cs{--sv:#657e7f;--svT:#657e7f}@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .cs{--sv:#657e7f;--svT:#657e7f}}
+.cs .ctl.on{background:color-mix(in srgb,var(--sv) 18%,var(--card));border-color:color-mix(in srgb,var(--sv) 50%,var(--card))}
+.cs .ctl.on .ic,.cs .ctl .pb.on{background:var(--sv);color:#fff}.cs .ctl.on a span{color:var(--svT);font-weight:600}
 .cs .ctl .tt{display:flex;justify-content:space-between;align-items:center}.cs .ctl .pb{width:40px;height:40px}.cs .ctl .pb svg{width:18px;height:18px}
 .cs .ctl a{cursor:pointer;min-width:0;color:inherit}.cs .ctl b,.cs .ctl span:not(.ic){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cs .ctl b{font-size:14.5px}.cs .ctl a span{font-size:12px;color:var(--muted);margin-top:2px}
 @media (min-width:600px){.cs .ht{grid-template-columns:repeat(3,1fr)}}

@@ -485,6 +485,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .u2 b{display:block;font-size:16px;line-height:20px;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .u2 .s{display:flex;gap:5px;align-items:center;font-size:12.5px;color:var(--muted);line-height:17px;margin-top:2px}.u2 .s svg{width:14px;height:14px;color:var(--c)}
 .u2 .s2{display:block;font-size:11.5px;color:var(--muted);line-height:16px;margin-top:2px}.u2 .s2.al{color:var(--bad);font-weight:700}
+.u2 .mx{display:flex;gap:12px;margin-top:8px;font-size:12.5px;line-height:17px;color:var(--text);font-variant-numeric:tabular-nums}.u2 .mx span{display:flex;gap:4px;align-items:center}.u2 .mx svg{width:14px;height:14px;color:var(--muted)}.u2 .mx .h svg{color:var(--m1)}
 .more{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;margin-top:10px;border-radius:18px;border:1px dashed var(--line);font-size:13px;font-weight:600;color:var(--muted);width:100%}
 
 /* Card «Unità accese» (tinta piena: con la sfumatura le tacche a destra non si vedevano): caldo = colore del Risc., freddo = colore del Raff. */

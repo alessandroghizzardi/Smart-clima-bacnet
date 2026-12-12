@@ -481,7 +481,9 @@ const MODI_T = [1, 4, 5];   // modi che inseguono una temperatura (Raff., Auto, 
 function riquadro(id, ro = false) {
   const u = unita(id), s = STATO[id] || {}, r = riferimento(id, s), pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r);
   const conT = MODI_T.includes(s.modo), m = s.modo || 5;
-  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}${conT && r.setpoint != null ? ' · ' + gradi(r.setpoint) : ''}` : 'Spento';
+  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}` : 'Spento';
+  // Sempre, anche da spenta: temperatura impostata sull'unità e umidità misurata (senza dato, «–»).
+  const mis = `<span class="mx"><span>${I(IC.termo)}${s.setpoint != null ? gradi(s.setpoint) : '–'}</span><span class="h">${I(IC.goccia)}${s.umidita != null ? s.umidita + '%' : '–'}</span></span>`;
   const s2 = s.allarme ? `<span class="s2 al">Allarme${s.codice ? ' ' + s.codice : ''}</span>`
     : s.filtro ? '<span class="s2">Pulire filtro</span>'
     : !s.acceso ? '' : !conT ? `<span class="s2">Ventola ${(VENT[s.ventola] || '').toLowerCase()}</span>`
@@ -489,7 +491,7 @@ function riquadro(id, ro = false) {
   const aperta = TABLET.matches && SUB?.k === 'unit' && S.ud.id === u.id;
   return `<div class="u2 ${s.acceso ? 'on' : 'off'}${ro ? ' ro' : ''}${aperta ? ' picked' : ''}" style="--c:var(--c${m});--p:${p}">
     <div class="tp"><div class="rg"><div>${gradi(s.temp)}</div></div>${ro ? '' : `<button class="pw ${s.acceso ? 'on' : ''}" data-a="upw" data-id="${u.id}" aria-label="${s.acceso ? 'Spegni' : 'Accendi'} ${esc(u.nome)}">${I(IC.power)}</button>`}</div>
-    <a${ro ? '' : ` data-a="unit" data-id="${u.id}" role="button" tabindex="0"`}><b>${esc(u.nome)}</b><span class="s">${riga}</span>${s2}</a></div>`;
+    <a${ro ? '' : ` data-a="unit" data-id="${u.id}" role="button" tabindex="0"`}><b>${esc(u.nome)}</b><span class="s">${riga}</span>${s2}${mis}</a></div>`;
 }
 const VISIBILI = () => TABLET.matches ? 12 : 10;
 function riquadri(ids, ro = false) {

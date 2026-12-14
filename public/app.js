@@ -674,7 +674,7 @@ function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie }) {
       scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
         y: { grid: { color: ln }, border: { display: false }, ticks: gradi }, ...y2 },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
-        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${fmt(q.parsed.y)}°`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
+        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${q.raw?.stima ? '≈' : ''}${fmt(q.parsed.y)}°`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
   c.$chiave = chiave; return c;
 }
 function disegna() {
@@ -682,6 +682,14 @@ function disegna() {
   const p = S.g.hist.p, passo = S.g.hist.passo, dd = medie(p, passo);
   const chiave = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
   chart = graficoLinee(cv, chart, chiave, { p, passo, r: S.g.range, serie: S.g.sel.map((k, i) => ({ label: nomeSerie(k), colore: colore(k), dati: dd[i] })) });
+}
+// Il sensore esterno misura a intervalli irregolari: dove manca una misura si stima tra le due vicine (se distano
+// al più PONTE_MAX), così il tocco mostra sempre anche l'esterna. Le stime hanno `stima` e nel fumetto «≈».
+function stimaBuchi(d) {
+  const noti = d.filter(q => q.y != null);
+  return d.map(q => { if (q.y != null) return q;
+    const j = noti.findIndex(n => n.x > q.x), a = noti[j - 1], b = noti[j];
+    return j > 0 && b.x - a.x <= PONTE_MAX ? { x: q.x, y: a.y + (b.y - a.y) * (q.x - a.x) / (b.x - a.x), stima: true } : q; });
 }
 // Card della Home: media interna per mezz'ora più la temperatura di adesso e, se c'è, il sensore esterno sulla stessa griglia.
 function disegna24() {
@@ -696,7 +704,7 @@ function disegna24() {
     if (s.temp != null && s.misurato) metti(Math.min(Math.max(s.misurato, a), b), 1, s.temp);
   }
   const xs = [...m.keys()].sort((x, y) => x - y), serie = [{ label: 'Interna', colore: palette().tutto, dati: xs.map(x => ({ x, y: m.get(x)[0] })) }];
-  if (s) serie.push({ label: 'Esterna', colore: getComputedStyle(document.body).getPropertyValue('--muted').trim(), destra: true, dati: xs.map(x => ({ x, y: m.get(x)[1] })) });
+  if (s) serie.push({ label: 'Esterna', colore: getComputedStyle(document.body).getPropertyValue('--muted').trim(), destra: true, dati: stimaBuchi(xs.map(x => ({ x, y: m.get(x)[1] }))) });
   chartH = graficoLinee(cv, chartH, 'h24#' + serie.length + '#' + palette().key, { p: [a, b], passo: F, r: '1', serie });
 }
 function vDate() {

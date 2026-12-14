@@ -86,18 +86,32 @@ app.get('/api/state', wrap(async (req, res) => {
 }));
 
 // ---- storico temperature
-// Una query per numero di unità richieste, preparata la prima volta e poi riusata.
+// Senza `passo`: le singole letture [ts, temp, setpoint, acceso]. Con `passo` (ms, da 5 minuti a un giorno): una media per
+// intervallo e unità [inizio intervallo, temp media, setpoint medio, acceso (1 se lo era in almeno una lettura), letture].
+// I grafici chiedono le medie: per 7 giorni sono ~2.500 valori invece di ~30.000 letture (circa 2 MB di JSON, lenti da
+// preparare sul Raspberry e da scaricare fuori casa).
+// Una query per numero di unità richieste e tipo, preparata la prima volta e poi riusata.
 const qStorico = new Map();
-const storico = (n) => qStorico.get(n) || qStorico.set(n, db.prepare(`SELECT ts, unit, temp, setpoint, acceso FROM readings WHERE ts BETWEEN ? AND ? AND unit IN (${Array(n).fill('?').join(',')}) ORDER BY ts`)).get(n);
-app.get('/api/history', (req, res) => {
+const storico = (n, medie) => {
+  const k = n + (medie ? 'm' : ''), unita = `unit IN (${Array(n).fill('?').join(',')})`;
+  // Il passo arriva come numero JS, che SQLite riceve come REAL: senza CAST la divisione non sarebbe intera.
+  if (!qStorico.has(k)) qStorico.set(k, db.prepare(medie
+    ? `SELECT (ts / CAST(? AS INTEGER)) * CAST(? AS INTEGER) AS b, unit, AVG(temp) AS temp, AVG(setpoint) AS setpoint, MAX(acceso) AS acceso, COUNT(temp) AS n FROM readings WHERE ts BETWEEN ? AND ? AND ${unita} GROUP BY unit, b ORDER BY b`
+    : `SELECT ts, unit, temp, setpoint, acceso FROM readings WHERE ts BETWEEN ? AND ? AND ${unita} ORDER BY ts`));
+  return qStorico.get(k);
+};
+const tondo = (v) => v == null ? null : Math.round(v * 100) / 100;
+app.get('/api/history', wrap((req, res) => {
   const a = Number(req.query.from) || Date.now() - 7 * 86400e3, b = Number(req.query.to) || Date.now();
   const lista = [...new Set(String(req.query.units || '').split(','))].filter(u => units.byId[u]);
   const ids = lista.length ? lista : units.unita.map(u => u.id);
-  const q = storico(ids.length);
+  const passo = req.query.passo === undefined ? null : Math.round(Number(req.query.passo));
+  if (passo !== null && !(passo >= 5 * 60e3 && passo <= 86400e3)) throw nonValido('Intervallo del grafico non valido: va da 5 minuti a un giorno');
   const out = {}; ids.forEach(i => out[i] = []);
-  for (const r of q.all(a, b, ...ids)) out[r.unit].push([r.ts, r.temp, r.setpoint, r.acceso]);
-  res.json({ from: a, to: b, serie: out });
-});
+  if (passo) for (const r of storico(ids.length, true).all(passo, passo, a, b, ...ids)) out[r.unit].push([r.b, tondo(r.temp), tondo(r.setpoint), r.acceso, r.n]);
+  else for (const r of storico(ids.length).all(a, b, ...ids)) out[r.unit].push([r.ts, r.temp, r.setpoint, r.acceso]);
+  res.json({ from: a, to: b, passo, serie: out });
+}));
 
 // ---- comandi diretti (unità, gruppo, tutto)
 // Ogni campo è validato qui, al bordo: niente NaN, stringhe o valori fuori elenco verso l'impianto.

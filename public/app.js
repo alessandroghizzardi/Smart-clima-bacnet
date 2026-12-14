@@ -412,11 +412,20 @@ async function caricaH24(forza) {
   if (H24.busy || (!forza && H24.pts && Date.now() - H24.da < 600e3)) return;
   H24.busy = true;
   try {
-    const b = Date.now(), a = b - 86400e3, h = await api(`/api/history?from=${a}&to=${b}`), F = 1800e3, m = new Map();
+    const b = Date.now(), a = b - 86400e3, F = 1800e3, h = await api(`/api/history?from=${a}&to=${b}&passo=${F}`), m = new Map();
     Object.values(h.serie).forEach(r => r.forEach(([ts, t]) => { if (t == null) return; const k = Math.floor(ts / F) * F, e = m.get(k) || [0, 0]; e[0] += t; e[1]++; m.set(k, e); }));
     H24.pts = [...m.entries()].sort((x, y) => x[0] - y[0]).map(([k, [s, n]]) => [k + F / 2, s / n]); H24.da = b;
   } catch { /* resta il grafico precedente */ }
   H24.busy = false; if (TAB === 'stato') rerender();
+}
+// Grafico in caricamento: due onde in grafite che scorrono (come la curva vera: linea e sfumatura), sopra la scritta.
+// Ogni onda ripete la stessa forma ogni L, ed è lunga W + L: scorrendo di L il ciclo non si vede.
+function onda(W, H, testo = 'Carico lo storico…') {
+  const L = 120, y0 = H * .5, onde = [[H * .16, 0, 2.2, 1], [H * .1, L / 3, 1.6, .45]].map(([amp, sfas, sp, op], i) => {
+    let d = `M${-L - sfas},${y0}`; for (let x = -L - sfas, j = 0; x < W + L; x += L / 2, j++) d += ` q${L / 4},${j % 2 ? amp : -amp} ${L / 2},0`;
+    return `<g class="ow${i ? ' b' : ''}"><path d="${d} V${H} H${-L - sfas} Z" fill="url(#ondaf)" stroke="none" opacity="${op}"/><path d="${d}" fill="none" stroke="var(--gl)" stroke-width="${sp}" stroke-linecap="round" opacity="${op}"/></g>`;
+  }).join('');
+  return `<svg class="onda" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${testo}"><defs><linearGradient id="ondaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".16"/><stop offset=".7" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>${onde}</svg><span class="ondat">${testo}</span>`;
 }
 // Curva morbida (Catmull-Rom → Bézier) per i punti già in coordinate dello schermo.
 const curva = (p) => p.map(([x, y], i) => {
@@ -430,7 +439,8 @@ function grafico24(avg) {
   const W = TABLET.matches ? 640 : 330, X0 = 28, X1 = W - 34, Y0 = 12, Y1 = 124, t = () => `font-size="10.5" font-weight="500" fill="var(--muted)"`;
   const ore = [3, 2, 1].map(k => b - k * 6 * 3600e3);
   const asseX = ore.map(ts => `<text x="${(X0 + (ts - a) / 86400e3 * (X1 - X0)).toFixed(1)}" y="144" text-anchor="middle" ${t()}>${hm(ts)}</text>`).join('') + `<text x="${X1}" y="144" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)">ora</text>`;
-  if (pts.length < 2) return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Storico delle ultime 24 ore non ancora disponibile"><line x1="${X0}" x2="${X1}" y1="68" y2="68" stroke="var(--line)"/><text x="${(X0 + X1) / 2}" y="64" text-anchor="middle" ${t()}>${H24.pts ? 'Nessuna lettura nelle ultime 24 ore' : 'Caricamento…'}</text>${asseX}</svg>`;
+  if (!H24.pts) return `<div class="g24 attesa">${onda(W, 150)}</div>`;
+  if (pts.length < 2) return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Storico delle ultime 24 ore non ancora disponibile"><line x1="${X0}" x2="${X1}" y1="68" y2="68" stroke="var(--line)"/><text x="${(X0 + X1) / 2}" y="64" text-anchor="middle" ${t()}>Nessuna lettura nelle ultime 24 ore</text>${asseX}</svg>`;
   const v = pts.map(x => x[1]); let lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)); if (hi - lo < 2) { lo -= 1; hi += 1; }
   const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (y) => Y1 - (y - lo) / (hi - lo) * (Y1 - Y0);
   const p = pts.map(([ts, y]) => [sx(ts), sy(y)]), d = curva(p), [ux, uy] = p[p.length - 1], mid = (lo + hi) / 2;
@@ -583,21 +593,31 @@ function periodo() {
   if (g.range === 'c') { if (!g.applied || !S.dt.f) return null; return [new Date(S.dt.f + 'T00:00').getTime(), new Date((S.dt.t || S.dt.f) + 'T23:59:59').getTime()]; }
   return [b - Number(g.range) * 86400e3, b];
 }
+// Il server manda già le medie al passo del grafico (con un giorno in più per il confronto con ieri): poche migliaia di
+// valori anche per 30 giorni. Mentre carica un periodo nuovo il grafico mostra l'onda; una risposta arrivata dopo un
+// cambio di periodo si ignora.
+let STORICO_N = 0;
 async function caricaStorico() {
-  const p = periodo(); if (!p) { S.g.hist = null; return rerender(); }
-  try { const h = await api(`/api/history?from=${p[0] - 86400e3}&to=${p[1]}`); S.g.hist = { p, serie: h.serie }; } catch { S.g.hist = null; }
-  rerender();
+  const p = periodo(), n = ++STORICO_N; if (!p) { S.g.hist = null; S.g.carica = false; return rerender(); }
+  const k = S.g.range + (S.g.range === 'c' ? S.dt.f + S.dt.t : '');
+  if (S.g.hist?.k !== k) { S.g.carica = true; if (chart) { chart.destroy(); chart = null; } rerender(); }
+  let hist = null;
+  try { const passo = passoPer(p), h = await api(`/api/history?from=${p[0] - 86400e3}&to=${p[1]}&passo=${passo}`); hist = { p, k, passo, serie: h.serie }; } catch { /* resta senza dati */ }
+  if (n !== STORICO_N) return;
+  S.g.hist = hist; S.g.carica = false; rerender();
 }
+// Media delle unità della serie per intervallo: [inizio, temperatura, letture].
 function calcola(k) {
   const H = S.g.hist; if (!H) return [];
-  const m = new Map(); idsSerie(k).forEach(id => (H.serie[id] || []).forEach(([ts, t]) => { if (t == null) return; const e = m.get(ts) || [0, 0]; e[0] += t; e[1]++; m.set(ts, e); }));
-  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([ts, [s, n]]) => [ts, s / n]);
+  const m = new Map(); idsSerie(k).forEach(id => (H.serie[id] || []).forEach(([ts, t, , , n]) => { if (t == null) return; const e = m.get(ts) || [0, 0, 0]; e[0] += t; e[1]++; e[2] += n ?? 1; m.set(ts, e); }));
+  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([ts, [s, c, n]]) => [ts, s / c, n]);
 }
 function vGrafico() {
   const g = S.g, R = [['1', '24 ore'], ['7', '7 giorni'], ['30', '30 giorni'], ['c', 'Date…']];
   let h = `<div class="h1">Temperature</div>${seg(R, g.range, 'range')}`;
   if (g.range === 'c' && !g.applied) return h + vDate();
-  const prim = g.sel[0], pts = calcola(prim), p = periodo(), inP = p ? pts.filter(x => x[0] >= p[0]) : [];
+  const quanto = (ms) => ms < 3600e3 ? `ultimi ${ms / 60e3} min` : ms === 3600e3 ? 'ultima ora' : `ultime ${ms / 3600e3} ore`;
+  const prim = g.sel[0], pts = g.carica ? [] : calcola(prim), p = periodo(), inP = p ? pts.filter(x => x[0] >= p[0]) : [];
   const ult = inP.length ? inP[inP.length - 1] : null;
   // «vs ieri»: media dell'ultima ora contro la stessa ora di ieri (le letture singole oscillano troppo per un confronto).
   const mediaOra = (t) => { const v = pts.filter(x => x[0] > t - 3600e3 && x[0] <= t).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -605,11 +625,11 @@ function vGrafico() {
   const v = inP.map(x => x[1]);
   // Card come in Home: valore grande, serie e confronto con ieri, grafico, legenda delle serie sovrapposte.
   const leg = g.sel.map(k => `<span><i style="border-color:${colore(k)}"></i>${esc(nomeSerie(k))}</span>`).join('');
-  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))} · ultima lettura</span></div>${conf}</div><div class="chart"><canvas id="chart"></canvas></div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
+  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))}${g.hist && !g.carica ? ' · ' + quanto(g.hist.passo) : ''}</span></div>${conf}</div><div class="chart">${g.carica || !g.hist ? onda(TABLET.matches ? 640 : 330, 230, g.carica ? 'Carico lo storico…' : 'Storico non disponibile: riprova tra poco') : '<canvas id="chart"></canvas>'}</div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
   const scelta = `<div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
   <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>`;
   let numeri = `<div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>
-  <div class="cap">${v.length ? `${v.length} letture · una ogni ${CFG.pollMinutes} min` : 'Nessun dato nel periodo (la prima lettura può richiedere qualche minuto).'}</div>`;
+  <div class="cap">${v.length ? `${inP.reduce((t, x) => t + x[2], 0)} letture · una ogni ${CFG.pollMinutes} min, il grafico ne mostra la media` : 'Nessun dato nel periodo (la prima lettura può richiedere qualche minuto).'}</div>`;
   if (g.range === 'c') numeri += `<div class="cap">Periodo: ${dm(S.dt.f)}${S.dt.t && S.dt.t !== S.dt.f ? ' – ' + dm(S.dt.t) : ''}</div>`;
   return h + curva + scelta + numeri;
 }
@@ -666,7 +686,7 @@ function tacche(p, ore) {
 let CHART_KEY = '';
 function disegna() {
   const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
-  const p = S.g.hist.p, passo = passoPer(p);
+  const p = S.g.hist.p, passo = S.g.hist.passo;
   const key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
   if (chart && chart.canvas === cv && key === CHART_KEY) { medie(p, passo).forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
   if (chart) { chart.destroy(); chart = null; }
@@ -1735,7 +1755,7 @@ const ACT = {
     await ctl('unit:' + d.id, f, 'Applicato');
   },
   // grafico
-  range(d) { S.g.range = d.v; S.g.applied = false; if (d.v !== 'c') caricaStorico(); render(); },
+  range(d) { S.g.range = d.v; S.g.applied = false; if (d.v !== 'c') caricaStorico(); else render(); },
   serie(d) { const s = S.g.sel, i = s.indexOf(d.k); if (i >= 0) { if (s.length > 1) s.splice(i, 1); } else s.push(d.k); render(); },
   altre() { S.g.altre = !S.g.altre; render(); },
   giorno(d) { const dt = S.dt; if (!dt.f || dt.t) { dt.f = d.d; dt.t = null; } else if (d.d < dt.f) { dt.t = dt.f; dt.f = d.d; } else dt.t = d.d; render(); },

@@ -11,7 +11,7 @@ const UNITA_CHIUSE = 4;
 
 let SALVO = false;   // salvataggio dello scenario in corso (pulsante Salva fermo)
 let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { inCorsoOggi: [], interrottiOggi: [], libereOggi: [], settimana: null }, SC = [], LOG = [];
-let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null;
+let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null, chartH = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
   g: { range: '1', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
 let SPDRAG = null;   // slider del setpoint in trascinamento: niente render finché non si rilascia
@@ -296,13 +296,14 @@ function render() {
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
   else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, alz: vAlZone, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, allarme: vAllarme, ambienti: vAmbienti, sistema: vAltro }[TAB]();
-  const box = chart?.canvas?.parentNode;          // contenitore del grafico esistente: si rimette al suo posto invece di ricrearlo
+  const box = [chart, chartH].map(c => c?.canvas?.parentNode).filter(Boolean);   // contenitori dei grafici esistenti: si rimettono al loro posto invece di ricrearli
   $('#v').innerHTML = h;
-  const nuovo = $('#v .chart'); if (box && nuovo) nuovo.replaceWith(box);
+  box.forEach(b => { const nuovo = $('#v #' + b.id); if (nuovo?.querySelector('canvas')) nuovo.replaceWith(b); });
   const di = $('#v .lato'); if (di && di.dataset.k === scorso?.[0]) di.scrollTop = scorso[1];   // il pannello non torna in cima
   $('#ov').innerHTML = SHEET ? vSheet() : '';
   if (SHEET?.k === 'sp') spAggiorna();
   if (!SUB && TAB === 'grafico') disegna();
+  disegna24();
   nonOltre();
 }
 // iPhone: se la pagina nuova è più corta e lo scorrimento è ancora oltre la fine (scorrimento a inerzia in corso, ritorno
@@ -407,7 +408,7 @@ function sezioneCasa() {
 }
 // ===== HOME (v3): titolo, card del grafico a 24 ore, «Avvio manuale» a fisarmonica, riquadri ad anello.
 // Storico delle ultime 24 ore per la card: media interna per fascia di mezz'ora, ricaricata al più ogni 10 minuti.
-const H24 = { pts: null, da: 0, busy: false };
+const H24 = { pts: null, da: 0, busy: false, ora: null };
 async function caricaH24(forza) {
   if (H24.busy || (!forza && H24.pts && Date.now() - H24.da < 600e3)) return;
   H24.busy = true;
@@ -427,32 +428,6 @@ function onda(W, H, testo = 'Carico lo storico…') {
   }).join('');
   return `<svg class="onda" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${testo}"><defs><linearGradient id="ondaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".16"/><stop offset=".7" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>${onde}</svg><span class="ondat">${testo}</span>`;
 }
-// Curva morbida (Catmull-Rom → Bézier) per i punti già in coordinate dello schermo.
-const curva = (p) => p.map(([x, y], i) => {
-  if (!i) return `M${x.toFixed(1)},${y.toFixed(1)}`;
-  const a = p[i - 2] || p[i - 1], b = p[i - 1], d = p[i + 1] || p[i];
-  return `C${(b[0] + (x - a[0]) / 6).toFixed(1)},${(b[1] + (y - a[1]) / 6).toFixed(1)} ${(x - (d[0] - b[0]) / 6).toFixed(1)},${(y - (d[1] - b[1]) / 6).toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`;
-}).join(' ');
-function grafico24(avg) {
-  const b = Date.now(), a = b - 86400e3, pts = (H24.pts || []).filter(x => x[0] >= a);
-  if (avg != null) pts.push([b, avg]);
-  const W = TABLET.matches ? 640 : 330, X0 = 28, X1 = W - 34, Y0 = 12, Y1 = 124, t = () => `font-size="10.5" font-weight="500" fill="var(--muted)"`;
-  const ore = [3, 2, 1].map(k => b - k * 6 * 3600e3);
-  const asseX = ore.map(ts => `<text x="${(X0 + (ts - a) / 86400e3 * (X1 - X0)).toFixed(1)}" y="144" text-anchor="middle" ${t()}>${hm(ts)}</text>`).join('') + `<text x="${X1}" y="144" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)">ora</text>`;
-  if (!H24.pts) return `<div class="g24 attesa">${onda(W, 150)}</div>`;
-  if (pts.length < 2) return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Storico delle ultime 24 ore non ancora disponibile"><line x1="${X0}" x2="${X1}" y1="68" y2="68" stroke="var(--line)"/><text x="${(X0 + X1) / 2}" y="64" text-anchor="middle" ${t()}>Nessuna lettura nelle ultime 24 ore</text>${asseX}</svg>`;
-  const v = pts.map(x => x[1]); let lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)); if (hi - lo < 2) { lo -= 1; hi += 1; }
-  const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (y) => Y1 - (y - lo) / (hi - lo) * (Y1 - Y0);
-  const p = pts.map(([ts, y]) => [sx(ts), sy(y)]), d = curva(p), [ux, uy] = p[p.length - 1], mid = (lo + hi) / 2;
-  const righe = [[Y0, hi], [(Y0 + Y1) / 2, mid], [Y1, lo]].map(([y, l]) => `<line x1="${X0}" x2="${X1}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 3.5}" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
-  const min = pts.reduce((m, x) => x[1] < m[1] ? x : m), est = linEsterna(a, b, X0, X1, Y0, Y1);
-  return `<svg class="g24" viewBox="0 0 ${W} 150" role="img" aria-label="Temperatura interna nelle ultime 24 ore: da ${fmt(v[0])} a ${fmt(v[v.length - 1])} gradi, minimo ${fmt(min[1])} alle ${hm(min[0])}${est.testo}">
-    <defs><linearGradient id="g24f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".22"/><stop offset="1" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>
-    ${righe}${asseX}${est.svg}<path d="${d} L${ux.toFixed(1)},${Y1} L${p[0][0].toFixed(1)},${Y1} Z" fill="url(#g24f)"/>
-    <path d="${d}" fill="none" stroke="var(--gl)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="${ux.toFixed(1)}" x2="${ux.toFixed(1)}" y1="${uy.toFixed(1)}" y2="${Y1}" stroke="var(--gl)" stroke-dasharray="2 3" opacity=".5"/>
-    <circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="7" fill="var(--gl)" opacity=".16"/><circle cx="${ux.toFixed(1)}" cy="${uy.toFixed(1)}" r="3.6" fill="var(--card)" stroke="var(--gl)" stroke-width="2"/></svg>`;
-}
 // Misure di un sensore a batteria: arrivano a intervalli irregolari. Tratti continui dove le misure sono fitte,
 // ponti (tratteggio leggero) sui buchi fino a 12 ore, linea interrotta solo oltre. `ts` sono i tempi in ms.
 const PONTE_MAX = 12 * 3600e3;
@@ -465,18 +440,11 @@ function tratti(ts) {
 }
 // Sensore esterno (Casa): ultima misura e storico a 24 ore, se l'integrazione è attiva e un sensore è scelto in Sistema.
 const sensEsterno = () => CASA?.attiva && CASA.esterno ? CASA.sensori.find(x => x.id === CASA.esterno) || null : null;
-// Linea esterna tratteggiata con il suo asse a destra; si interrompe dove mancano misure.
-function linEsterna(a, b, X0, X1, Y0, Y1) {
-  const s = sensEsterno(), st = s && SENS[s.id]?.giorno, v = (st || []).filter(x => x.t >= a).map(x => [x.t, (x.min + x.max) / 2]);
-  if (s?.temp != null && s.misurato && s.misurato > (v[v.length - 1]?.[0] || 0)) v.push([Math.min(s.misurato, b), s.temp]);
-  if (v.length < 2) return { svg: '', testo: '' };
-  const y = v.map(x => x[1]); let lo = Math.floor(Math.min(...y)), hi = Math.ceil(Math.max(...y)); if (hi - lo < 2) { lo -= 1; hi += 1; }
-  const sx = (ts) => X0 + (ts - a) / 86400e3 * (X1 - X0), sy = (t) => Y1 - (t - lo) / (hi - lo) * (Y1 - Y0);
-  const { seg: si, ponti } = tratti(v.map(x => x[0])), pt = (i) => [sx(v[i][0]), sy(v[i][1])], seg = si.map(x => x.map(pt));
-  const assi = [[Y0, hi], [(Y0 + Y1) / 2, (lo + hi) / 2], [Y1, lo]].map(([yy, l]) => `<text x="${X1 + 34}" y="${yy + 3.5}" text-anchor="end" font-size="10.5" font-weight="600" fill="var(--muted)">${fmt(l, l % 1 ? 1 : 0)}°</text>`).join('');
-  const linee = seg.filter(x => x.length > 1).map(x => `<path d="${curva(x)}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4" stroke-linecap="round"/>`).join('')
-    + ponti.map(([i, j]) => { const [a1, b1] = pt(i), [a2, b2] = pt(j); return `<line x1="${a1.toFixed(1)}" y1="${b1.toFixed(1)}" x2="${a2.toFixed(1)}" y2="${b2.toFixed(1)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round" opacity=".55"/>`; }).join('');
-  return { svg: assi + linee, testo: `; esterna da ${fmt(y[0])} a ${fmt(y[y.length - 1])} gradi` };
+// Grafico della card: lo stesso della sezione Grafico (graficoLinee), disegnato da disegna24 dopo il render.
+function grafico24(avg) {
+  H24.ora = avg;
+  const dentro = !H24.pts ? onda(TABLET.matches ? 640 : 330, 180) : H24.pts.some(x => x[0] >= Date.now() - 86400e3) || avg != null ? '<canvas id="chart24"></canvas>' : '<div class="cap">Nessuna lettura nelle ultime 24 ore</div>';
+  return `<div class="chart h24" id="ch24">${dentro}</div>`;
 }
 function cardGrafico(avg) {
   const e = sensEsterno();
@@ -625,7 +593,7 @@ function vGrafico() {
   const v = inP.map(x => x[1]);
   // Card come in Home: valore grande, serie e confronto con ieri, grafico, legenda delle serie sovrapposte.
   const leg = g.sel.map(k => `<span><i style="border-color:${colore(k)}"></i>${esc(nomeSerie(k))}</span>`).join('');
-  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))}${g.hist && !g.carica ? ' · ' + quanto(g.hist.passo) : ''}</span></div>${conf}</div><div class="chart">${g.carica || !g.hist ? onda(TABLET.matches ? 640 : 330, 230, g.carica ? 'Carico lo storico…' : 'Storico non disponibile: riprova tra poco') : '<canvas id="chart"></canvas>'}</div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
+  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))}${g.hist && !g.carica ? ' · ' + quanto(g.hist.passo) : ''}</span></div>${conf}</div><div class="chart" id="chg">${g.carica || !g.hist ? onda(TABLET.matches ? 640 : 330, 230, g.carica ? 'Carico lo storico…' : 'Storico non disponibile: riprova tra poco') : '<canvas id="chart"></canvas>'}</div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
   const scelta = `<div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
   <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>`;
   let numeri = `<div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>
@@ -675,36 +643,61 @@ const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c 
 // Al tocco: riga verticale tratteggiata sull'istante scelto.
 const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
 // Linea tratteggiata della media di tutte le letture in vista: sta dentro i dati, quindi non allarga la scala.
-const mediaPlugin = (col) => ({ id: 'media', afterDatasetsDraw(c) { const v = c.data.datasets.flatMap(d => d.data.map(q => q.y)).filter(y => y != null); if (!v.length) return; const y = v.reduce((t, x) => t + x, 0) / v.length;
+const mediaPlugin = (col) => ({ id: 'media', afterDatasetsDraw(c) { const v = c.data.datasets.filter(d => d.yAxisID !== 'y2').flatMap(d => d.data.map(q => q.y)).filter(y => y != null); if (!v.length) return; const y = v.reduce((t, x) => t + x, 0) / v.length;
   const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`media ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
 // Tacche dell'asse x: ogni 6 ore (24 ore), a mezzanotte (7 giorni: giorno della settimana), ogni lunedì (30 giorni).
 function tacche(p, ore) {
   const d = new Date(p[0]); d.setMinutes(0, 0, 0); while (d.getHours() % Math.min(ore, 24) || (ore > 24 && d.getDay() !== 1)) d.setHours(d.getHours() + 1);
   const t = []; for (; d.getTime() <= p[1]; d.setHours(d.getHours() + ore)) t.push({ value: d.getTime() }); return t;
 }
-// Il grafico si ricrea solo se cambiano periodo, serie o canvas; altrimenti si aggiornano i dati (niente lavoro a ogni poll).
-let CHART_KEY = '';
-function disegna() {
-  const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
-  const p = S.g.hist.p, passo = S.g.hist.passo;
-  const key = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
-  if (chart && chart.canvas === cv && key === CHART_KEY) { medie(p, passo).forEach((d, i) => { chart.data.datasets[i].data = d; }); chart.update('none'); return; }
-  if (chart) { chart.destroy(); chart = null; }
-  CHART_KEY = key;
+// Grafico a linee condiviso da Home e Grafico: stesso disegno e stesso tocco (riga verticale, valori di tutte le serie, media).
+// `serie`: [{ label, colore, dati: [{x, y}], destra }] sulla stessa griglia di istanti (null dove una serie non ha dati).
+// La prima ha la sfumatura; `destra` (sensore esterno) è tratteggiata, sul suo asse a destra e fuori dalla media.
+// Se la chiave non cambia si aggiornano solo dati e periodo (niente lavoro a ogni poll).
+function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie }) {
+  if (vecchio && vecchio.canvas === cv && vecchio.$chiave === chiave) {
+    serie.forEach((s, i) => { vecchio.data.datasets[i].data = s.dati; }); Object.assign(vecchio.options.scales.x, { min: p[0], max: p[1] }); vecchio.update('none'); return vecchio;
+  }
+  if (vecchio) vecchio.destroy();
   const st = getComputedStyle(document.body), css = (n) => st.getPropertyValue(n).trim(), mu = css('--muted'), ln = css('--line'), cd = css('--card'), tx = css('--text');
-  const gap = buco(passo), dd = medie(p, passo);
-  const ds = S.g.sel.map((k, i) => { const c = colore(k); return { label: nomeSerie(k), data: dd[i], borderColor: c, borderWidth: i ? 2 : 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c,
-    cubicInterpolationMode: 'monotone', spanGaps: true, fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? sfuma(c) : c,
-    segment: { borderDash: s => gap(s) ? [4, 5] : undefined, borderWidth: s => gap(s) ? 1.2 : undefined, borderColor: s => gap(s) ? c + '80' : undefined, backgroundColor: s => gap(s) ? 'transparent' : undefined } }; });
-  const r = S.g.range, ore = { 1: 6, 7: 24, 30: 168 }[r] || 0;
-  const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche(p, ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
+  const gap = buco(passo), punto = (c) => ({ pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c, cubicInterpolationMode: 'monotone', spanGaps: true });
+  const ds = serie.map((s, i) => { const c = s.colore; return s.destra
+    ? { label: s.label, data: s.dati, yAxisID: 'y2', borderColor: c, borderWidth: 1.4, borderDash: [4, 4], fill: false, ...punto(c) }
+    : { label: s.label, data: s.dati, borderColor: c, borderWidth: i ? 2 : 2.5, ...punto(c), fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? sfuma(c) : c,
+      segment: { borderDash: q => gap(q) ? [4, 5] : undefined, borderWidth: q => gap(q) ? 1.2 : undefined, borderColor: q => gap(q) ? c + '80' : undefined, backgroundColor: q => gap(q) ? 'transparent' : undefined } }; });
+  const ore = { 1: 6, 7: 24, 30: 168 }[r] || 0, gradi = { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' };
+  const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche([a.min, a.max], ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
     : { ticks: { color: mu, maxTicksLimit: 5, maxRotation: 0, callback: v => new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } };
-  chart = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), mediaPlugin(mu)],
+  const y2 = serie.some(s => s.destra) ? { y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: gradi } } : {};
+  const c = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), mediaPlugin(mu)],
     options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'index', intersect: false },
       scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
-        y: { grid: { color: ln }, border: { display: false }, ticks: { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } } },
+        y: { grid: { color: ln }, border: { display: false }, ticks: gradi }, ...y2 },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
-        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: c => ` ${c.dataset.label}  ${fmt(c.parsed.y)}°`, labelColor: c => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }) } } } } });
+        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${fmt(q.parsed.y)}°`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
+  c.$chiave = chiave; return c;
+}
+function disegna() {
+  const cv = $('#chart'); if (!cv || !S.g.hist) { if (chart) { chart.destroy(); chart = null; } return; }
+  const p = S.g.hist.p, passo = S.g.hist.passo, dd = medie(p, passo);
+  const chiave = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
+  chart = graficoLinee(cv, chart, chiave, { p, passo, r: S.g.range, serie: S.g.sel.map((k, i) => ({ label: nomeSerie(k), colore: colore(k), dati: dd[i] })) });
+}
+// Card della Home: media interna per mezz'ora più la temperatura di adesso e, se c'è, il sensore esterno sulla stessa griglia.
+function disegna24() {
+  const cv = $('#chart24'); if (!cv) { if (chartH) { chartH.destroy(); chartH = null; } return; }
+  const b = Date.now(), a = b - 86400e3, F = 1800e3, m = new Map(), metti = (x, i, y) => { const e = m.get(x) || [null, null]; e[i] = y; m.set(x, e); };
+  (H24.pts || []).filter(x => x[0] >= a).forEach(([x, y]) => metti(x, 0, y));
+  if (H24.ora != null) metti(b, 0, H24.ora);
+  const s = sensEsterno();
+  if (s) {
+    const fasce = new Map(); (SENS[s.id]?.giorno || []).filter(x => x.t >= a).forEach(x => { const k = Math.floor(x.t / F) * F + F / 2, e = fasce.get(k) || [0, 0]; e[0] += (x.min + x.max) / 2; e[1]++; fasce.set(k, e); });
+    fasce.forEach(([v, n], x) => metti(x, 1, v / n));
+    if (s.temp != null && s.misurato) metti(Math.min(Math.max(s.misurato, a), b), 1, s.temp);
+  }
+  const xs = [...m.keys()].sort((x, y) => x - y), serie = [{ label: 'Interna', colore: palette().tutto, dati: xs.map(x => ({ x, y: m.get(x)[0] })) }];
+  if (s) serie.push({ label: 'Esterna', colore: getComputedStyle(document.body).getPropertyValue('--muted').trim(), destra: true, dati: xs.map(x => ({ x, y: m.get(x)[1] })) });
+  chartH = graficoLinee(cv, chartH, 'h24#' + serie.length + '#' + palette().key, { p: [a, b], passo: F, r: '1', serie });
 }
 function vDate() {
   const dt = S.dt; if (!dt.m) { const n = new Date(); dt.m = new Date(n.getFullYear(), n.getMonth(), 1); }
@@ -749,8 +742,10 @@ function barraGiorno(sc, c, ora = null) {
   let t = minuti(sc.fasi[0].inizio), seg = '';
   sc.fasi.forEach((f, i) => {
     if (f.tipo === 'off') return;
-    const a = t; let z = minuti(f.fino); while (z <= t) z += 1440; t = z;
-    const pezzi = z > 1440 ? [[a, 1440], [0, z - 1440]] : [[a, z]];
+    let z = minuti(f.fino); while (z <= t) z += 1440;
+    // Sulla barra contano solo le ore del giorno: una fase che parte dopo mezzanotte (ciclo iniziato il giorno prima) si riporta su 0–24.
+    const a = t % 1440, b = a + z - t; t = z;
+    const pezzi = b > 1440 ? [[a, 1440], [0, b - 1440]] : [[a, b]];
     const col = i ? 'color-mix(in srgb,var(--c) 65%,#000)' : 'var(--c)', et = f.target == null ? '' : (Number.isInteger(f.target) ? f.target : fmt(f.target)) + '°';
     seg += pezzi.map(([x, y]) => `<i style="left:${x / 14.4}%;width:${(y - x) / 14.4}%;background:${col}">${(y - x) / 14.4 >= 6 ? et : ''}</i>`).join('');
   });

@@ -677,7 +677,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .am.off{border-style:dashed;background:transparent;color:var(--muted);box-shadow:none}
 
 /* Grafico in caricamento: onde in grafite che scorrono (Home e Grafico) */
-.attesa,.chart:has(.onda){position:relative;overflow:hidden}.g24.attesa{aspect-ratio:330/150;margin-top:8px}.chart .onda,.attesa .onda{position:absolute;inset:0;width:100%;height:100%}
+.chart:has(.onda){overflow:hidden}.gc .chart.h24{height:180px}.h24 .cap{position:absolute;inset:0;display:grid;place-items:center;margin:0}.chart .onda{position:absolute;inset:0;width:100%;height:100%}
 .onda .ow{animation:onda 2.4s linear infinite}.onda .ow.b{animation-duration:3.6s;animation-direction:reverse}@keyframes onda{to{transform:translateX(120px)}}
 .ondat{position:absolute;left:0;right:0;bottom:18%;text-align:center;font-size:12px;font-weight:600;color:var(--muted);animation:bblink 1.6s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.onda .ow{animation:none}}

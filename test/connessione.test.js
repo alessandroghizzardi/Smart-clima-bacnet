@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-const { riempiSlot } = require('../src/engine/connessione');
+const { riempiSlot, aggiornaDal } = require('../src/engine/connessione');
 
 const M = 60e3;
 test('riempiSlot: con letture ogni 5 minuti e slot da 4 lo slot saltato non è un buco', () => {
@@ -17,4 +17,18 @@ test('riempiSlot: prima del primo tentativo non si inventa nulla', () => {
 test('riempiSlot: con letture ogni 30 minuti gli slot in mezzo prendono l\'ultimo esito', () => {
   const s = ['ok', ...Array(7).fill(null), 'ok'];
   assert.deepEqual(riempiSlot(s, 4 * M, 30 * M), Array(9).fill('ok'));
+});
+
+test('aggiornaDal: stato invariato, resta l\'orario di prima', () => {
+  const p = { acceso: true, ts: 100 };
+  assert.equal(aggiornaDal(p, true, 500, () => assert.fail('non serve lo storico')), p);
+});
+test('aggiornaDal: cambio di stato, vale la lettura di adesso', () => {
+  assert.deepEqual(aggiornaDal({ acceso: true, ts: 100 }, false, 500, () => assert.fail('non serve lo storico')), { acceso: false, ts: 500 });
+});
+test('aggiornaDal: dopo il riavvio si parte dallo storico', () => {
+  assert.deepEqual(aggiornaDal(undefined, false, 500, () => 200), { acceso: false, ts: 200 });
+});
+test('aggiornaDal: senza storico vale la lettura di adesso', () => {
+  assert.deepEqual(aggiornaDal(undefined, true, 500, () => null), { acceso: true, ts: 500 });
 });

@@ -345,6 +345,14 @@ function filtroValido() {
 }
 const vociFiltro = () => [['tutti', 'Tutte'], ...gruppiVisibili().map(g => [g.id, g.nome])];
 const segFiltro = () => `<div class="segw"><div class="seg x">${vociFiltro().map(([k, l]) => `<button class="${FILTRO === k ? 'on' : ''}" data-a="filtro" data-v="${k}">${esc(l)}</button>`).join('')}</div></div>`;
+// «dalle 08:49» (oggi), «da ieri 21:00», «dal 10/12»: da quando l'unità è accesa o spenta.
+function dalleTxt(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), oggi = new Date(), ieri = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - 1);
+  if (d.toDateString() === oggi.toDateString()) return 'dalle ' + hm(ts);
+  if (d.toDateString() === ieri.toDateString()) return 'da ieri ' + hm(ts);
+  return `dal ${d.getDate()}/${d.getMonth() + 1}`;
+}
 const giornoTxt = (ts) => { const d = new Date(ts); return `${GG[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}`; };
 const mediaTemp = () => { const t = CFG.unita.map(u => STATO[u.id]?.temp).filter(v => v != null); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null; };
 const saluto = () => { const h = ORA ? Number(ORA.ora.slice(0, 2)) : 12; return h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; };
@@ -481,7 +489,8 @@ const MODI_T = [1, 4, 5];   // modi che inseguono una temperatura (Raff., Auto, 
 function riquadro(id, ro = false) {
   const u = unita(id), s = STATO[id] || {}, r = riferimento(id, s), pieno = s.acceso && raggiunta(r), p = pieno ? 100 : ringP(r);
   const conT = MODI_T.includes(s.modo), m = s.modo || 5;
-  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}` : 'Spento';
+  const da = ro ? '' : dalleTxt(s.dal);   // in sola lettura (offline) l'orario potrebbe essere vecchio: non si mostra
+  const riga = s.acceso || (ro && s.modo) ? `${I(IC[m])}${MODI[m] || ''}${s.acceso && da ? ' · ' + da : ''}` : `Spento${da ? ' ' + da : ''}`;
   // Sempre, anche da spenta: temperatura impostata sull'unità e umidità misurata (senza dato, «–»).
   const mis = `<span class="mx"><span>${I(IC.termo)}${s.setpoint != null ? gradi(s.setpoint) : '–'}</span><span class="h">${I(IC.goccia)}${s.umidita != null ? s.umidita + '%' : '–'}</span></span>`;
   const s2 = s.allarme ? `<span class="s2 al">Allarme${s.codice ? ' ' + s.codice : ''}</span>`

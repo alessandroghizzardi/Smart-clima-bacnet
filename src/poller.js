@@ -3,10 +3,19 @@ const bac = require('./plant');
 const { db, tx, addLog, kvGet, kvSet } = require('./db');
 const push = require('./push');
 const { byId } = require('./units');
-const { riempiSlot } = require('./engine/connessione');
+const { riempiSlot, aggiornaDal } = require('./engine/connessione');
 
 const insLettura = db.prepare('INSERT INTO readings (ts,unit,temp,setpoint,acceso,modo,allarme) VALUES (?,?,?,?,?,?,?)');
 const qUltimoTs = db.prepare('SELECT MAX(ts) ts FROM readings'), qLettureDi = db.prepare('SELECT * FROM readings WHERE ts=?');
+// Prima lettura dello stato attuale dopo l'ultima con stato diverso (usa l'indice unit, ts).
+const qDal = db.prepare('SELECT MIN(ts) ts FROM readings WHERE unit = ? AND ts > COALESCE((SELECT MAX(ts) FROM readings WHERE unit = ? AND acceso != ?), 0)');
+const dal = {};   // unità -> { acceso, ts }: in memoria, all'avvio dallo storico
+function segnaDal(stato, ts) {
+  for (const [u, s] of Object.entries(stato)) {
+    dal[u] = aggiornaDal(dal[u], !!s.acceso, ts, () => qDal.get(u, u, s.acceso ? 1 : 0)?.ts);
+    s.dal = dal[u].ts;
+  }
+}
 
 // L'ultima lettura riuscita e lo storico della connessione sopravvivono al riavvio (kv), così con l'impianto fermo
 // la schermata offline mostra ancora l'ultimo valore noto e i tentativi di prima del riavvio.
@@ -62,6 +71,7 @@ async function leggiOra(salva) {
   try {
     const stato = await bac.leggiStato();
     const ts = Date.now();
+    segnaDal(stato, ts);
     ultimo = { ts, stato, errore: null };
     segna(true, ts);
     if (salva || ts - salvataTs >= SALVA_ULTIMA_MS) { kvSet('ultimaLettura', { ts, stato }); salvataTs = ts; }

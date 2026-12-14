@@ -10,4 +10,12 @@ function riempiSlot(slot, slotMs, pollMs) {
   });
 }
 
-module.exports = { riempiSlot };
+// «Acceso dalle / Spento dalle»: da quando l'unità è nello stato che si legge adesso (ts della prima lettura che lo vede).
+// `prec` = { acceso, ts } già noto; senza, `daStorico()` dà il ts dallo storico (prima lettura dopo l'ultima con stato
+// diverso) o null se non c'è nulla: allora vale la lettura di adesso.
+function aggiornaDal(prec, acceso, ts, daStorico) {
+  if (prec && prec.acceso === acceso) return prec;
+  return { acceso, ts: prec ? ts : daStorico() ?? ts };
+}
+
+module.exports = { riempiSlot, aggiornaDal };

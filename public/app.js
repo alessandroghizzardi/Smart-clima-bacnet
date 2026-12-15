@@ -419,15 +419,9 @@ async function caricaH24(forza) {
   } catch { /* resta il grafico precedente */ }
   H24.busy = false; if (TAB === 'stato') rerender();
 }
-// Grafico in caricamento: due onde in grafite che scorrono (come la curva vera: linea e sfumatura), sopra la scritta.
-// Ogni onda ripete la stessa forma ogni L, ed è lunga W + L: scorrendo di L il ciclo non si vede.
-function onda(W, H, testo = 'Carico lo storico…') {
-  const L = 120, y0 = H * .5, onde = [[H * .16, 0, 2.2, 1], [H * .1, L / 3, 1.6, .45]].map(([amp, sfas, sp, op], i) => {
-    let d = `M${-L - sfas},${y0}`; for (let x = -L - sfas, j = 0; x < W + L; x += L / 2, j++) d += ` q${L / 4},${j % 2 ? amp : -amp} ${L / 2},0`;
-    return `<g class="ow${i ? ' b' : ''}"><path d="${d} V${H} H${-L - sfas} Z" fill="url(#ondaf)" stroke="none" opacity="${op}"/><path d="${d}" fill="none" stroke="var(--gl)" stroke-width="${sp}" stroke-linecap="round" opacity="${op}"/></g>`;
-  }).join('');
-  return `<svg class="onda" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${testo}"><defs><linearGradient id="ondaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gl)" stop-opacity=".16"/><stop offset=".7" stop-color="var(--gl)" stop-opacity="0"/></linearGradient></defs>${onde}</svg><span class="ondat">${testo}</span>`;
-}
+// Grafico in caricamento: un cerchio d'acqua in grafite che ondeggia (due quadrati arrotondati che ruotano sopra
+// il liquido ne fanno la superficie), al centro del grafico, con la scritta sotto. Solo CSS.
+const onda = (testo = 'Carico lo storico…') => `<div class="onda" role="img" aria-label="${testo}"><i class="goccia"></i><span class="ondat">${testo}</span></div>`;
 // Misure di un sensore a batteria: arrivano a intervalli irregolari. Tratti continui dove le misure sono fitte,
 // ponti (tratteggio leggero) sui buchi fino a 12 ore, linea interrotta solo oltre. `ts` sono i tempi in ms.
 const PONTE_MAX = 12 * 3600e3;
@@ -443,7 +437,7 @@ const sensEsterno = () => CASA?.attiva && CASA.esterno ? CASA.sensori.find(x => 
 // Grafico della card: lo stesso della sezione Grafico (graficoLinee), disegnato da disegna24 dopo il render.
 function grafico24(avg) {
   H24.ora = avg;
-  const dentro = !H24.pts ? onda(TABLET.matches ? 640 : 330, 180) : H24.pts.some(x => x[0] >= Date.now() - 86400e3) || avg != null ? '<canvas id="chart24"></canvas>' : '<div class="cap">Nessuna lettura nelle ultime 24 ore</div>';
+  const dentro = !H24.pts ? onda() : H24.pts.some(x => x[0] >= Date.now() - 86400e3) || avg != null ? '<canvas id="chart24"></canvas>' : '<div class="cap">Nessuna lettura nelle ultime 24 ore</div>';
   return `<div class="chart h24" id="ch24">${dentro}</div>`;
 }
 function cardGrafico(avg) {
@@ -593,7 +587,7 @@ function vGrafico() {
   const v = inP.map(x => x[1]);
   // Card come in Home: valore grande, serie e confronto con ieri, grafico, legenda delle serie sovrapposte.
   const leg = g.sel.map(k => `<span><i style="border-color:${colore(k)}"></i>${esc(nomeSerie(k))}</span>`).join('');
-  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))}${g.hist && !g.carica ? ' · ' + quanto(g.hist.passo) : ''}</span></div>${conf}</div><div class="chart" id="chg">${g.carica || !g.hist ? onda(TABLET.matches ? 640 : 330, 230, g.carica ? 'Carico lo storico…' : 'Storico non disponibile: riprova tra poco') : '<canvas id="chart"></canvas>'}</div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
+  const curva = `<div class="gc"><div class="gt"><div><span class="v">${ult ? fmt(ult[1]) : '–'}<small>°C</small></span><span class="l">${esc(nomeSerie(prim))}${g.hist && !g.carica ? ' · ' + quanto(g.hist.passo) : ''}</span></div>${conf}</div><div class="chart" id="chg">${g.carica || !g.hist ? onda(g.carica ? 'Carico lo storico…' : 'Storico non disponibile: riprova tra poco') : '<canvas id="chart"></canvas>'}</div><div class="lgh">${leg}<em>${R.find(x => x[0] === g.range)[1]}</em></div></div>`;
   const scelta = `<div class="lb">Ambienti · tocca per sovrapporre</div><div class="lgd">${[['all', 'Tutto'], ...gruppiVisibili().map(x => ['g:' + x.id, x.nome])].map(([k, l]) => chipSerie(k, l)).join('')}</div>
   <div class="lb">Singole unità</div><div class="lgd">${chipUnita()}</div>`;
   let numeri = `<div class="panel"><div class="mm"><div><b>${v.length ? fmt(Math.min(...v)) + '°' : '–'}</b><br><span>min</span></div><div><b>${v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) + '°' : '–'}</b><br><span>media</span></div><div><b>${v.length ? fmt(Math.max(...v)) + '°' : '–'}</b><br><span>max</span></div></div></div>

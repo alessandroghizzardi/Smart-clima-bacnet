@@ -676,8 +676,12 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .am.mem{border:1.5px solid color-mix(in srgb,var(--bad) 60%,transparent)}.am.mem svg:first-child{color:var(--bad)}
 .am.off{border-style:dashed;background:transparent;color:var(--muted);box-shadow:none}
 
-/* Grafico in caricamento: onde in grafite che scorrono (Home e Grafico) */
-.chart:has(.onda){overflow:hidden}.gc .chart.h24{height:180px}.h24 .cap{position:absolute;inset:0;display:grid;place-items:center;margin:0}.chart .onda{position:absolute;inset:0;width:100%;height:100%}
-.onda .ow{animation:onda 2.4s linear infinite}.onda .ow.b{animation-duration:3.6s;animation-direction:reverse}@keyframes onda{to{transform:translateX(120px)}}
-.ondat{position:absolute;left:0;right:0;bottom:18%;text-align:center;font-size:12px;font-weight:600;color:var(--muted);animation:bblink 1.6s ease-in-out infinite}
-@media(prefers-reduced-motion:reduce){.onda .ow{animation:none}}
+/* Grafico in caricamento: cerchio d'acqua in grafite che ondeggia (Home e Grafico) */
+.gc .chart.h24{height:180px}.h24 .cap{position:absolute;inset:0;display:grid;place-items:center;margin:0}
+.chart .onda{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.goccia{position:relative;width:72px;height:72px;border-radius:50%;overflow:hidden;background:var(--gl);border:3px solid var(--card);box-shadow:0 0 0 2px var(--gl),inset 0 0 22px rgba(0,0,0,.35)}
+.goccia::before,.goccia::after{content:'';position:absolute;width:200%;height:200%;top:0;left:50%;transform:translate(-50%,-75%);background:var(--card)}
+.goccia::before{border-radius:45%;animation:goccia 5s linear infinite}.goccia::after{border-radius:40%;opacity:.5;animation:goccia 10s linear infinite}
+@keyframes goccia{to{transform:translate(-50%,-75%) rotate(360deg)}}
+.ondat{font-size:12px;font-weight:600;color:var(--muted);animation:bblink 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.goccia::before,.goccia::after,.ondat{animation:none}}

@@ -18,6 +18,7 @@ const nomi = require('./engine/nomi');
 const accesso = require('./accesso');
 const casa = require('./casa');
 const allarme = require('./allarme');
+const energia = require('./energia');
 const VERSIONE_APP = require('../package.json').version;
 const { dispositivo, cookie } = require('./engine/pin');
 const { HTTP, nonValido, nonTrovato, conflitto, vietato } = require('./errori');
@@ -73,7 +74,7 @@ const limitiApp = () => ({ setpoint: { ...limitiDa(units.unita.map(u => u.id)), 
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
-  integrazioni: { shelly: casa.attiva(), allarme: allarme.attiva() },
+  integrazioni: { shelly: casa.attiva(), allarme: allarme.attiva(), fotovoltaico: energia.attiva() },
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore` e ultimi avvisi/errori del registro,
 // sempre con lo storico della connessione (barra anche in «Impianto e sistema»), per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo
@@ -187,6 +188,14 @@ app.post('/api/allarme/visto', wrap((req, res) => res.json(allarme.segnaVisto())
 app.get('/api/allarme/zone', (req, res) => res.json({ zone: allarme.zoneConf() }));
 app.put('/api/allarme/zone/:n', wrap((req, res) => res.json(allarme.salvaZona(req.params.n, req.body))));
 
+// ---- Fotovoltaico (src/energia.js), SOLA LETTURA da FusionSolar. Configurazione solo col PIN principale; la password
+// non torna mai indietro. I dati li vedono tutti, ospiti compresi.
+app.get('/api/fotovoltaico/config', soloPrincipale, (req, res) => res.json(energia.quadro()));
+app.put('/api/fotovoltaico/integrazione', soloPrincipale, wrap((req, res) => res.json(energia.imposta(req.body))));
+app.post('/api/fotovoltaico/prova', soloPrincipale, wrap(async (req, res) => res.json(await energia.prova(req.body))));
+app.put('/api/fotovoltaico/config', soloPrincipale, wrap(async (req, res) => res.json(await energia.salva(req.body))));
+app.get('/api/energia', wrap((req, res) => res.json(energia.dati(req.query.vista, req.query.data))));
+
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
 app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, limitiDa)) })));   // solo «Salva»: lo scenario nasce senza giorni
 app.put('/api/scenari/:id', wrap(async (req, res) => {
@@ -273,7 +282,7 @@ app.use((err, req, res, next) => {
 
 // Potatura di registro e letture storiche (ultimi 3 mesi), sessioni scadute e tentativi vecchi: all'avvio e ogni 6 ore.
 const potatura = () => {
-  const n = pota(); if (n.log || n.letture || n.consumi) console.log(`[pulizia] tolte ${n.log} voci di registro, ${n.letture} letture e ${n.consumi} consumi oltre i 3 mesi`);
+  const n = pota(); if (n.log || n.letture || n.consumi || n.fv) console.log(`[pulizia] tolte ${n.log} voci di registro, ${n.letture} letture, ${n.consumi} consumi e ${n.fv} punti del fotovoltaico oltre i 3 mesi`);
   const a = accesso.pota(); if (a.sessioni) console.log(`[pulizia] tolte ${a.sessioni} sessioni scadute`);
 };
 // Copia giornaliera del database (data/backup/, ultime 7). Un errore finisce nel registro, non ferma il server.
@@ -299,6 +308,7 @@ function avviaServer() {
     server.close();
     await Promise.race([runner.fermaTimer(), new Promise(r => setTimeout(r, 5000).unref())]);
     casa.ferma();
+    energia.ferma();
     allarme.ferma();
     try { bac.chiudi(); } catch { /* già chiuso */ }
     try { db.close(); } catch { /* già chiuso */ }

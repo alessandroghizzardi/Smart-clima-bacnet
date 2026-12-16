@@ -2811,8 +2811,10 @@ function fvCurvetta(punti, g) {
   pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > 15 * 60e3) tratti.push([]); tratti.at(-1).push(p); });
   const top = Math.max(0.1, ...pts.map(p => Math.max(p[1], fvFlussi(p[1], p[2]).casa))), y = (v) => (33 - v / top * 31).toFixed(1);
   const linea = (tr, f) => 'M' + tr.map(p => x(p[0]) + ',' + y(f(p))).join(' L');
+  // il consumo a 5 minuti è tutto picchi (compressori che partono e si fermano): nella curvetta va la media di mezz'ora
+  const liscia = (tr) => tr.map((p, i) => { const v = tr.slice(Math.max(0, i - 3), i + 3).map(q => fvFlussi(q[1], q[2]).casa); return [p[0], v.reduce((a, b) => a + b, 0) / v.length]; });
   const area = (f) => tratti.map(tr => linea(tr, f) + ` L${x(tr.at(-1)[0])},33 L${x(tr[0][0])},33 Z`).join(' ');
-  return `<svg class="ek" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${area(p => p[1])}" fill="var(--ex)"/><path d="${area(p => fvFlussi(p[1], p[2]).daFv)}" fill="var(--fv)"/><path d="${tratti.map(tr => linea(tr, p => fvFlussi(p[1], p[2]).casa)).join(' ')}" fill="none" stroke="var(--use)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  return `<svg class="ek" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${area(p => p[1])}" fill="var(--ex)" stroke="none"/><path d="${area(p => fvFlussi(p[1], p[2]).daFv)}" fill="var(--fv)" stroke="none"/><path d="${tratti.map(tr => linea(liscia(tr), p => p[1])).join(' ')}" fill="none" stroke="var(--use)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
 // Barrette del mese: altezza = prodotto del giorno, in chiaro la parte immessa; giorno senza totali = trattino grigio.
 function fvBarrette(m) {

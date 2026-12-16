@@ -93,11 +93,18 @@ main{max-width:520px;margin:0 auto;padding:14px 16px 110px}
 .cm{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.cm button{width:36px;height:36px;display:grid;place-items:center}
 /* barra schede */
 /* Menu (componente unico, vedi navBar in app.js): voce attiva in grafite, mai in colore */
-nav{--nA:var(--text);position:fixed;left:0;right:0;bottom:0;height:88px;background:var(--tab);backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 10px 0;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav{--nA:var(--text);position:fixed;left:0;right:0;bottom:0;--navH:calc(54px + max(env(safe-area-inset-bottom,0px),10px));height:var(--navH);background:var(--tab);backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 10px 0;z-index:10;padding-bottom:max(env(safe-area-inset-bottom,0px),10px)}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:44px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;position:relative;padding-top:8px}nav svg{width:22px;height:22px}
 nav .on{color:var(--nA)}nav>.on:before{content:"";position:absolute;top:-10px;width:30px;height:3px;border-radius:3px;background:var(--nA)}
 #mx .mxs{position:fixed;inset:0;z-index:9;background:rgba(5,7,10,.35)}
-#mx .mpill{position:fixed;z-index:11;right:10px;max-width:calc(100vw - 20px);bottom:96px;display:flex;gap:4px;padding:8px;border-radius:24px;background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:var(--sh)}
+/* «Altro» sul telefono: la pillola esce dal bottone Altro (scala e sale), le voci arrivano una dopo l'altra; alla chiusura torna giù */
+@media(prefers-reduced-motion:no-preference){
+#mx .mxs{animation:mxF .2s ease-out both}#mx .mpill{animation:mxP .26s cubic-bezier(.2,.9,.3,1.15) both}
+#mx .mpill button{animation:mxV .24s ease-out both}#mx .mpill button:nth-child(2){animation-delay:.03s}#mx .mpill button:nth-child(3){animation-delay:.06s}#mx .mpill button:nth-child(4){animation-delay:.09s}#mx .mpill button:nth-child(5){animation-delay:.12s}
+#mx.via .mxs{animation:mxF .16s ease-in reverse both}#mx.via .mpill{animation:mxC .16s ease-in both}#mx.via .mpill button{animation:none}}
+@keyframes mxF{from{opacity:0}}@keyframes mxP{from{opacity:0;transform:translateY(14px) scale(.6)}}@keyframes mxV{from{opacity:0;transform:translateY(6px)}}
+@keyframes mxC{to{opacity:0;transform:translateY(10px) scale(.7)}}
+#mx .mpill{position:fixed;z-index:11;right:10px;max-width:calc(100vw - 20px);bottom:calc(62px + max(env(safe-area-inset-bottom,0px),10px));transform-origin:calc(100% - 48px) 100%;display:flex;gap:4px;padding:8px;border-radius:24px;background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:var(--sh)}
 #mx .mpill button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600;width:96px;flex-shrink:1;min-width:0;white-space:nowrap;color:rgba(255,255,255,.72);padding:8px 0 6px;border-radius:16px}#mx svg{width:22px;height:22px}#mx .mpill .on{color:#fff;background:rgba(255,255,255,.14)}
 
 

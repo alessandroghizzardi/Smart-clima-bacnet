@@ -232,9 +232,11 @@ function navBar() {
     h = vociPrime().map(k => voce(k)).join('')
       + voce('sistema', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
     // fuori dal nav: il suo backdrop-filter chiuderebbe dentro la barra anche gli elementi fissi
-    $('#mx').innerHTML = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
+    // riscritto solo se cambia: a ogni render l'animazione d'apertura ripartirebbe
+    const mx = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
+    if ($('#mx').dataset.h !== mx) { $('#mx').innerHTML = mx; $('#mx').dataset.h = mx; }
   }
-  if (TABLET.matches || !conAltro()) $('#mx').innerHTML = '';
+  if ((TABLET.matches || !conAltro()) && $('#mx').dataset.h) { $('#mx').innerHTML = ''; $('#mx').dataset.h = ''; }
   $('#nav').innerHTML = h;
 }
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
@@ -1656,7 +1658,12 @@ const ACT = {
   },
   tab(d) { if (!TABS.includes(d.t)) return;   // Allarme: pagina in arrivo con v3.2
     TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
-  menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
+  menualtro() {                                  // chiusura animata (vedi #mx.via nello stile), salvo movimento ridotto
+    const mx = $('#mx');
+    if (!MENU_ALTRO || matchMedia('(prefers-reduced-motion: reduce)').matches) { MENU_ALTRO = !MENU_ALTRO; mx.classList.remove('via'); return navBar(); }
+    if (mx.classList.contains('via')) return;
+    mx.classList.add('via'); setTimeout(() => { mx.classList.remove('via'); MENU_ALTRO = false; navBar(); }, 160);
+  },
   fvSistema() { ACT.tab({ t: 'sistema' }); ACT.altroVai({ k: 'fvi' }); },
   back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : SUB && 'da' in SUB ? SUB.da : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
   // ---- Sistema

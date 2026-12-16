@@ -396,7 +396,7 @@ function vStato(scheda = '') {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro();
-  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardFv()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${rigaAllarme()}${sezioneCasa()}</div>`);
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${cardFv()}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${rigaAllarme()}${sezioneCasa()}</div>`);
 }
 // Casa in fondo alla Home: fino a 6 uscite (prima le accese) in riquadri 3:2, poi «Tutti i dispositivi».
 // Sopra c'è la riga dell'allarme (v3.2), se l'integrazione è attiva.

@@ -265,7 +265,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (integr().allarme && ['allarme', 'stato', 'ambienti'].includes(TAB)) caricaAllarme(); if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); if (TAB === 'fotovoltaico') caricaFv(true); }
+function caricaTab() { if (integr().allarme && ['allarme', 'stato', 'ambienti'].includes(TAB)) caricaAllarme(); if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); caricaFvHome(true); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); if (TAB === 'fotovoltaico') caricaFv(true); }
 function applicaRotta() {
   const [, a0, b, c] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -394,7 +394,7 @@ function vStato(scheda = '') {
   const all = CFG.unita.map(u => STATO[u.id]).filter(Boolean), on = all.filter(s => s.acceso).length, avg = mediaTemp();
   const titolo = on === 0 ? 'La casa è spenta' : avg != null && avg < 17 ? 'La casa è fredda' : avg != null && avg < 21 ? 'La casa si sta scaldando' : 'La casa è in temperatura';
   const ids = idsFiltro();
-  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${rigaAllarme()}${sezioneCasa()}</div>`);
+  return conScheda(`<div class="home"><div class="hl">${titolo}</div>${cardAccese()}${cardFv()}${cardGrafico(avg)}${sezioneOggi(false)}${segFiltro()}${avvioManuale(ids)}${riquadri(ids)}${rigaAllarme()}${sezioneCasa()}</div>`);
 }
 // Casa in fondo alla Home: fino a 6 uscite (prima le accese) in riquadri 3:2, poi «Tutti i dispositivi».
 // Sopra c'è la riga dell'allarme (v3.2), se l'integrazione è attiva.
@@ -1621,6 +1621,7 @@ const ACT = {
   tab(d) { if (!TABS.includes(d.t)) return;   // Allarme: pagina in arrivo con v3.2
     TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
   menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
+  fvSistema() { ACT.tab({ t: 'sistema' }); ACT.altroVai({ k: 'fvi' }); },
   back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : SUB && 'da' in SUB ? SUB.da : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
   // ---- Sistema
   altroVai(d) { SUB = { k: d.k }; if (d.k === 'cpin') CP = null; if (d.k === 'ospn') ON = null; if (d.k === 'reg') { LOGF = 'tutto'; LOG = []; LOGFINE = false; } scrollTo(0, 0); caricaAltro(); render(); },
@@ -2104,7 +2105,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); if (SUB?.k === 'fvi') caricaFvi(); if (TAB === 'fotovoltaico' && !SUB) caricaFv(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); if (SUB?.k === 'fvi') caricaFvi(); if (TAB === 'fotovoltaico' && !SUB) caricaFv(); if (TAB === 'stato') caricaFvHome(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
@@ -2871,3 +2872,65 @@ Object.assign(ACT, {
   fvVai(d) { FV.vista = d.v; FV.data = d.d; FV.sel = null; caricaFv(); scrollTo({ top: 0, behavior: 'smooth' }); },
   fvSel(d) { FV.sel = Number(d.i); render(); },
 });
+
+// ===== FOTOVOLTAICO (blocco in Home): tavola A-Stati-fv. Adesso FV → casa → rete, poi resa e consumo di oggi con le
+// barre orarie (in arancio la parte della casa coperta dal FV). Buchi tratteggiati, mai a zero; ore future = trattino.
+const FVH = { d: null, da: 0, busy: false };
+async function caricaFvHome(forza) {
+  if (!integr().fotovoltaico || FVH.busy || (!forza && FVH.d && Date.now() - FVH.da < 60e3)) return;
+  FVH.busy = true;
+  try { FVH.d = await api('/api/energia?vista=giorno'); FVH.da = Date.now(); } catch { /* resta il blocco precedente */ }
+  FVH.busy = false; if (TAB === 'stato') rerender();
+}
+const FVH_IC = { notte: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', nuvola: '<path d="M7 18h10a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.2A3.4 3.4 0 0 0 7 18z"/>',
+  rete: '<path d="M8 3h8l3 18M16 3l-8 0L5 21M7 9h10M6 15h12M7 9l11 6M17 9L6 15"/>', ora: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  avviso: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>', chiave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>' };
+const fvhNodo = (c, ic, v, txt, spento) => `<div class="nd${spento ? ' spento' : ''}" style="--c:var(${c})"><div class="o">${I(ic)}</div><b>${v == null ? '—' : fmt(v, 2)} <small>kW</small></b><span>${txt}</span></div>`;
+// Freccia animata da sinistra a destra (rv: da destra a sinistra, cioè dalla rete verso la casa); senza colore = nessun flusso.
+const fvhFreccia = (c, rv, ferma) => !c ? '<div class="ln"></div>' : `<div class="ln${rv ? ' rv' : ''}${ferma ? ' ferma' : ''}" style="--c:var(${c})"><svg class="ar" viewBox="0 0 54 18" aria-hidden="true"><g>${
+  (rv ? [13, 31, 49, 67] : [-13, 5, 23, 41]).map(x => `<path d="M${x} 2.5L${rv ? x - 7 : x + 7} 9L${x} 15.5"/>`).join('')}</g></svg></div>`;
+function fvhOre(d) {
+  const t0 = new Date(d.data + 'T00:00').getTime(), ora = Date.now(), ore = Array.from({ length: 24 }, () => ({ c: 0, f: 0, n: 0 }));
+  d.punti.forEach(([ts, fv, rete]) => { const h = Math.floor((ts - t0) / 3600e3), fl = fvFlussi(fv, rete); if (h < 0 || h > 23 || fl.casa == null) return; ore[h].c += fl.casa; ore[h].f += fl.daFv; ore[h].n++; });
+  const max = Math.max(0.1, ...ore.map(o => o.n ? o.c / o.n : 0)), y = (v) => Math.max(2, v / max * 64);
+  let buchi = 0;
+  const barre = ore.map((o, h) => {
+    const x = h * 13;
+    if (t0 + h * 3600e3 > ora) return `<rect x="${x}" y="61.6" width="9" height="2.4" rx="2" fill="var(--line)"/>`;
+    if (!o.n) { buchi++; return `<rect x="${x}" y="0" width="9" height="64" rx="2" fill="url(#fvhb)"/>`; }
+    const hc = y(o.c / o.n), hf = o.f > 0 ? y(o.f / o.n) : 0;
+    return `<rect x="${x}" y="${(64 - hc).toFixed(1)}" width="9" height="${hc.toFixed(1)}" rx="2" fill="var(--gd)"/>${hf ? `<rect x="${x}" y="${(64 - hf).toFixed(1)}" width="9" height="${hf.toFixed(1)}" rx="2" fill="var(--cfv)"/>` : ''}`;
+  }).join('');
+  return { buchi, svg: `<svg viewBox="0 0 312 64" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="fvhb" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--card2)"/><line x1="0" y1="0" x2="0" y2="4" stroke="var(--muted)" stroke-width="1.4" opacity=".55"/></pattern></defs>${barre}</svg>` };
+}
+function fvhGiorno(d, vecchio) {
+  const t = d.totali, o = fvhOre(d), kwh = (v) => v == null ? '–' : fmt(v, 2);
+  const nota = o.buchi && d.buchi?.length ? `<div class="cap">Mancano i dati ${d.buchi.slice(0, 2).map(([a, z]) => `dalle ${hm(a)} alle ${hm(z)}`).join(', ')}${d.buchi.length > 2 ? ' e altri tratti' : ''}.</div>` : '';
+  return `<div class="fvd${vecchio ? ' vecchio' : ''}"><div class="keys"><div>Resa oggi<b>${kwh(t?.prodotto)} <small>kWh</small></b></div><div>Consumo oggi<b>${kwh(t?.consumato)} <small>kWh</small></b></div></div>
+    ${o.svg}<div class="ax"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    <div class="lg"><span><i style="--c:var(--cfv)"></i>Dal FV</span><span><i style="--c:var(--gd)"></i>Da rete</span>${o.buchi ? '<span><i class="tr"></i>Senza dati</span>' : ''}</div>${nota}</div>`;
+}
+function cardFv() {
+  if (!integr().fotovoltaico) return '';
+  const d = FVH.d, a = d?.adesso, testa = (dx) => `<div class="sh3"><span>Fotovoltaico</span>${dx}</div>`;
+  const avv = (ic, txt, cl = '') => `<div class="avv${cl}">${I(ic)}<div>${txt}</div></div>`;
+  if (!d) return `<div class="panel fvh">${testa('')}${onda('Leggo il fotovoltaico')}</div>`;
+  if (a.stato === 'rifiutata') return `<div class="panel fvh">${testa('')}${avv(FVH_IC.chiave, 'Huawei ha rifiutato la password dell\'utente API. Le letture sono ferme finché non la aggiorni.', ' bad')}
+    ${ME?.tipo === 'principale' ? '<button class="vai" data-a="fvSistema">Apri Sistema › Fotovoltaico</button>' : ''}</div>`;
+  const dett = `<em>Dettaglio${I(IC.right)}</em>`, link = (h) => `<a class="panel fvh" data-a="tab" data-t="fotovoltaico" role="button" tabindex="0">${h}</a>`;
+  if (a.stato === 'in-attesa' || !a.ts) return link(`${testa(dett)}${avv(FVH_IC.ora, 'Collegato: il primo dato arriva entro qualche minuto.')}${d.punti.length ? fvhGiorno(d) : ''}`);
+  if (a.stato === 'irraggiungibile') {
+    return link(`${testa(dett)}<div class="flow">${fvhNodo('--muted', IC.tFv, null, 'FV', true)}<div class="ln"></div>${fvhNodo('--muted', FV_IC.casa, null, 'Casa', true)}<div class="ln"></div>${fvhNodo('--muted', FVH_IC.rete, null, 'Rete', true)}</div>
+      ${avv(FVH_IC.avviso, `FusionSolar non risponde${a.dal ? ' dalle ' + hm(a.dal) : ''}. Riprovo da solo ogni 5 minuti.`)}${fvhGiorno(d)}`);
+  }
+  const vecchio = a.stato === 'vecchio' || a.stato === 'limite', produce = a.fv > 0.005, cede = a.rete > 0.005;
+  const fv = produce ? fvhNodo('--fv', IC.tFv, a.fv, 'FV produce') : fvhNodo('--muted', a.notte ? FVH_IC.notte : FVH_IC.nuvola, 0, a.notte ? 'È notte' : 'Non produce', true);
+  const rete = cede ? fvhNodo('--ex2', FVH_IC.rete, a.rete, 'Rete · cedi') : fvhNodo('--gd', FVH_IC.rete, Math.max(0, -a.rete), 'Rete · compri');
+  const freccia2 = cede ? fvhFreccia('--ex2', false, vecchio) : a.rete < -0.005 ? fvhFreccia('--gd', true, vecchio) : fvhFreccia(null);
+  const flusso = `<div class="flow">${fv}${fvhFreccia(produce && a.daFv > 0.005 ? '--fv' : null, false, vecchio)}${fvhNodo('--use', FV_IC.casa, a.casa, 'Casa consuma')}${freccia2}${rete}</div>`;
+  const min = Math.round((Date.now() - a.ts) / 60e3);
+  const nota = a.stato === 'limite' ? avv(FVH_IC.ora, 'Huawei chiede di fare meno richieste: riprovo tra qualche minuto, i dati arriveranno in ritardo.')
+    : vecchio ? avv(FVH_IC.ora, `Da ${min < 120 ? min + ' minuti' : durata(Date.now() - a.ts)} FusionSolar non manda dati nuovi. Mostro gli ultimi ricevuti.`) : '';
+  return link(`${testa(vecchio ? `<em class="w">${I(FVH_IC.ora)} dato delle ${hm(a.ts)}</em>` : dett)}${vecchio ? `<div class="vecchio">${flusso}</div>` : flusso}${nota}${fvhGiorno(d, vecchio)}`);
+}
+

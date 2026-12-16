@@ -739,3 +739,36 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .fvpg .gb i:first-child{border-radius:6px 3px 3px 6px}.fvpg .gb i:last-child{border-radius:3px 6px 6px 3px}
 .fvpg .gb .cs{background:var(--fv);color:var(--card)}.fvpg .gb .ce{background:var(--ex);color:var(--text)}.fvpg .gb .co{background:var(--cfv);color:var(--card)}.fvpg .gb .cg{background:var(--gd);color:var(--card)}
 .fvpg .gv{width:40px;flex:none;text-align:right;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* Fotovoltaico (blocco in Home): tavola A-Stati-fv. --ex2 = immessa più scura, leggibile come freccia e testo. */
+:root{--ex2:color-mix(in srgb,var(--fv) 70%,var(--text))}
+.fvh{display:block;padding:16px 14px;text-align:left}
+.fvh .sh3{display:flex;align-items:center;justify-content:space-between;margin:0 2px 14px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.fvh .sh3 em{display:flex;align-items:center;gap:2px;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600}
+.fvh .sh3 em svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.fvh .sh3 em.w{gap:4px}.fvh .sh3 em.w svg{width:13px;height:13px}
+.fvh .flow{display:flex;align-items:flex-start}
+.fvh .nd{width:86px;flex:none;text-align:center}
+.fvh .nd .o{width:58px;height:58px;border-radius:50%;margin:0 auto 7px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 18%,var(--card));border:1.5px solid var(--c);color:var(--c)}
+.fvh .nd .o svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fvh .nd.spento .o{border-style:dashed}
+.fvh .nd b{display:block;font-size:19px;font-weight:700;letter-spacing:-.4px;line-height:23px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fvh .nd b small,.fvh .nd span{font-size:12px;color:var(--muted);font-weight:600}.fvh .nd span{display:block;line-height:16px}
+.fvh .ln{flex:1;min-width:0;margin-top:20px;display:flex;justify-content:center}
+.fvh .ln svg.ar{width:54px;height:18px;max-width:100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%,#000 76%,transparent);mask-image:linear-gradient(90deg,transparent,#000 24%,#000 76%,transparent)}
+.fvh .ar path{fill:none;stroke:var(--c);stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}
+.fvh .ar g{animation:fvmv .8s linear infinite}.fvh .ln.rv .ar g{animation-name:fvmvr}.fvh .ln.ferma .ar g{animation:none}
+@keyframes fvmv{from{transform:translateX(0)}to{transform:translateX(18px)}}@keyframes fvmvr{from{transform:translateX(0)}to{transform:translateX(-18px)}}
+@media (prefers-reduced-motion:reduce){.fvh .ar g{animation:none}}
+.fvh .vecchio .nd b,.fvh .vecchio .nd .o,.fvh .fvd.vecchio>svg{opacity:.55}
+.fvh .fvd{background:var(--card2);border-radius:16px;padding:10px 12px;margin-top:14px}
+.fvh .keys{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;color:var(--muted)}.fvh .keys div+div{text-align:right}
+.fvh .keys b{display:block;font-size:17px;color:var(--text);letter-spacing:-.3px}.fvh .keys b small{font-size:12px;color:var(--muted);font-weight:600}
+.fvh .fvd>svg{display:block;width:100%;height:64px;margin-top:10px}.fvh .fvd>svg *{stroke:none}.fvh .fvd>svg line{stroke:var(--muted)}
+.fvh .ax{display:flex;justify-content:space-between;margin-top:4px;font-size:10.5px;font-weight:600;color:var(--muted)}
+.fvh .lg{display:flex;gap:14px;justify-content:center;margin-top:8px;font-size:11.5px;font-weight:600;color:var(--muted)}.fvh .lg span{display:flex;align-items:center;gap:5px}
+.fvh .lg i{display:block;width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}.fvh .lg i.tr{background:repeating-linear-gradient(45deg,var(--muted) 0 1.5px,var(--card2) 1.5px 3px)}
+.fvh .fvd .cap{margin:8px 0 0;text-align:center}
+.fvh .avv{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--card2);font-size:12.5px;font-weight:600;line-height:17px;color:var(--text)}
+.fvh .avv svg{width:18px;height:18px;flex:none;margin-top:-1px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fvh .avv.bad{margin-top:0;background:color-mix(in srgb,var(--bad) 14%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 45%,transparent)}.fvh .avv.bad svg{stroke:var(--bad)}
+.fvh .vai{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:14px;background:linear-gradient(135deg,var(--warm),var(--warm2));color:#fff;font-weight:600;font-size:13.5px;text-align:center}

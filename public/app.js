@@ -2766,13 +2766,14 @@ async function caricaFv(tutto) {
   if (!integr().fotovoltaico) return;
   if (!FV.data) FV.data = fvDef(FV.vista);
   const n = ++FVN, k = FV.vista + ':' + FV.data;
-  if (FV.d?.k !== k) { FV.carica = true; rerender(); }
+  // durante il caricamento la pagina tiene l'altezza di prima: accorciandosi, tornerebbe in cima
+  if (FV.d?.k !== k) { document.body.style.minHeight = document.documentElement.scrollHeight + 'px'; FV.carica = true; rerender(); }
   try {
     const [r, d] = await Promise.all([tutto || !FV.rie ? api('/api/energia?vista=riepilogo') : FV.rie, api(`/api/energia?vista=${FV.vista}&data=${FV.data}`)]);
     if (n !== FVN) return;
     FV.rie = r; FV.d = { ...d, k }; FV.err = null;
   } catch (e) { if (n !== FVN) return; FV.err = e.message; }
-  FV.carica = false; rerender();
+  FV.carica = false; rerender(); document.body.style.minHeight = '';
 }
 // kWh con due decimali; da 1000 in su in MWh. Restituisce [numero, unità].
 const fvE = (x) => x == null ? ['–', 'kWh'] : x >= 1000 ? [fmt(x / 1000, 2), 'MWh'] : [fmt(x, 2), 'kWh'];

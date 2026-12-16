@@ -24,7 +24,8 @@ const q = {
   totale: db.prepare(`INSERT INTO fv_totali (periodo, prodotto, consumato, immesso, autoconsumo, comprato, aggiornato) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(periodo) DO UPDATE SET prodotto=excluded.prodotto, consumato=excluded.consumato, immesso=excluded.immesso, autoconsumo=excluded.autoconsumo, comprato=excluded.comprato, aggiornato=excluded.aggiornato`),
   totali: db.prepare('SELECT periodo, prodotto, consumato, immesso, autoconsumo, comprato FROM fv_totali WHERE periodo LIKE ? ORDER BY periodo'),
-  totaleDi: db.prepare('SELECT prodotto, consumato, immesso, autoconsumo, comprato FROM fv_totali WHERE periodo = ?'),
+  totaleDi: db.prepare('SELECT prodotto, consumato, immesso, autoconsumo, comprato, aggiornato FROM fv_totali WHERE periodo = ?'),
+  primoAnno: db.prepare('SELECT MIN(substr(periodo, 1, 4)) AS a FROM fv_totali'),
 };
 
 // Giorni nel fuso dell'impianto: '2026-12-16', '2026-12', '2026'.
@@ -33,6 +34,8 @@ const inizioDi = (giorno) => { const [a, m, g] = giorno.split('-').map(Number); 
 
 const attiva = () => kvGet(K.attiva) === true;
 const conto = () => kvGet(K.conto);
+// Collegato: attivo e con utente e password salvati. Solo così la sezione e la voce del menu hanno senso.
+const collegato = () => attiva() && !!(conto()?.utente && conto()?.password);
 const statoSalvato = () => kvGet(K.stato) || {};
 const fatti = () => kvGet(K.fatti) || {};
 const segnaFatto = (k, v) => kvSet(K.fatti, { ...fatti(), [k]: v });
@@ -189,9 +192,17 @@ function adesso() {
 const totaleDi = (periodo) => { const r = q.totaleDi.get(periodo); return r ? { ...r } : null; };
 
 // vista giorno: curva ogni 5 minuti, buchi, totali del giorno; mese: totali per giorno; anno: totali per mese.
+// riepilogo (testa della sezione): oggi con la sua curva, il mese in corso giorno per giorno, gli ultimi 7 giorni
+// (anche a cavallo di due mesi) e il primo anno con dati, che limita le frecce. Un giorno senza totali resta null.
 function dati(vista = 'giorno', data) {
   if (!attiva()) throw conflitto('Il fotovoltaico non è collegato: si attiva in Sistema › Fotovoltaico');
   const oggi = giornoDi(Date.now());
+  if (vista === 'riepilogo') {
+    const m = oggi.slice(0, 7), inizio = inizioDi(oggi);
+    const ultimi = Array.from({ length: 7 }, (_, i) => giornoDi(inizio - (6 - i) * 86400e3 + 12 * 3600e3)).map(g => ({ periodo: g, totale: totaleDi(g) }));
+    return { vista, oggi, adesso: adesso(), punti: q.punti.all(oggi).map(r => [r.ts, r.fv, r.rete]), totali: totaleDi(oggi),
+      mese: { data: m, totale: totaleDi(m), periodi: q.totali.all(m + '-__').map(r => ({ ...r })) }, ultimi, primoAnno: q.primoAnno.get()?.a || oggi.slice(0, 4) };
+  }
   if (vista === 'giorno') {
     const g = /^\d{4}-\d{2}-\d{2}$/.test(data || '') ? data : oggi, inizio = inizioDi(g);
     const fine = g === oggi ? Math.min(Date.now(), inizio + 86400e3) : inizioDi(giornoDi(inizio + 36 * 3600e3));
@@ -210,4 +221,4 @@ function dati(vista = 'giorno', data) {
 }
 
 if (attiva()) setImmediate(avvia);
-module.exports = { attiva, quadro, imposta, prova, salva, dati, adesso, avvia, ferma, giro, _q: q };
+module.exports = { attiva, collegato, quadro, imposta, prova, salva, dati, adesso, avvia, ferma, giro, _q: q };

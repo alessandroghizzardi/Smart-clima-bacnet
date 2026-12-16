@@ -2670,7 +2670,7 @@ function vFvi() {
   <label class="fld"><small>Utente API</small><input data-m="fk.utente" value="${esc(f.utente)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="es. utente_api"></label>
   <p class="note" style="margin:-4px 4px 10px">Il nome creato dall'installatore.</p>
   ${pw}
-  <button class="mini" data-a="fvAv" aria-expanded="${f.av}">Avanzate ${f.av ? '▴' : '▾'}</button>
+  <button class="adv${f.av ? ' open' : ''}" data-a="fvAv" aria-expanded="${f.av}">${I(IC.chev)}Avanzate</button>
   ${f.av ? `<label class="fld" style="margin-top:10px"><small>Server</small><input data-m="fk.server" value="${esc(f.server)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://eu5.fusionsolar.huawei.com"></label>` : ''}
   <button class="cta${ok && !t ? ' g' : ''}${!fvPronta() || f.invio ? ' off' : ''}" data-a="fvProva">${f.invio ? 'Prova in corso…' : 'Prova collegamento'}</button>
   ${t ? `<div class="lb">${I(IC.check)} Trovato</div><div class="panel">

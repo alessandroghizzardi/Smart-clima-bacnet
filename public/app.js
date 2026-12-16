@@ -2918,10 +2918,12 @@ function cardFv() {
   if (a.stato === 'rifiutata') return `<div class="panel fvh">${testa('')}${avv(FVH_IC.chiave, 'Huawei ha rifiutato la password dell\'utente API. Le letture sono ferme finché non la aggiorni.', ' bad')}
     ${ME?.tipo === 'principale' ? '<button class="vai" data-a="fvSistema">Apri Sistema › Fotovoltaico</button>' : ''}</div>`;
   const dett = `<em>Dettaglio${I(IC.right)}</em>`, link = (h) => `<a class="panel fvh" data-a="tab" data-t="fotovoltaico" role="button" tabindex="0">${h}</a>`;
+  // Tablet in orizzontale: flusso (e avviso) a sinistra, giorno a destra; altrove impilati.
+  const corpo = (sx, giorno) => `<div class="fvb2"><div>${sx}</div>${giorno}</div>`;
   if (a.stato === 'in-attesa' || !a.ts) return link(`${testa(dett)}${avv(FVH_IC.ora, 'Collegato: il primo dato arriva entro qualche minuto.')}${d.punti.length ? fvhGiorno(d) : ''}`);
   if (a.stato === 'irraggiungibile') {
-    return link(`${testa(dett)}<div class="flow">${fvhNodo('--muted', IC.tFv, null, 'FV', true)}<div class="ln"></div>${fvhNodo('--muted', FV_IC.casa, null, 'Casa', true)}<div class="ln"></div>${fvhNodo('--muted', FVH_IC.rete, null, 'Rete', true)}</div>
-      ${avv(FVH_IC.avviso, `FusionSolar non risponde${a.dal ? ' dalle ' + hm(a.dal) : ''}. Riprovo da solo ogni 5 minuti.`)}${fvhGiorno(d)}`);
+    return link(`${testa(dett)}${corpo(`<div class="flow">${fvhNodo('--muted', IC.tFv, null, 'FV', true)}<div class="ln"></div>${fvhNodo('--muted', FV_IC.casa, null, 'Casa', true)}<div class="ln"></div>${fvhNodo('--muted', FVH_IC.rete, null, 'Rete', true)}</div>
+      ${avv(FVH_IC.avviso, `FusionSolar non risponde${a.dal ? ' dalle ' + hm(a.dal) : ''}. Riprovo da solo ogni 5 minuti.`)}`, fvhGiorno(d))}`);
   }
   const vecchio = a.stato === 'vecchio' || a.stato === 'limite', produce = a.fv > 0.005, cede = a.rete > 0.005;
   const fv = produce ? fvhNodo('--fv', IC.tFv, a.fv, 'FV produce') : fvhNodo('--muted', a.notte ? FVH_IC.notte : FVH_IC.nuvola, 0, a.notte ? 'È notte' : 'Non produce', true);
@@ -2931,6 +2933,6 @@ function cardFv() {
   const min = Math.round((Date.now() - a.ts) / 60e3);
   const nota = a.stato === 'limite' ? avv(FVH_IC.ora, 'Huawei chiede di fare meno richieste: riprovo tra qualche minuto, i dati arriveranno in ritardo.')
     : vecchio ? avv(FVH_IC.ora, `Da ${min < 120 ? min + ' minuti' : durata(Date.now() - a.ts)} FusionSolar non manda dati nuovi. Mostro gli ultimi ricevuti.`) : '';
-  return link(`${testa(vecchio ? `<em class="w">${I(FVH_IC.ora)} dato delle ${hm(a.ts)}</em>` : dett)}${vecchio ? `<div class="vecchio">${flusso}</div>` : flusso}${nota}${fvhGiorno(d, vecchio)}`);
+  return link(`${testa(vecchio ? `<em class="w">${I(FVH_IC.ora)} dato delle ${hm(a.ts)}</em>` : dett)}${corpo(`${vecchio ? `<div class="vecchio">${flusso}</div>` : flusso}${nota}`, fvhGiorno(d, vecchio))}`);
 }
 

@@ -772,3 +772,4 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .fvh .avv svg{width:18px;height:18px;flex:none;margin-top:-1px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fvh .avv.bad{margin-top:0;background:color-mix(in srgb,var(--bad) 14%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 45%,transparent)}.fvh .avv.bad svg{stroke:var(--bad)}
 .fvh .vai{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:14px;background:linear-gradient(135deg,var(--warm),var(--warm2));color:#fff;font-weight:600;font-size:13.5px;text-align:center}
+@media (min-width:600px) and (min-height:500px) and (orientation:landscape),(min-width:1024px) and (orientation:landscape){.fvh .fvb2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:center}.fvh .fvb2 .fvd{margin-top:0}.fvh .fvb2 .nd{width:84px;white-space:nowrap}}

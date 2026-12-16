@@ -379,3 +379,35 @@ test('velocità durante il boost: si salva solo con il boost, codici della vento
   assert.equal('boostVentola' in L.valida(b({ boost: 2, ventola: 3, boostVentola: 3 }), note).fasi[0], false);   // uguale alla fase: non cambia nulla
   for (const v of [0, 5, '3', 2.5, 'max']) assert.throws(() => L.valida(b({ boost: 2, boostVentola: v }), note), /velocità durante il boost/);
 });
+
+test('fotovoltaico: decidiFv cambia solo dopo 15 minuti di fila; senza dato resta com\'è; senza collegamento o a 0 kW sempre attiva', () => {
+  const f = { fv: { soglia: 3, sotto: 'spegni' } }, ok = (kw) => ({ collegato: true, ok: true, kw });
+  let s = L.decidiFv(f, ok(4), null, 600);
+  assert.deepEqual([s.attiva, s.cambio, s.dal], [true, 'inizio', 600]);
+  s = L.decidiFv(f, ok(2.9), s, 610); assert.deepEqual([s.attiva, s.contro, s.cambio], [true, 610, null]);
+  s = L.decidiFv(f, ok(2), s, 624); assert.deepEqual([s.attiva, s.contro], [true, 610]);
+  s = L.decidiFv(f, ok(3), s, 625); assert.deepEqual([s.attiva, s.contro], [true, null]);      // torna sopra: il conto riparte
+  s = L.decidiFv(f, ok(1), s, 630); s = L.decidiFv(f, ok(1), s, 645);
+  assert.deepEqual([s.attiva, s.cambio, s.dal, s.contro], [false, 'spenta', 645, null]);
+  s = L.decidiFv(f, { collegato: true, ok: false, kw: 5 }, s, 700);                               // dato vecchio: resta spenta
+  assert.deepEqual([s.attiva, s.dato, s.cambio], [false, false, null]);
+  s = L.decidiFv(f, ok(5), s, 701); s = L.decidiFv(f, ok(5), s, 716);
+  assert.deepEqual([s.attiva, s.cambio], [true, 'ripresa']);
+  assert.equal(L.decidiFv(f, { collegato: true, ok: false }, null, 600).attiva, null);           // nessun dato dall'inizio
+  const senza = L.decidiFv(f, { collegato: false }, null, 600);
+  assert.deepEqual([senza.attiva, senza.senza], [true, true]);
+  assert.equal(L.decidiFv({ fv: { soglia: 0 } }, ok(0), null, 600).attiva, true);
+  assert.equal(L.decidiFv({}, null, null, 600).attiva, true);
+  assert.equal(L.decidiFv(f, ok(2), null, 600).cambio, 'spenta');                                 // sotto già all'inizio: subito
+});
+
+test('fotovoltaico: valida accetta soglia 0–10 a passi di 0,5 e la scelta sotto soglia, su temp, ventilazione e deumidificazione', () => {
+  const note = { 11: 1 }, b = (fase) => ({ nome: 'X', modo: 5, unita: ['11'], fasi: [{ inizio: '07:00', fino: '09:00', ...fase }] });
+  assert.deepEqual(L.valida(b({ tipo: 'temp', target: 20, fv: { soglia: 3.5, sotto: 'precedente', x: 1 } }), note).fasi[0].fv, { soglia: 3.5, sotto: 'precedente' });
+  assert.deepEqual(L.valida(b({ tipo: 'vent', fv: { soglia: 0, sotto: 'spegni' } }), note).fasi[0].fv, { soglia: 0, sotto: 'spegni' });
+  assert.deepEqual(L.valida(b({ tipo: 'deum', fv: { soglia: 10, sotto: 'spegni' } }), note).fasi[0].fv, { soglia: 10, sotto: 'spegni' });
+  assert.equal('fv' in L.valida(b({ tipo: 'temp', target: 20 }), note).fasi[0], false);
+  assert.equal('fv' in L.valida(b({ tipo: 'temp', target: 20, fv: null }), note).fasi[0], false);
+  for (const s of [-0.5, 10.5, 3.2, '3', true, NaN]) assert.throws(() => L.valida(b({ tipo: 'temp', target: 20, fv: { soglia: s, sotto: 'spegni' } }), note), /soglia del fotovoltaico/);
+  assert.throws(() => L.valida(b({ tipo: 'temp', target: 20, fv: { soglia: 3, sotto: 'boh' } }), note), /produzione non basta/);
+});

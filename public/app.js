@@ -232,9 +232,11 @@ function navBar() {
     h = vociPrime().map(k => voce(k)).join('')
       + voce('sistema', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
     // fuori dal nav: il suo backdrop-filter chiuderebbe dentro la barra anche gli elementi fissi
-    $('#mx').innerHTML = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
+    // riscritto solo se cambia: a ogni render l'animazione d'apertura ripartirebbe
+    const mx = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
+    if ($('#mx').dataset.h !== mx) { $('#mx').innerHTML = mx; $('#mx').dataset.h = mx; }
   }
-  if (TABLET.matches || !conAltro()) $('#mx').innerHTML = '';
+  if ((TABLET.matches || !conAltro()) && $('#mx').dataset.h) { $('#mx').innerHTML = ''; $('#mx').dataset.h = ''; }
   $('#nav').innerHTML = h;
 }
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
@@ -771,6 +773,23 @@ const oggiDi = (id) => (RUN.inCorsoOggi || []).find(b => b.scenario_id === id);
 // Unità degli scenari di oggi (tutti, o solo quello con id).
 const idsDiOggi = (id) => [...new Set((RUN.inCorsoOggi || []).filter(b => !id || b.scenario_id === id).flatMap(b => b.unita.map(u => u.id)))];
 
+// Fase collegata al fotovoltaico (b.fv dal server, tavole A-Stati-fv): perché l'impianto è spento o la fase non vale, o quando cambia.
+function fvAvviso(x) {
+  if (!x) return '';
+  const kw = (v) => fmt(v, 1), so = kw(x.soglia), prod = `Produzione ${kw(x.kw)} kW`, min = (m) => (m < 2 ? '1 minuto' : `${m} minuti`);
+  const avv = (txt, cl = '', ic = IC_SOLE) => `<div class="avv${cl}">${I(ic)}<div>${txt}</div></div>`;
+  const giu = x.sotto === 'spegni' ? 'spengo l’impianto' : x.precedente ? `torna la fase «${esc(x.precedente)}»` : 'lascio le unità come sono';
+  if (x.senza) return avv(`Fotovoltaico non collegato: la fase va come con soglia 0 kW.`, ' warn', IC.warn);
+  if (!x.dato) return avv(`Il dato del fotovoltaico non arriva${x.datoDal ? ` dalle ${hm(x.datoDal)}` : ''}: lascio l’impianto com’è.`, ' warn', IC.warn);
+  if (x.attiva && x.alle) return avv(`${prod}, sotto la soglia da ${min(x.da)}. Se resta sotto, alle ${x.alle} ${giu}.`);
+  if (x.attiva === false) {
+    const poi = x.alle ? ` Sopra soglia da ${min(x.da)}: se resta sopra, alle ${x.alle} ${x.sotto === 'spegni' ? 'riparte' : 'parte questa fase'}.` : ` ${x.sotto === 'spegni' ? 'Riparte' : 'Questa fase parte'} quando la produzione resta sopra soglia per ${FVS.conferma} minuti.`;
+    if (x.sotto === 'spegni') return avv(`${prod}, sotto i ${so} kW: impianto spento dalle ${x.dalle}.${poi}`, ' bad');
+    return avv(`${prod}, sotto i ${so} kW: ${x.precedente ? `resta la fase «${esc(x.precedente)}»` : 'unità lasciate come sono'} dalle ${x.dalle}.${poi}`);
+  }
+  return '';
+}
+
 // Scheda di uno scenario di oggi, la stessa in Home, in Programma e nel dettaglio (tavola B-StatoScen): in corso con barra
 // e avanzamento, altrimenti compatta. tap = false nel dettaglio dello scenario: non si tocca, ci siamo già.
 function schedaOggi(b, tap = true) {
@@ -781,11 +800,11 @@ function schedaOggi(b, tap = true) {
   const chip = [et, `${b.nUnita} unità`, b.inAttesa ? `${b.inAttesa} in attesa` : ''].filter(Boolean).join(' · ');
   const poi = b.poi ? `Poi: ${esc(b.poi.nome)}${b.poi.tipo === 'temp' && b.poi.target != null ? ' ' + fmt(b.poi.target) + '°' : ''}` : 'Poi: fine scenario';
   if (run) {
-    const pl = [`<span class="p1">${et}</span>`, `<span>${b.nUnita} unità</span>`, b.inAttesa ? `<span>${b.inAttesa} in attesa</span>` : '', b.inMantenimento ? `<span>${b.inMantenimento} in mantenimento</span>` : '',
+    const pl = [`<span class="p1">${et}</span>`, b.fv ? `<span>${I(IC_SOLE)}soglia ${fmt(b.fv.soglia, 1)} kW</span>` : '', `<span>${b.nUnita} unità</span>`, b.inAttesa ? `<span>${b.inAttesa} in attesa</span>` : '', b.inMantenimento ? `<span>${b.inMantenimento} in mantenimento</span>` : '',
       b.aMano ? `<span>${b.aMano === 1 ? '1 spenta' : b.aMano + ' spente'} a mano</span>` : ''].join('');
     return `<div class="scr" style="--ph:var(--c${b.modo})"${att}><div class="rh"><span class="rk">${I(IC[b.modo])}${MODI_LUNGO[b.modo]}</span><span class="rs"><i></i>In corso</span></div>
       <div class="rm"><span class="g"><b>${esc(b.nome)}</b><span class="s">${zona} · Fase ${b.fase + 1} di ${b.nFasi} · ${esc(String(b.nomeFase || '').toLowerCase())}</span></span>${tap ? `<span class="go">${I(IC.chev)}</span>` : ''}</div>
-      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi}</b></div></div>`;
+      <div class="rpl">${pl}</div><div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="rf"><span>Fino alle ${b.finoAlle}</span><b>${poi}</b></div>${fvAvviso(b.fv)}</div>`;
   }
   const tra = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number), t = new Date(); t.setHours(h, m, 0, 0); return t > Date.now() ? 'Tra ' + durataMin(Math.round((t - Date.now()) / 60000)) : ''; };
   const ft = ferma ? (b.inCalendario ? 'Da domani riparte come da calendario' : '') : b.stato === 'attesa' && b.parteAlle ? tra(b.parteAlle) : '';
@@ -864,7 +883,7 @@ function vScd() {
   const ban = run ? `<div class="ban" style="--c:${c};margin-top:6px"><div class="bt"><span>${I(IC.cal)} Fase in corso</span><span class="live"><i></i>Dalle ${b.dalle}</span></div>
       <div class="bn"><div><b>${b.fase + 1} · ${esc(b.nomeFase)}</b><span>${etichettaFase(sc.modo, f)} · fino alle ${b.finoAlle}</span></div></div>
       ${b.inAttesa && b.prossimoGruppo != null ? `<div class="nx">${I(IC.orologio)}Prossimo gruppo entro <b>${durataMin(b.prossimoGruppo)}</b></div>` : ''}
-      <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div></div>`
+      <div class="bar"><i style="width:${Math.round((b.progresso || 0) * 100)}%"></i></div><div class="bl"><span>Ora <b>${hm(Date.now())}</b></span><span>Fine <b>${b.finoAlle}</b></span></div>${fvAvviso(b.fv)}</div>`
     : b ? schedaOggi(b, false) : '';
   const cal = sc.giorni.length ? `Nel calendario: ${giorniTxt(sc)}. In quei giorni vale da mezzanotte a mezzanotte, con la prima fase alle ${sc.fasi[0].inizio}.` : 'Non è in calendario, quindi non gira mai.';
   const fermo = b ? '' : `<div class="nonav"><span class="pl"><i></i>${int ? `Interrotto oggi alle ${int.ora}` : 'Oggi non è in corso'}</span><p>${int ? 'Da domani riparte come da calendario. ' : ''}${cal} Per cambiare i giorni tocca le sue caselle nel calendario, in Programma.</p></div>`;
@@ -1156,6 +1175,23 @@ const icBoost = (modo) => modo === 1 ? `<g transform="matrix(1 0 0 -1 0 24)">${I
 const ventolaFase = (p) => p.ventola ?? 4;
 const boostVentola = (p) => `<div class="bo-fan"><b>Velocità durante il boost</b><small>Solo mentre il boost è attivo. Quando la stanza arriva al target, l’unità torna alla velocità che aveva prima.</small>
   <div class="bo-fs">${Object.entries(VENT).map(([k, l]) => `<button class="${String(p.boostVentola ?? ventolaFase(p)) === k ? 'on' : ''}" data-a="phbfan" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+// «Collega a fotovoltaico» (fase.fv = {soglia, sotto}, tavole W3FFv): la fase vale solo se il fotovoltaico produce almeno la
+// soglia. Si vede col fotovoltaico collegato, o se la fase lo ha già (per poterlo togliere). Regole in logic.decidiFv.
+const FVS = { max: 10, passo: 0.5, conferma: 15 };
+const IC_SOLE = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>';
+function fvRiga(p, c) {
+  if (!integr().fotovoltaico && !p.fv) return '';
+  const f = p.fv, s = f?.soglia ?? 0, kw = (v) => fmt(v, 1);
+  const testa = `<div class="bo-top"><div class="bo-ic${f ? ' fv' : ''}">${I(IC_SOLE)}</div><b>Collega a fotovoltaico</b><button class="sw ${f ? 'on' : ''}" data-a="phfv" aria-label="Collega a fotovoltaico"></button></div>`;
+  if (!f) return `<div class="panel">${testa}<div class="bo-d">Tieni attiva questa fase solo finché il fotovoltaico produce abbastanza.</div></div>`;
+  const giu = f.sotto === 'precedente' ? 'torna la fase precedente, quando risale riprende questa' : 'l’impianto si spegne, quando torna sopra la fase riparte';
+  return `<div class="panel" style="--c:${c}">${testa}<div class="fv-q">Attiva questa fase solo se la produzione è almeno di</div>
+    <div class="bst"><button data-a="phfvkw" data-d="-0.5"${s <= 0 ? ' class="dis" disabled' : ''} aria-label="Mezzo kW in meno">${I(IC.minus)}</button><div><b>${kw(s)}</b> <small>kW</small></div><button data-a="phfvkw" data-d="0.5"${s >= FVS.max ? ' class="dis" disabled' : ''} aria-label="Mezzo kW in più">${I(IC.plus)}</button></div>
+    ${s ? `<div class="fv-l">Se la produzione non basta</div><div class="seg fv-ch"><div class="${f.sotto === 'spegni' ? 'on' : ''}" data-a="phfvsotto" data-v="spegni" role="button">Spegni impianto</div><div class="${f.sotto === 'precedente' ? 'on' : ''}" data-a="phfvsotto" data-v="precedente" role="button">Mantieni fase precedente</div></div>
+    <div class="bo-d">La produzione è controllata anche durante la fase: se scende sotto la soglia ${giu}. Cambia solo dopo ${FVS.conferma} minuti di fila sopra o sotto.</div>`
+    : '<div class="bo-d">A 0 kW la fase si attiva comunque, qualunque sia la produzione.</div>'}
+    ${!integr().fotovoltaico ? '<div class="note" style="margin:10px 0 0">Il fotovoltaico non è collegato: finché non lo colleghi la fase va come con 0 kW.</div>' : ''}</div>`;
+}
 function boostRiga(p, modo, c) {               // icona, stepper 0–BOOST_MAX e scala dal target al boost massimo
   const b = p.boost || 0, su = modo !== 1, v = (k) => p.target + (su ? k : -k), [lo, hi] = LIM();
   const scala = Array.from({ length: BOOST_MAX + 1 }, (_, k) => `<div class="${k === 0 ? 'bt0' : k <= b ? `on${k === b ? ' lm' : ''}` : ''}"><i></i><span>${fmt(v(k))}°</span></div>`).join('');
@@ -1291,6 +1327,7 @@ function vFase() {
   <div class="panel"><div class="t"><b>${p.tipo === 'vent' ? 'Solo ventilazione' : 'Deumidificazione'}</b></div><div class="cap" style="margin:0">Per tutta la fase le unità restano accese in modalità ${nt} Non serve nessuna temperatura.</div></div>
   <div class="dtr"><label class="fld"><small>Dalle</small>${i === 0 ? `<input type="time" data-m="ph.inizio" value="${p.inizio}">` : `<b style="font-size:18px">${wzInizio(w, i)}</b>`}</label><label class="fld"><small>Fino alle</small><input type="time" data-m="ph.fino" value="${p.fino}"></label></div>
   ${notaNotte(w, p, i)}
+  ${fvRiga(p, c) ? `<div class="lb">Opzionale</div>${fvRiga(p, c)}` : ''}
   ${nTemp > 1 && !nuova ? `<button class="cta bad" data-a="phdel">Elimina fase</button>` : ''}<div style="height:90px"></div>
   <div class="foot"><button class="cta" style="--c:${c}" data-a="phsalva">Salva fase</button></div>`;
   const testa = wh(`Fase ${i + 1} · ${nuova ? 'nuova' : 'modifica'}`, `${MODI_LUNGO[w.modo]} · per ogni unità`, '<button class="an" data-a="back">Annulla</button>');
@@ -1301,7 +1338,7 @@ function vFase() {
   ${notaNotte(w, p, i)}`;
   const come = `<div class="lb">Ventilatore</div>${seg(Object.entries(VENT), p.ventola ?? 4, 'phvent')}
   <div class="lb">Oscillazione</div>${oscSeg(!!p.oscillazione, 'phosc')}
-  <div class="lb">Opzionale</div>${risc ? `<div class="row" style="--c:${c}"><div><b>Evita sbrinamento</b><span>Se all’inizio della fase la stanza è fredda, l’unità sale a gradini fino al target invece di partire al massimo. Il compressore spinge meno e l’unità esterna fa meno sbrinamenti.</span></div><button class="sw ${p.gradini ? 'on' : ''}" data-a="phgrad" aria-label="Evita sbrinamento"></button></div>
+  <div class="lb">Opzionale</div>${fvRiga(p, c)}${risc ? `<div class="row" style="--c:${c}"><div><b>Evita sbrinamento</b><span>Se all’inizio della fase la stanza è fredda, l’unità sale a gradini fino al target invece di partire al massimo. Il compressore spinge meno e l’unità esterna fa meno sbrinamenti.</span></div><button class="sw ${p.gradini ? 'on' : ''}" data-a="phgrad" aria-label="Evita sbrinamento"></button></div>
   ${p.gradini ? gradPannello(p.target, c) : ''}` : ''}${boostRiga(p, w.modo, c)}<div class="panel pd" style="--c:${c}"><div class="pd-t"><div><b>Partenza differita</b><span>Le unità non partono tutte insieme ma a gruppi, dalla stanza più ${risc ? 'fredda' : 'calda'}. Il gruppo dopo parte allo scadere del tempo, o prima se le stanze del gruppo precedente sono già ${risc ? 'salite' : 'scese'} di 1°. Le unità già accese passano subito alla fase.</span></div><button class="sw ${p.differita ? 'on' : ''}" data-a="phdiff" aria-label="Partenza differita"></button></div>${p.differita ? diffPannello(p.differita, c) : ''}</div>
   <div class="row" style="--c:${c}"><div><b>Mantieni temperatura</b><span>${p.mant ? 'Ogni unità segue la sua stanza: quando la stanza arriva al target, quell\'unità passa al mantenimento; le altre restano sul programma.' : 'Quando la stanza raggiunge il target, tieni un setpoint di mantenimento per risparmiare.'}</span></div><button class="sw ${p.mant ? 'on' : ''}" data-a="phmant"></button></div>
   ${p.mant ? mantPannello(p, risc, c) : ''}
@@ -1312,8 +1349,9 @@ function vFase() {
 function wzBody() {
   const w = S.wz, f = w.fasi.map((p, i) => {
     if (p.tipo === 'off') return { tipo: 'off' };
-    if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino }; if (i === 0) v.inizio = p.inizio; return v; }
-    const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}) };
+    const fv = p.fv ? { fv: { soglia: p.fv.soglia, sotto: p.fv.sotto } } : {};
+    if (NO_T[p.tipo]) { const v = { tipo: p.tipo, nome: p.nome || `Fase ${i + 1}`, fino: p.fino, ...fv }; if (i === 0) v.inizio = p.inizio; return v; }
+    const o = { tipo: 'temp', nome: p.nome || `Fase ${i + 1}`, fino: p.fino, target: p.target, oscillazione: !!p.oscillazione, ...(p.ventola ? { ventola: p.ventola } : {}), ...fv };
     if (i === 0) o.inizio = p.inizio; if (p.gradini && w.modo === 5) o.gradini = true; if (p.differita) o.differita = { ...p.differita }; if (p.boost) { o.boost = p.boost; if (p.boostVentola && p.boostVentola !== ventolaFase(p)) o.boostVentola = p.boostVentola; } if (p.mant) o.mant = { ...p.mant }; return o;
   });
   return { nome: w.nome.trim() || 'Scenario', modo: w.modo, unita: w.unita, fasi: f };
@@ -1620,7 +1658,12 @@ const ACT = {
   },
   tab(d) { if (!TABS.includes(d.t)) return;   // Allarme: pagina in arrivo con v3.2
     TAB = d.t; SUB = null; SHEET = null; SW_APERTA = null; MENU_ALTRO = false; caricaTab(); render(); inCima(); },
-  menualtro() { MENU_ALTRO = !MENU_ALTRO; navBar(); },
+  menualtro() {                                  // chiusura animata (vedi #mx.via nello stile), salvo movimento ridotto
+    const mx = $('#mx');
+    if (!MENU_ALTRO || matchMedia('(prefers-reduced-motion: reduce)').matches) { MENU_ALTRO = !MENU_ALTRO; mx.classList.remove('via'); return navBar(); }
+    if (mx.classList.contains('via')) return;
+    mx.classList.add('via'); setTimeout(() => { mx.classList.remove('via'); MENU_ALTRO = false; navBar(); }, 160);
+  },
   fvSistema() { ACT.tab({ t: 'sistema' }); ACT.altroVai({ k: 'fvi' }); },
   back() { const su = ALTRO_SU[SUB?.k]; SUB = SUB?.k === 'ph' ? { k: 'wiz' } : SUB && 'da' in SUB ? SUB.da : su ? { k: su } : null; if (TAB === 'sistema') caricaAltro(); render(); aPosto(); },
   // ---- Sistema
@@ -1866,6 +1909,9 @@ const ACT = {
   phtipo(d) { const p = S.ph; p.tipo = d.v; if (d.v !== 'off') { p.nome = p.nome || `Fase ${SUB.i + 1}`; if (p.target == null) p.target = S.wz.modo === 5 ? 20 : 24; if (!p.fino) p.fino = hhmm(minuti(wzInizio(S.wz, SUB.i)) + 240); } render(); }, phosc(d) { S.ph.oscillazione = d.v === 'true'; render(); }, phvent(d) { S.ph.ventola = Number(d.v); render(); },
   phtarget(d) { S.ph.target = clamp(S.ph.target + Number(d.d), LIMSC()); render(); },
   phgrad() { S.ph.gradini = !S.ph.gradini; render(); },
+  phfv() { const p = S.ph; if (p.fv) delete p.fv; else p.fv = { soglia: 3, sotto: 'spegni' }; render(); },
+  phfvkw(d) { const f = S.ph.fv; f.soglia = Math.min(FVS.max, Math.max(0, Math.round((f.soglia + Number(d.d)) / FVS.passo) * FVS.passo)); render(); },
+  phfvsotto(d) { S.ph.fv.sotto = d.v; render(); },
   phboost(d) { const p = S.ph, b = Math.min(BOOST_MAX, Math.max(0, (p.boost || 0) + Number(d.d))); if (b) p.boost = b; else { delete p.boost; delete p.boostVentola; } render(); },
   phbfan(d) { const p = S.ph, v = Number(d.v); if (v !== ventolaFase(p)) p.boostVentola = v; else delete p.boostVentola; render(); },
   phdiff() { const p = S.ph; if (p.differita) delete p.differita; else p.differita = { minuti: DIFF.minuti, unita: Math.min(DIFF.unita, CFG.unita.length) }; render(); },
@@ -2720,13 +2766,14 @@ async function caricaFv(tutto) {
   if (!integr().fotovoltaico) return;
   if (!FV.data) FV.data = fvDef(FV.vista);
   const n = ++FVN, k = FV.vista + ':' + FV.data;
-  if (FV.d?.k !== k) { FV.carica = true; rerender(); }
+  // durante il caricamento la pagina tiene l'altezza di prima: accorciandosi, tornerebbe in cima
+  if (FV.d?.k !== k) { document.body.style.minHeight = document.documentElement.scrollHeight + 'px'; FV.carica = true; rerender(); }
   try {
     const [r, d] = await Promise.all([tutto || !FV.rie ? api('/api/energia?vista=riepilogo') : FV.rie, api(`/api/energia?vista=${FV.vista}&data=${FV.data}`)]);
     if (n !== FVN) return;
     FV.rie = r; FV.d = { ...d, k }; FV.err = null;
   } catch (e) { if (n !== FVN) return; FV.err = e.message; }
-  FV.carica = false; rerender();
+  FV.carica = false; rerender(); document.body.style.minHeight = '';
 }
 // kWh con due decimali; da 1000 in su in MWh. Restituisce [numero, unità].
 const fvE = (x) => x == null ? ['–', 'kWh'] : x >= 1000 ? [fmt(x / 1000, 2), 'MWh'] : [fmt(x, 2), 'kWh'];
@@ -2764,8 +2811,10 @@ function fvCurvetta(punti, g) {
   pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > 15 * 60e3) tratti.push([]); tratti.at(-1).push(p); });
   const top = Math.max(0.1, ...pts.map(p => Math.max(p[1], fvFlussi(p[1], p[2]).casa))), y = (v) => (33 - v / top * 31).toFixed(1);
   const linea = (tr, f) => 'M' + tr.map(p => x(p[0]) + ',' + y(f(p))).join(' L');
+  // il consumo a 5 minuti è tutto picchi (compressori che partono e si fermano): nella curvetta va la media di mezz'ora
+  const liscia = (tr) => tr.map((p, i) => { const v = tr.slice(Math.max(0, i - 3), i + 3).map(q => fvFlussi(q[1], q[2]).casa); return [p[0], v.reduce((a, b) => a + b, 0) / v.length]; });
   const area = (f) => tratti.map(tr => linea(tr, f) + ` L${x(tr.at(-1)[0])},33 L${x(tr[0][0])},33 Z`).join(' ');
-  return `<svg class="ek" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${area(p => p[1])}" fill="var(--ex)"/><path d="${area(p => fvFlussi(p[1], p[2]).daFv)}" fill="var(--fv)"/><path d="${tratti.map(tr => linea(tr, p => fvFlussi(p[1], p[2]).casa)).join(' ')}" fill="none" stroke="var(--use)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  return `<svg class="ek" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${area(p => p[1])}" fill="var(--ex)" stroke="none"/><path d="${area(p => fvFlussi(p[1], p[2]).daFv)}" fill="var(--fv)" stroke="none"/><path d="${tratti.map(tr => linea(liscia(tr), p => p[1])).join(' ')}" fill="none" stroke="var(--use)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
 // Barrette del mese: altezza = prodotto del giorno, in chiaro la parte immessa; giorno senza totali = trattino grigio.
 function fvBarrette(m) {

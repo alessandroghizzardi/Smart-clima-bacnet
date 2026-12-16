@@ -102,6 +102,20 @@ Regole (funzioni `codaDifferita` e `avanzaDifferita` in `src/engine/logic.js`):
 
 Registro: una riga quando si crea la coda e una per ogni gruppo che parte (`parte il gruppo 2 di 3 (…) · stanze del gruppo 1 salite di 1°`, oppure `· passati 30 minuti`). Nel dettaglio dello scenario il banner della fase mostra «Prossimo gruppo entro 18 min» e le unità in attesa il chip «In attesa · gruppo 2»; in Stato il banner dello scenario ha il chip «N in attesa»; le fasi con l'opzione hanno il chip «Partenza differita · 3 ogni 30 min».
 
+## Collega a fotovoltaico (opzionale, per fase: temperatura, Vent. e Deum.)
+Scheda «Collega a fotovoltaico» in «Opzionale» dell'editor della fase, la prima, spenta di default (tavole W3FFv). Si vede col fotovoltaico collegato, o se la fase lo ha già, per poterlo togliere. Nelle fasi è il campo `fv: { soglia, sotto }` (JSON delle fasi, nessuna migrazione): `soglia` in kW da 0 a 10 a passi di 0,5, `sotto` è `'spegni'` o `'precedente'`. Le fasi senza `fv` vanno come prima. «Spegni impianto» non lo ha: il server lo scarta.
+
+- **Regola** (`logic.decidiFv`, pura): la fase vale solo se il fotovoltaico produce almeno `soglia` kW. Si controlla all'inizio e durante la fase. Al primo dato della fase vale quello che si legge. Poi lo stato cambia solo dopo **15 minuti di fila** dall'altra parte della soglia (`FV.conferma`). Se torna indietro prima, il conto riparte.
+- **Soglia 0**: la fase vale sempre. Lo stesso **senza collegamento** (fotovoltaico spento in Configurazione o credenziali mancanti), più un avviso.
+- **Dato che non arriva** (più vecchio di 15 minuti, Huawei irraggiungibile, limite di chiamate): l'impianto resta com'è e lo stato non cambia. Se manca dall'inizio della fase, nessun comando finché arriva.
+- **Sotto soglia, «Spegni impianto»**: spegne le unità dello scenario una volta, ritentando quelle in errore. Un'unità accesa a mano dopo resta com'è fino al **cambio di fase** (`fv.mano`).
+- **Sotto soglia, «Mantieni fase precedente»**: esegue le impostazioni della fase prima, senza la sua partenza differita. Se la fase prima è «Spegni impianto», spegne. Se è la prima fase della giornata, non manda comandi: resta quello che l'impianto sta già facendo.
+- **Ripresa** dopo uno spegnimento: le unità ripartono **a gruppi**, con la partenza differita della fase se c'è, altrimenti 3 unità ogni 10 minuti (`FV.ripresa`). Le unità «a mano» restano fuori.
+- **Stato** nella run (`r.fv`: attiva, contro, dal, dato, kw, spento, mano, ripresa), salvata nel kv `run:<id>`. Il conto dei 15 minuti sopravvive al riavvio. Si azzera al cambio di fase.
+- **Lettura**: `energia.perProgramma()` legge l'ultimo dato salvato dal giro del fotovoltaico. Nessuna chiamata in più al cloud.
+- **App**: `banner.fv` (soglia, sotto, attiva, kw, dato, senza, datoDal, da, alle, dalle, precedente). La scheda dello scenario (Home e Programma) e «Fase in corso» del dettaglio mostrano il chip «soglia X kW» e l'avviso delle tavole A-Stati-fv: in attesa di conferma, spento, fase precedente, dato che non arriva.
+- **Registro e notifiche**: ogni cambio (sotto o sopra soglia, dato perso o tornato) finisce nel registro. Spegnimento e ripresa mandano anche una notifica «fotovoltaico».
+
 ## Notifiche
 Dal ciclo di controllo, a tutti i telefoni iscritti (regole in `src/engine/avvisi.js`, invio in `runner.js`); toccandole si apre lo scenario.
 - **Cambio fase** (anche con «Salta alla fase»): «Inverno · fase 2 di 3» / «Notte · ventilazione fino alle 06:30».

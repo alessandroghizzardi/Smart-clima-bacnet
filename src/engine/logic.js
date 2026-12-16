@@ -101,6 +101,29 @@ const DIFFERITA = { minuti: 30, unita: 3, salita: 1, min: 5, max: 60, passo: 5 }
 const tempDi = (stato, u) => { const t = stato?.[u]?.temp; return t === null || t === undefined || !Number.isFinite(Number(t)) ? null : Number(t); };
 const basi = (ids, stato) => Object.fromEntries(ids.map(u => [u, tempDi(stato, u)]));
 
+// «Collega a fotovoltaico» (fase.fv = {soglia: kW, sotto: 'spegni'|'precedente'}): la fase vale solo se il fotovoltaico produce
+// almeno `soglia` kW. Soglia 0 = sempre attiva. Lo stato cambia solo dopo `conferma` minuti di fila dall'altra parte della soglia,
+// con il dato valido; al primo dato della fase vale quello che si legge. Senza dato (vecchio, Huawei giù) lo stato resta com'è
+// e il conto riparte; senza collegamento la fase va come con soglia 0. Alla ripresa le unità ripartono a gruppi (`ripresa`,
+// se la fase non ha già la sua partenza differita).
+const FV = { max: 10, passo: 0.5, conferma: 15, ripresa: { minuti: 10, unita: 3 } };
+// lettura = {collegato, ok, kw}; prev = stato salvato nel run (r.fv) o null; ora = minuto assoluto (clock.minutoDi).
+// Ritorna {attiva: true|false|null (null = nessun dato dall'inizio della fase), contro: minuto da cui la produzione sta
+// dall'altra parte o null, dal: minuto dell'ultimo cambio, dato: false se il dato non arriva, senza: true se non collegato,
+// cambio: 'inizio'|'spenta'|'ripresa'|null}.
+function decidiFv(fase, lettura, prev, ora) {
+  const f = fase?.fv, base = { attiva: prev?.attiva ?? null, contro: null, dal: prev?.dal ?? null, dato: true, senza: false, cambio: null };
+  if (!f || !f.soglia) return { ...base, attiva: true };
+  if (!lettura?.collegato) return { ...base, attiva: true, senza: true };
+  if (!lettura.ok || !Number.isFinite(lettura.kw)) return { ...base, dato: false };
+  const sopra = lettura.kw >= f.soglia;
+  if (base.attiva === null) return { ...base, attiva: sopra, dal: ora, cambio: sopra ? 'inizio' : 'spenta' };
+  if (sopra === base.attiva) return base;
+  const contro = prev.contro ?? ora;
+  if (ora - contro >= FV.conferma) return { ...base, attiva: sopra, dal: ora, cambio: sopra ? 'ripresa' : 'spenta' };
+  return { ...base, contro };
+}
+
 // Coda al primo ciclo della fase: {gruppi: [[id,…],…], corrente, dal, base: {id: temp alla partenza del gruppo}},
 // oppure null se non serve (opzione spenta o tutte le unità spente stanno in un gruppo). `ora`: minuto assoluto (clock.minutoDi).
 // In coda vanno le unità spente o non lette; prima quelle con lettura, dalla più lontana dal target; a parità l'ordine di `unita`.
@@ -229,6 +252,16 @@ function comandi(unitaId, letto, voluto) {
 
 // Validazione di uno scenario ricevuto dall'API. Ritorna lo scenario normalizzato o lancia Error.
 // `limiti`: {min,max} dei setpoint, oppure una funzione (unità dello scenario) → {min,max}.
+// «Collega a fotovoltaico»: soglia 0–10 kW a passi di 0,5 (0 = sempre attiva, si salva lo stesso) e cosa fare sotto soglia.
+// Assente o null = fase non collegata. Le fasi «Spegni impianto» non lo hanno (si scarta).
+function validaFv(fv, i) {
+  if (fv === undefined || fv === null || fv === false) return null;
+  const s = Number(fv.soglia);
+  if (typeof fv.soglia !== 'number' || !Number.isFinite(s) || s < 0 || s > FV.max || Math.round(s / FV.passo) * FV.passo !== s)
+    throw nonValido(`Fase ${i + 1}: la soglia del fotovoltaico va da 0 a ${FV.max} kW, a passi di 0,5`);
+  if (!['spegni', 'precedente'].includes(fv.sotto)) throw nonValido(`Fase ${i + 1}: scegli cosa fare quando la produzione non basta`);
+  return { soglia: s, sotto: fv.sotto };
+}
 function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   const nome = String(b.nome || '').trim(); if (!nome) throw nonValido('Dai un nome allo scenario');
   const modo = Number(b.modo); if (![1, 2, 3, 5].includes(modo)) throw nonValido('Scegli la modalità dello scenario: riscaldamento, raffrescamento, ventilazione o deumidificazione');
@@ -247,6 +280,7 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
     if (fisso || f.tipo === 'vent' || f.tipo === 'deum') {      // ventilazione / deumidificazione: nessuna temperatura
       const v = { tipo: f.tipo === 'vent' || f.tipo === 'deum' ? f.tipo : fisso, nome: String(f.nome || `Fase ${i + 1}`), fino: ora(f.fino, `fase ${i + 1}`) };
       if (i === 0) v.inizio = ora(f.inizio, 'inizio');
+      const fv = validaFv(f.fv, i); if (fv) v.fv = fv;
       return v;
     }
     const o = { tipo: 'temp', nome: String(f.nome || `Fase ${i + 1}`), fino: ora(f.fino, `fase ${i + 1}`), target: num(f.target, `fase ${i + 1}`) };
@@ -283,6 +317,7 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
       if (!spegni && oltre(m.temp, m.ritorno)) throw nonValido('La temperatura di mantenimento non può essere ' + (risc ? 'sopra' : 'sotto') + ' il ritorno');
       o.mant = m;
     }
+    const fv = validaFv(f.fv, i); if (fv) o.fv = fv;
     return o;
   });
   const v = { nome, modo, gruppo: b.gruppo ? String(b.gruppo) : null, unita, fasi };
@@ -290,4 +325,4 @@ function valida(b, unitaNote, limiti = { min: 16, max: 26 }) {
   return v;
 }
 
-module.exports = { mantenimento, GRADINI, BOOST, ventolaBoost, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };
+module.exports = { FV, decidiFv, mantenimento, GRADINI, BOOST, ventolaBoost, DIFFERITA, codaDifferita, avanzaDifferita, inAttesa, gruppoInAttesa, ultimoGruppo, MODO_FASE, TIPO_MODO, RISC, SOGLIA, limitiDi, minuti, hhmm, arrotonda, limita, confini, faseCiclica, minutoInFase, durata, unitaComuni, decidiUnita, comandi, valida, raggiunto };

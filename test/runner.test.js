@@ -433,6 +433,84 @@ test('fase «Spegni impianto»: spegne una volta all\'ingresso, poi lascia le un
   assert.equal(runner.run(id).fase, 1);
 });
 
+// Fotovoltaico finto per le fasi collegate: FV.kw in kW, FV.ok = dato valido, FV.collegato.
+const FV = { collegato: true, ok: true, kw: 5 };
+runner._leggiFv(() => ({ ...FV, ts: Date.now() }));
+const fv = (kw, ok = true, collegato = true) => Object.assign(FV, { kw, ok, collegato });
+const tickAlle = async (...ore) => { for (const h of ore) { a(LUN, h); await runner.tick(); } };
+
+test('fotovoltaico «Spegni impianto»: spegne dopo 15 minuti sotto soglia, accesa a mano resta, riparte a gruppi dopo 15 minuti sopra', async () => {
+  fv(5);
+  const cinque = ['11', '12', '13', '14', '15'];
+  const id = crea('F', cinque, [temp('11:00', '14:00', 21, { fv: { soglia: 3, sotto: 'spegni' } })], [1]);
+  await tickAlle('11:00');
+  assert.ok(cinque.every(u => plant._stato()[u].acceso && plant._stato()[u].setpoint === 21));
+  fv(2.5); await tickAlle('11:10', '11:24');
+  assert.ok(plant._stato()['11'].acceso);                                         // 14 minuti: ancora accesa
+  let b = runner.situazione().inCorsoOggi[0].fv;
+  assert.deepEqual([b.soglia, b.attiva, b.kw, b.alle, b.da], [3, true, 2.5, '11:25', 14]);
+  svuota(); await tickAlle('11:25');
+  assert.ok(cinque.every(u => !plant._stato()[u].acceso));
+  b = runner.situazione().inCorsoOggi[0].fv;
+  assert.deepEqual([b.attiva, b.dalle], [false, '11:25']);
+  assert.ok(notifiche.some(n => /fotovoltaico/.test(n[0]) && /impianto spento/.test(n[1])));
+  await plant.accendi('12', true); svuota();
+  await tickAlle('11:30', '11:40');
+  assert.deepEqual(inviati, []);                                                   // spenta una volta; la 12 accesa a mano resta
+  assert.deepEqual(runner.run(id).fv.mano, ['12']);
+  fv(4); await tickAlle('11:50', '12:04');
+  assert.ok(!plant._stato()['11'].acceso);
+  await tickAlle('12:05');                                                         // 15 minuti sopra: riparte a gruppi di 3
+  const accese = () => cinque.filter(u => u !== '12' && plant._stato()[u].acceso).length;
+  assert.equal(accese(), 3);
+  assert.equal(runner.situazione().inCorsoOggi[0].inAttesa, 1);
+  assert.ok(!inviati.some(c => c[1] === '12'));                                    // a mano fino al cambio di fase
+  await tickAlle('12:15');
+  assert.equal(accese(), 4);
+});
+
+test('fotovoltaico «Mantieni fase precedente»: sotto soglia resta la fase prima, sopra parte questa; la prima fase non comanda', async () => {
+  fv(1);
+  const id = crea('P', ['11'], [temp('07:00', '11:00', 19, { nome: 'Mattina' }), temp(null, '14:00', 22, { nome: 'Sole', fv: { soglia: 3, sotto: 'precedente' } })], [1]);
+  await tickAlle('10:00', '11:00', '11:10');
+  assert.equal(plant._stato()['11'].setpoint, 19);
+  const b = runner.situazione().inCorsoOggi[0];
+  assert.deepEqual([b.nomeFase, b.fv.attiva, b.fv.precedente, b.fv.sotto], ['Sole', false, 'Mattina', 'precedente']);
+  fv(3.5); await tickAlle('11:20', '11:35');
+  assert.equal(plant._stato()['11'].setpoint, 22);
+  assert.equal(runner.run(id).fv.attiva, true);
+  // prima fase con «precedente» e produzione bassa: nessun comando
+  db.exec("DELETE FROM calendario; DELETE FROM scenari; DELETE FROM kv WHERE k LIKE 'run:%'");
+  await plant.accendi('11', false); svuota(); fv(1);
+  crea('Q', ['11'], [temp('11:00', '14:00', 22, { fv: { soglia: 3, sotto: 'precedente' } })], [1]);
+  await tickAlle('11:00', '11:30');
+  assert.deepEqual(inviati, []);
+});
+
+test('fotovoltaico: senza dato lascia l\'impianto com\'è e lo dice; non collegato va come a 0 kW; il conto dei 15 minuti resta nel run', async () => {
+  fv(null, false);
+  const id = crea('N', ['11'], [temp('11:00', '14:00', 21, { fv: { soglia: 3, sotto: 'spegni' } })], [1]);
+  await tickAlle('11:00');
+  assert.deepEqual(inviati, []);
+  let b = runner.situazione().inCorsoOggi[0].fv;
+  assert.deepEqual([b.attiva, b.dato], [null, false]);
+  fv(5); await tickAlle('11:05');
+  assert.ok(plant._stato()['11'].acceso);
+  fv(1); await tickAlle('11:10');
+  assert.equal(runner.run(id).fv.contro, clock.minutoDi(clock.adesso()));       // salvato nel run (kv): vale anche dopo un riavvio
+  fv(1, false); svuota(); await tickAlle('11:30');
+  assert.deepEqual(inviati, []);                                                   // dato vecchio: niente cambi
+  b = runner.situazione().inCorsoOggi[0].fv;
+  assert.deepEqual([b.attiva, b.dato], [true, false]);
+  db.exec("DELETE FROM calendario; DELETE FROM scenari; DELETE FROM kv WHERE k LIKE 'run:%'");
+  await plant.accendi('11', false); fv(0, true, false);
+  const id2 = crea('S', ['11'], [temp('11:00', '14:00', 21, { fv: { soglia: 3, sotto: 'spegni' } })], [1]);
+  await tickAlle('11:00');
+  assert.ok(plant._stato()['11'].acceso);
+  assert.equal(runner.run(id2).fv.senza, true);
+  assert.equal(runner.situazione().inCorsoOggi[0].fv.senza, true);
+});
+
 test('«Poi:» dopo l\'ultima fase: la fase 1 se la giornata ricomincia e lo scenario gira quel giorno, altrimenti fine', async () => {
   const id = crea('M', ['11'], [temp('08:00', '20:00', 19, { nome: 'Giorno' }), { tipo: 'off' }], [1, 2]);   // lunedì e martedì
   const poi = () => runner.situazione().inCorsoOggi.find(b => b.scenario_id === id).poi;

@@ -74,7 +74,7 @@ const limitiApp = () => ({ setpoint: { ...limitiDa(units.unita.map(u => u.id)), 
 app.get('/api/config', (req, res) => res.json({
   nome: cfg.siteName, unita: units.unita, gruppi: repoAmbienti.elenco(), pollMinutes: cfg.pollMinutes, controlMinutes: cfg.controlMinutes,
   ...limitiApp(), soglia: logic.SOGLIA, frostAlertC: cfg.frostAlertC, push: { publicKey: push.publicKey(), iscritti: push.quanti() }, nomi, versione: VERSIONE_APP,
-  integrazioni: { shelly: casa.attiva(), allarme: allarme.attiva(), fotovoltaico: energia.attiva() },
+  integrazioni: { shelly: casa.attiva(), allarme: allarme.attiva(), fotovoltaico: energia.collegato() },
 }));
 // Con l'impianto offline risponde comunque 200: ultimo stato noto + `errore` e ultimi avvisi/errori del registro,
 // sempre con lo storico della connessione (barra anche in «Impianto e sistema»), per la schermata «Impianto non raggiungibile». `inVerifica`: server appena partito, primo

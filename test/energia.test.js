@@ -99,6 +99,12 @@ test('letture col mock: adesso, curva di oggi, totali; password rifiutata ferma 
   assert.ok(Array.isArray(g.punti) && g.totali);
   assert.ok(energia.dati('anno').periodi.length >= 1);
   assert.throws(() => energia.dati('vita'), /Vista non valida/);
+  // riepilogo della sezione: oggi, mese in corso, sempre 7 giorni (null dove manca il totale), primo anno con dati
+  const r = energia.dati('riepilogo');
+  assert.equal(r.ultimi.length, 7);
+  assert.equal(r.ultimi[6].periodo, r.oggi);
+  assert.ok(r.totali.aggiornato > 0 && r.mese.data === r.oggi.slice(0, 7) && /^\d{4}$/.test(r.primoAnno));
+  assert.ok(energia.collegato());
   await energia.salva({ utente: 'api', password: 'limite' }).catch(() => {});   // prova fallita: niente salvato
   assert.equal(energia.quadro().stato, 'ok');
   const { kvSet } = require('../src/db');

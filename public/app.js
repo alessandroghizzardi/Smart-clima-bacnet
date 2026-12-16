@@ -11,7 +11,7 @@ const UNITA_CHIUSE = 4;
 
 let SALVO = false;   // salvataggio dello scenario in corso (pulsante Salva fermo)
 let CFG, STATO = {}, ORA = null, TS = null, ERR = null, CONN = null, ERRORI = [], ERR_TUTTI = false, RUN = { inCorsoOggi: [], interrottiOggi: [], libereOggi: [], settimana: null }, SC = [], LOG = [];
-let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null, chartH = null;
+let TAB = 'stato', SUB = null, SHEET = null, FILTRO = 'tutti', chart = null, chartH = null, chartF = null;
 const S = { pt: { pw: null, sp: null, modo: null, vent: null, osc: null }, ud: null, wz: null, ph: null, am: null,
   g: { range: '1', sel: ['all'], altre: false, hist: null, applied: false }, dt: { f: null, t: null, m: null } };
 let SPDRAG = null;   // slider del setpoint in trascinamento: niente render finché non si rilascia
@@ -212,37 +212,37 @@ function hdr() {
 const TABLET = matchMedia('(min-width:600px) and (min-height:500px), (min-width:1024px)');
 TABLET.addEventListener('change', () => rerender());
 // ---- Menu: un solo componente. Le chiavi interne delle schede restano quelle di prima (stato = Home, ambienti =
-// Configurazione, altro = Sistema). Casa e Allarme compaiono solo quando la loro integrazione è attiva (v3.1 / v3.2).
-const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], ambienti: ['Configurazione', 'tConf'], sistema: ['Sistema', 'tSis'] };
+// Configurazione, altro = Sistema). Casa, Allarme e Fotovoltaico compaiono solo quando la loro integrazione è attiva.
+const VOCI = { stato: ['Home', 'tStato'], programma: ['Programma', 'tScen'], casa: ['Casa', 'tCasa'], allarme: ['Allarme', 'tAllarme'], grafico: ['Grafico', 'tGraf'], fotovoltaico: ['Fotovoltaico', 'tFv'], ambienti: ['Configurazione', 'tConf'], sistema: ['Sistema', 'tSis'] };
 const integr = () => CFG?.integrazioni || {};
-const conCasa = () => !!(integr().shelly || integr().allarme);
+// Voci in due gruppi: le prime stanno sempre nella barra; le seconde ci stanno se in tutto sono al più 5, se no vanno in «Altro».
+const vociPrime = () => ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : [])];
+const vociAltre = () => ['grafico', ...(integr().fotovoltaico ? ['fotovoltaico'] : []), 'ambienti', 'sistema'];
+const conAltro = () => vociPrime().length + vociAltre().length > 5;
 let MENU_ALTRO = false;                          // telefono: pillola «Altro» aperta sopra la barra
 function navBar() {
   const voce = (k, nome = VOCI[k][0], on = TAB === k, a = `data-a="tab" data-t="${k}"`, ic = VOCI[k][1]) =>
     `<button class="${on ? 'on' : ''}${k === 'grafico' ? ' sep' : ''}" ${a}>${I(IC[ic])}${nome}</button>`;
   let h;
-  if (TABLET.matches) {
-    // tablet: tutte le voci, Grafico / Configurazione / Sistema in un secondo gruppo
-    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : []), 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
-  } else if (!conCasa()) {
-    // telefono senza Casa e Allarme: c'è posto per Grafico e Configurazione; la quinta voce è Sistema
-    h = ['stato', 'programma', 'grafico', 'ambienti', 'sistema'].map(k => voce(k)).join('');
+  if (TABLET.matches || !conAltro()) {
+    // tablet: tutte le voci, Grafico / Fotovoltaico / Configurazione / Sistema in un secondo gruppo; telefono: ci stanno tutte
+    h = [...vociPrime(), ...vociAltre()].map(k => voce(k)).join('');
   } else {
-    const dentro = ['grafico', 'ambienti', 'sistema'];
-    h = ['stato', 'programma', ...(integr().shelly ? ['casa'] : []), ...(integr().allarme ? ['allarme'] : [])].map(k => voce(k)).join('')
+    const dentro = vociAltre();
+    h = vociPrime().map(k => voce(k)).join('')
       + voce('sistema', 'Altro', dentro.includes(TAB) || MENU_ALTRO, 'data-a="menualtro"', 'tAltro');
     // fuori dal nav: il suo backdrop-filter chiuderebbe dentro la barra anche gli elementi fissi
     $('#mx').innerHTML = MENU_ALTRO ? `<div class="mxs" data-a="menualtro"></div><div class="mpill">${dentro.map(k => voce(k)).join('')}</div>` : '';
   }
-  if (TABLET.matches || !conCasa()) $('#mx').innerHTML = '';
+  if (TABLET.matches || !conAltro()) $('#mx').innerHTML = '';
   $('#nav').innerHTML = h;
 }
 // ---- rotte (hash): #/home #/grafico #/programma #/programma/<id> #/configurazione #/sistema #/sistema/<pagina> #/unita/<id>
 // I vecchi indirizzi (#/stato, #/scenari, #/ambienti, #/altro) portano alla pagina nuova.
 // Gli editor (scenario, fase, ambiente) non hanno una rotta propria: ricaricando si torna alla pagina di partenza.
-const TABS = ['stato', 'grafico', 'programma', 'casa', 'allarme', 'ambienti', 'sistema'];
-const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', casa: 'casa', allarme: 'allarme', ambienti: 'configurazione', sistema: 'sistema' };
-const DA_SLUG = { home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema', casa: 'casa', allarme: 'allarme' };
+const TABS = ['stato', 'grafico', 'programma', 'casa', 'allarme', 'fotovoltaico', 'ambienti', 'sistema'];
+const SLUG = { stato: 'home', grafico: 'grafico', programma: 'programma', casa: 'casa', allarme: 'allarme', fotovoltaico: 'fotovoltaico', ambienti: 'configurazione', sistema: 'sistema' };
+const DA_SLUG = { fotovoltaico: 'fotovoltaico', home: 'stato', stato: 'stato', grafico: 'grafico', programma: 'programma', scenari: 'programma', configurazione: 'ambienti', ambienti: 'ambienti', sistema: 'sistema', altro: 'sistema', casa: 'casa', allarme: 'allarme' };
 let ROTTE_OK = false, SALTA_POP = false;
 function rotta() {
   if (SUB?.k === 'unit') return '#/unita/' + encodeURIComponent(S.ud.id);
@@ -265,7 +265,7 @@ function sincronizzaRotta() {
   if (history.state?.prima === r) { SALTA_POP = true; history.back(); }     // «indietro» nell'app = indietro nella cronologia
   else history.pushState({ prima: h }, '', r);
 }
-function caricaTab() { if (integr().allarme && ['allarme', 'stato', 'ambienti'].includes(TAB)) caricaAllarme(); if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); }
+function caricaTab() { if (integr().allarme && ['allarme', 'stato', 'ambienti'].includes(TAB)) caricaAllarme(); if (TAB === 'casa' || TAB === 'ambienti') caricaCasa(); if (TAB === 'stato') { caricaH24(); if (integr().shelly) caricaCasa(); } if (TAB === 'grafico') caricaStorico(); if (TAB === 'programma') caricaRun(); if (TAB === 'sistema') caricaAltro(); if (TAB === 'fotovoltaico') caricaFv(true); }
 function applicaRotta() {
   const [, a0, b, c] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?/) || [], id = b && decodeURIComponent(b), a = DA_SLUG[a0] || a0;
   SUB = null; SHEET = null;
@@ -295,15 +295,15 @@ function render() {
   const lato = $('#v .lato'), scorso = lato && [lato.dataset.k, lato.scrollTop];
   let h;
   if (SUB?.k === 'unit' && TABLET.matches) h = vStato(vUnit());     // tablet: l'unità si apre accanto all'elenco
-  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, alz: vAlZone, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, allarme: vAllarme, ambienti: vAmbienti, sistema: vAltro }[TAB]();
-  const box = [chart, chartH].map(c => c?.canvas?.parentNode).filter(Boolean);   // contenitori dei grafici esistenti: si rimettono al loro posto invece di ricrearli
+  else if (SUB) h = { unit: vUnit, scd: vScd, wiz: vWiz, ph: vFase, amb: vAmb, csl: vCsTipo, csd: vCsDisp, css: vCsSens, shl: vShelly, alz: vAlZone, ...ALTRO_VISTE }[SUB.k](); else h = { stato: vStato, grafico: vGrafico, programma: vProgramma, casa: vCasa, allarme: vAllarme, fotovoltaico: vFotovoltaico, ambienti: vAmbienti, sistema: vAltro }[TAB]();
+  const box = [chart, chartH, chartF].map(c => c?.canvas?.parentNode).filter(Boolean);   // contenitori dei grafici esistenti: si rimettono al loro posto invece di ricrearli
   $('#v').innerHTML = h;
   box.forEach(b => { const nuovo = $('#v #' + b.id); if (nuovo?.querySelector('canvas')) nuovo.replaceWith(b); });
   const di = $('#v .lato'); if (di && di.dataset.k === scorso?.[0]) di.scrollTop = scorso[1];   // il pannello non torna in cima
   $('#ov').innerHTML = SHEET ? vSheet() : '';
   if (SHEET?.k === 'sp') spAggiorna();
   if (!SUB && TAB === 'grafico') disegna();
-  disegna24();
+  disegna24(); disegnaFv();
   nonOltre();
 }
 // iPhone: se la pagina nuova è più corta e lo scorrimento è ancora oltre la fine (scorrimento a inerzia in corso, ritorno
@@ -648,27 +648,31 @@ function tacche(p, ore) {
 // `serie`: [{ label, colore, dati: [{x, y}], destra }] sulla stessa griglia di istanti (null dove una serie non ha dati).
 // La prima ha la sfumatura; `destra` (sensore esterno) è tratteggiata, sul suo asse a destra e fuori dalla media.
 // Se la chiave non cambia si aggiornano solo dati e periodo (niente lavoro a ogni poll).
-function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie }) {
+// Fotovoltaico: `unita` 'kW', senza media, asse da 0, `ponti: false` (un null interrompe la linea: il buco resta buco);
+// per serie `area` (opacità esadecimale, riempimento pieno) e `linea: false` (solo area).
+function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie, unita = '°', media = true, ponti = true }) {
   if (vecchio && vecchio.canvas === cv && vecchio.$chiave === chiave) {
     serie.forEach((s, i) => { vecchio.data.datasets[i].data = s.dati; }); Object.assign(vecchio.options.scales.x, { min: p[0], max: p[1] }); vecchio.update('none'); return vecchio;
   }
   if (vecchio) vecchio.destroy();
   const st = getComputedStyle(document.body), css = (n) => st.getPropertyValue(n).trim(), mu = css('--muted'), ln = css('--line'), cd = css('--card'), tx = css('--text');
-  const gap = buco(passo), punto = (c) => ({ pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c, cubicInterpolationMode: 'monotone', spanGaps: true });
+  const gap = buco(passo), punto = (c) => ({ pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c, cubicInterpolationMode: 'monotone', spanGaps: ponti });
   const ds = serie.map((s, i) => { const c = s.colore; return s.destra
     ? { label: s.label, data: s.dati, yAxisID: 'y2', borderColor: c, borderWidth: 1.4, borderDash: [4, 4], fill: false, ...punto(c) }
+    : s.area ? { label: s.label, data: s.dati, borderColor: c, borderWidth: s.linea === false ? 0 : 2, ...punto(c), fill: 'origin', backgroundColor: c + s.area, ...(s.linea === false ? { pointHoverRadius: 0 } : {}) }
     : { label: s.label, data: s.dati, borderColor: c, borderWidth: i ? 2 : 2.5, ...punto(c), fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? sfuma(c) : c,
       segment: { borderDash: q => gap(q) ? [4, 5] : undefined, borderWidth: q => gap(q) ? 1.2 : undefined, borderColor: q => gap(q) ? c + '80' : undefined, backgroundColor: q => gap(q) ? 'transparent' : undefined } }; });
-  const ore = { 1: 6, 7: 24, 30: 168 }[r] || 0, gradi = { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' };
+  const gr = unita === '°', val = (y) => gr ? fmt(y) + '°' : fmt(y, 2) + ' ' + unita;
+  const ore = { 1: 6, 7: 24, 30: 168 }[r] || 0, gradi = gr ? { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } : { color: mu, maxTicksLimit: 4, callback: v => fmt(v, Number.isInteger(v) ? 0 : 1) + ' ' + unita };
   const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche([a.min, a.max], ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
     : { ticks: { color: mu, maxTicksLimit: 5, maxRotation: 0, callback: v => new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } };
   const y2 = serie.some(s => s.destra) ? { y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: gradi } } : {};
-  const c = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), mediaPlugin(mu)],
+  const c = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), ...(media ? [mediaPlugin(mu)] : [])],
     options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'index', intersect: false },
       scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
-        y: { grid: { color: ln }, border: { display: false }, ticks: gradi }, ...y2 },
+        y: { grid: { color: ln }, border: { display: false }, ticks: gradi, ...(gr ? {} : { beginAtZero: true }) }, ...y2 },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
-        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${q.raw?.stima ? '≈' : ''}${fmt(q.parsed.y)}°`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
+        callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${q.raw?.stima ? '≈' : ''}${val(q.parsed.y)}`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
   c.$chiave = chiave; return c;
 }
 function disegna() {
@@ -2100,7 +2104,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); if (SUB?.k === 'fvi') caricaFvi(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); if (SUB?.k === 'fvi') caricaFvi(); if (TAB === 'fotovoltaico' && !SUB) caricaFv(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
@@ -2670,7 +2674,7 @@ function vFvi() {
   <label class="fld"><small>Utente API</small><input data-m="fk.utente" value="${esc(f.utente)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="es. utente_api"></label>
   <p class="note" style="margin:-4px 4px 10px">Il nome creato dall'installatore.</p>
   ${pw}
-  <button class="mini" data-a="fvAv" aria-expanded="${f.av}">Avanzate ${f.av ? '▴' : '▾'}</button>
+  <button class="adv${f.av ? ' open' : ''}" data-a="fvAv" aria-expanded="${f.av}">${I(IC.chev)}Avanzate</button>
   ${f.av ? `<label class="fld" style="margin-top:10px"><small>Server</small><input data-m="fk.server" value="${esc(f.server)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://eu5.fusionsolar.huawei.com"></label>` : ''}
   <button class="cta${ok && !t ? ' g' : ''}${!fvPronta() || f.invio ? ' off' : ''}" data-a="fvProva">${f.invio ? 'Prova in corso…' : 'Prova collegamento'}</button>
   ${t ? `<div class="lb">${I(IC.check)} Trovato</div><div class="panel">
@@ -2702,4 +2706,168 @@ Object.assign(ACT, {
     catch (e) { f.invio = false; toast(e.message, 'err'); }
     render();
   },
+});
+
+// ===== FOTOVOLTAICO (sezione): totali di oggi e del mese, Giorno · Mese · Anno con frecce, Resa e Consumo, curva del
+// giorno (grafico condiviso, in kW) o barre per giorno / mese, ultimi 7 giorni. Mai dati inventati: un periodo senza
+// dati si dice, un buco nella curva resta buco e sotto si scrive quando mancano le letture.
+const FV = { vista: 'giorno', data: null, sel: null, rie: null, d: null, carica: false, err: null };
+let FVN = 0;
+const fvOggi = () => ymd(new Date());
+const fvDef = (v) => v === 'giorno' ? fvOggi() : v === 'mese' ? fvOggi().slice(0, 7) : fvOggi().slice(0, 4);
+async function caricaFv(tutto) {
+  if (!integr().fotovoltaico) return;
+  if (!FV.data) FV.data = fvDef(FV.vista);
+  const n = ++FVN, k = FV.vista + ':' + FV.data;
+  if (FV.d?.k !== k) { FV.carica = true; rerender(); }
+  try {
+    const [r, d] = await Promise.all([tutto || !FV.rie ? api('/api/energia?vista=riepilogo') : FV.rie, api(`/api/energia?vista=${FV.vista}&data=${FV.data}`)]);
+    if (n !== FVN) return;
+    FV.rie = r; FV.d = { ...d, k }; FV.err = null;
+  } catch (e) { if (n !== FVN) return; FV.err = e.message; }
+  FV.carica = false; rerender();
+}
+// kWh con due decimali; da 1000 in su in MWh. Restituisce [numero, unità].
+const fvE = (x) => x == null ? ['–', 'kWh'] : x >= 1000 ? [fmt(x / 1000, 2), 'MWh'] : [fmt(x, 2), 'kWh'];
+const fvEs = (x) => fvE(x).join(' ');
+const fvPc = (a, b) => a != null && b > 0 ? Math.min(100, Math.round(a / b * 100)) : 0;
+// Flussi di un punto (come src/engine/energia.js): rete > 0 è energia immessa.
+const fvFlussi = (fv, rete) => { if (fv == null || rete == null) return { casa: null, daFv: null }; const casa = Math.max(0, fv - rete); return { casa, daFv: Math.min(casa, Math.max(0, fv - Math.max(0, rete))) }; };
+const FV_MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+const FV_IC = { casa: IC.tStato, rete: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', immessi: '<path d="M7 17L17 7M9 7h8v8"/>' };
+const fvGTxt = (g) => { const [y, m, d] = g.split('-'); return `${Number(d)} ${MES[m - 1]}${y !== fvOggi().slice(0, 4) ? ' ' + y : ''}`; };
+function fvEtichetta() {
+  const v = FV.vista, d = FV.data;
+  if (v === 'giorno') return (d === fvOggi() ? 'Oggi, ' : '') + d.split('-').reverse().join('/');
+  if (v === 'mese') return FV_MESI[Number(d.slice(5)) - 1] + ' ' + d.slice(0, 4);
+  return d;
+}
+// Periodo vicino (passo ±1); null oltre oggi o prima del primo anno con dati.
+function fvVicino(passo) {
+  const v = FV.vista, d = FV.data, min = FV.rie?.primoAnno || fvOggi().slice(0, 4);
+  let n;
+  if (v === 'giorno') { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + passo); n = ymd(x); }
+  else if (v === 'mese') { const x = new Date(d + '-15T12:00'); x.setMonth(x.getMonth() + passo); n = ymd(x).slice(0, 7); }
+  else n = String(Number(d) + passo);
+  return n > fvDef(v) || n.slice(0, 4) < min ? null : n;
+}
+// Quattro valori del riquadro: prodotti, consumati, da rete, immessi.
+function fvValori(t) {
+  const v = (cl, ic, x, nome) => { const [n, u] = fvE(x); return `<span class="tv ${cl}"><span class="ti">${I(ic)}</span><b>${n}</b><small>${nome}</small><em>${u}</em></span>`; };
+  return `<span class="tr">${v('p', IC.tFv, t?.prodotto, 'prodotti')}${v('c', FV_IC.casa, t?.consumato, 'consumati')}${v('r', FV_IC.rete, t?.comprato, 'da rete')}${v('x', FV_IC.immessi, t?.immesso, 'immessi')}</span>`;
+}
+// Curvetta di oggi: verde l'autoconsumo, verde chiaro l'immesso sopra, linea gialla il consumo. Interrotta dove mancano punti.
+function fvCurvetta(punti, g) {
+  const t0 = new Date(g + 'T00:00').getTime(), x = (ts) => ((ts - t0) / 864e5 * 100).toFixed(1);
+  const pts = punti.filter(p => p[1] != null && p[2] != null), tratti = [];
+  pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > 15 * 60e3) tratti.push([]); tratti.at(-1).push(p); });
+  const top = Math.max(0.1, ...pts.map(p => Math.max(p[1], fvFlussi(p[1], p[2]).casa))), y = (v) => (33 - v / top * 31).toFixed(1);
+  const linea = (tr, f) => 'M' + tr.map(p => x(p[0]) + ',' + y(f(p))).join(' L');
+  const area = (f) => tratti.map(tr => linea(tr, f) + ` L${x(tr.at(-1)[0])},33 L${x(tr[0][0])},33 Z`).join(' ');
+  return `<svg class="ek" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="${area(p => p[1])}" fill="var(--ex)"/><path d="${area(p => fvFlussi(p[1], p[2]).daFv)}" fill="var(--fv)"/><path d="${tratti.map(tr => linea(tr, p => fvFlussi(p[1], p[2]).casa)).join(' ')}" fill="none" stroke="var(--use)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+// Barrette del mese: altezza = prodotto del giorno, in chiaro la parte immessa; giorno senza totali = trattino grigio.
+function fvBarrette(m) {
+  const [y, mm] = m.data.split('-').map(Number), n = new Date(y, mm, 0).getDate(), per = new Map(m.periodi.map(r => [r.periodo, r]));
+  const max = Math.max(0.01, ...m.periodi.map(r => r.prodotto || 0));
+  return `<span class="ek tm" aria-hidden="true">${Array.from({ length: n }, (_, i) => { const r = per.get(`${m.data}-${pad(i + 1)}`);
+    return r?.prodotto != null ? `<i style="height:${Math.max(8, r.prodotto / max * 100).toFixed(0)}%"><u style="height:${r.prodotto > 0 ? (r.immesso / r.prodotto * 100).toFixed(0) : 0}%"></u></i>` : '<i class="no"></i>'; }).join('')}</span>`;
+}
+function fvTesta() {
+  const r = FV.rie; if (!r) return '';
+  const agg = r.totali?.aggiornato ? `aggiornato alle ${hm(r.totali.aggiornato)}` : 'nessun totale ancora';
+  const mese = FV_MESI[Number(r.mese.data.slice(5)) - 1];
+  return `<div class="fvt"><button data-a="fvVai" data-v="giorno" data-d="${r.oggi}"><span class="th"><span><strong>Oggi</strong><small>${agg}</small></span>${r.punti.length ? fvCurvetta(r.punti, r.oggi) : ''}</span>${fvValori(r.totali)}</button>
+  <button data-a="fvVai" data-v="mese" data-d="${r.mese.data}"><span class="th"><span><strong>${mese}</strong><small>mese in corso</small></span>${fvBarrette(r.mese)}</span>${fvValori(r.mese.totale)}</button></div>`;
+}
+// Resa (autoconsumo / in rete) e Consumo (da FV / da rete) del periodo scelto.
+function fvRipartizione(t) {
+  if (!t || t.prodotto == null) return '<div class="cap">Totali non disponibili per questo periodo.</div>';
+  const blocco = (tit, tot, a, b) => `<div class="fvs"><h2>${tit}<b>${fvE(tot)[0]} <small>${fvE(tot)[1]}</small></b></h2><div class="stk" aria-hidden="true"><i style="width:${a[2]}%;background:var(${a[3]})"></i><i style="width:${100 - a[2]}%;background:var(${b[3]})"></i></div>
+    <div class="keys"><div><span><i class="dot" style="--c:var(${a[3]})"></i>${a[0]}</span><b>${fvE(a[1])[0]} <small>${fvE(a[1])[1]} · ${a[2]}%</small></b></div><div><span><i class="dot" style="--c:var(${b[3]})"></i>${b[0]}</span><b>${fvE(b[1])[0]} <small>${fvE(b[1])[1]} · ${100 - a[2]}%</small></b></div></div></div>`;
+  const ps = fvPc(t.autoconsumo, t.prodotto), pc = fvPc(t.autoconsumo, t.consumato);
+  return blocco('Resa', t.prodotto, ['Autoconsumo', t.autoconsumo, ps, '--fv'], ['In rete', t.immesso, 0, '--ex']) + '<div class="fvsep"></div>'
+    + blocco('Consumo', t.consumato, ['Da FV', t.autoconsumo, pc, '--cfv'], ['Da rete', t.comprato, 0, '--gd']);
+}
+// Buchi della curva in parole: «Mancano le letture dalle 13:00 alle 16:00».
+function fvBuchiTxt(b) {
+  if (!b?.length) return '';
+  const t = b.slice(0, 3).map(([a, z]) => `dalle ${hm(a)} alle ${hm(z)}`).join(', ') + (b.length > 3 ? ` e altri ${b.length - 3} tratti` : '');
+  return `<div class="cap">Mancano le letture ${t}: lì la curva è interrotta.</div>`;
+}
+// Grafico del giorno: Chart.js condiviso (tocco = valori dell'istante). Mese e anno: barre (prodotto e consumo affiancati).
+function fvGiorno(d) {
+  if (!d.punti.length) return `<div class="panel"><div class="fvvuoto">${d.data === fvOggi() ? 'Ancora nessuna lettura oggi: la prima arriva entro qualche minuto.' : 'Curva non disponibile per questo giorno.'}</div></div>`;
+  const a = d.adesso, oggi = d.data === fvOggi() && a?.ts;
+  const leggi = oggi ? `<div class="fvr"><div><b>Ultimo dato, ${hm(a.ts)}</b>Prodotto ${fmt(a.fv, 2)} kW · Casa ${fmt(a.casa, 2)} kW</div></div>` : '<div class="fvr"><div><b>Tocca il grafico</b>per i valori di un\'ora</div></div>';
+  return `<div class="panel">${leggi}<div class="chart fvc" id="chfv"><canvas id="chartFv"></canvas></div>
+  <div class="fvl"><span><i class="dot" style="--c:var(--fv)"></i>Prodotto</span><span><i class="dot" style="--c:var(--use)"></i>Consumo casa</span><span><i class="dot" style="--c:var(--cfv)"></i>Dal FV</span></div>${fvBuchiTxt(d.buchi)}</div>`;
+}
+function fvVoci(d) {
+  if (FV.vista === 'mese') {
+    const [y, m] = d.data.split('-').map(Number), n = new Date(y, m, 0).getDate(), per = new Map(d.periodi.map(r => [r.periodo, r]));
+    return Array.from({ length: n }, (_, i) => { const g = `${d.data}-${pad(i + 1)}`; return { k: g, t: String(i + 1), n: fvGTxt(g), r: per.get(g), futuro: g > fvOggi(), vai: ['giorno', g], cta: 'Apri il giorno' }; });
+  }
+  const per = new Map(d.periodi.map(r => [r.periodo, r]));
+  return FV_MESI.map((nome, i) => { const m = `${d.data}-${pad(i + 1)}`; return { k: m, t: nome[0], n: nome + ' ' + d.data, r: per.get(m), futuro: m > fvOggi().slice(0, 7), vai: ['mese', m], cta: 'Apri il mese' }; });
+}
+function fvBarre(d) {
+  const voci = fvVoci(d), con = voci.filter(o => o.r?.prodotto != null), mancano = voci.filter(o => !o.futuro && o.r?.prodotto == null).length;
+  if (!con.length) return `<div class="panel"><div class="fvvuoto">${FV.vista === 'mese' ? 'Nessun totale giornaliero per questo mese.' : 'Nessun totale mensile per questo anno.'}</div></div>`;
+  const raw = Math.max(0.01, ...con.map(o => Math.max(o.r.prodotto, o.r.consumato || 0))), pw = 10 ** Math.floor(Math.log10(raw)), mx = [1, 2, 3, 4, 5, 6, 8, 10].find(k => k * pw >= raw) * pw;
+  const ax = (v) => v >= 1000 ? fmt(v / 1000, v % 1000 ? 1 : 0) + ' MWh' : (Number.isInteger(v) ? v : fmt(v, 1)) + ' kWh';
+  const si = FV.sel != null && voci[FV.sel]?.r?.prodotto != null ? FV.sel : voci.indexOf(con.at(-1)), o = voci[si];
+  const h = (x) => ((x || 0) / mx * 100).toFixed(1) + '%';
+  const barre = voci.map((v, i) => v.r?.prodotto == null ? '<span class="fvb no"></span>' : `<button class="fvb${i === si && FV.sel != null ? ' on' : ''}" data-a="fvSel" data-i="${i}" aria-label="${v.n}: prodotto ${fvEs(v.r.prodotto)}, consumo ${fvEs(v.r.consumato)}">
+    <span class="stk"><i style="height:${h(v.r.immesso)};background:var(--ex)"></i><i style="height:${h(v.r.autoconsumo)};background:var(--fv)"></i></span><span class="stk"><i style="height:${h(v.r.comprato)};background:var(--gd)"></i><i style="height:${h(v.r.autoconsumo)};background:var(--cfv)"></i></span></button>`).join('');
+  const x = voci.map((v, i) => `<span>${voci.length > 13 && i % 3 ? '' : v.t}</span>`).join('');
+  const manca = mancano ? `<div class="cap">${mancano === 1 ? 'Manca il totale di un ' : `Mancano i totali di ${mancano} `}${FV.vista === 'mese' ? (mancano === 1 ? 'giorno' : 'giorni') : (mancano === 1 ? 'mese' : 'mesi')}: FusionSolar non li ha dati.</div>` : '';
+  return `<div class="panel"><div class="fvr"><div><b>${o.n}</b>Prodotto ${fvEs(o.r.prodotto)} · Consumo ${fvEs(o.r.consumato)}</div><button data-a="fvVai" data-v="${o.vai[0]}" data-d="${o.vai[1]}">${o.cta}</button></div>
+  <div class="fvp"><div class="gl" style="top:0"></div><div class="gl" style="top:50%"></div><div class="gl" style="bottom:0"></div><span class="yl" style="top:0">${ax(mx)}</span><span class="yl" style="top:50%">${ax(mx / 2)}</span><span class="yl" style="top:100%">0</span><div class="fvbs">${barre}</div></div>
+  <div class="fvx">${x}</div><div class="fvl two"><span><b>Fotovoltaico</b><em><i class="dot" style="--c:var(--fv)"></i>Autoconsumo</em><em><i class="dot" style="--c:var(--ex)"></i>In rete</em></span><span><b>Casa da</b><em><i class="dot" style="--c:var(--cfv)"></i>FV</em><em><i class="dot" style="--c:var(--gd)"></i>Rete</em></span></div>${manca}</div>`;
+}
+// Ultimi 7 giorni (solo nella vista giorno): due barre per giorno con i numeri dentro; tocco = apre il giorno.
+function fvSette() {
+  const u = FV.rie?.ultimi || [], con = u.filter(x => x.totale?.prodotto != null);
+  if (!con.length) return '';
+  const m7 = Math.max(0.01, ...con.map(x => Math.max(x.totale.prodotto, x.totale.consumato || 0))), w = (v) => ((v || 0) / m7 * 100).toFixed(1) + '%';
+  const n = (v) => fmt(v || 0, 1), ic = (d, t) => `<svg viewBox="0 0 24 24" role="img" aria-label="${t}">${d}</svg>`;
+  const righe = [...u].reverse().map(({ periodo: g, totale: t }) => t?.prodotto == null
+    ? `<div class="gd no"><span class="gn">${fvGTxt(g)}</span><span class="gg"><span class="cap">Totale non disponibile</span></span></div>`
+    : `<button class="gd" data-a="fvVai" data-v="giorno" data-d="${g}" aria-label="${fvGTxt(g)}: prodotto ${fvEs(t.prodotto)}, in rete ${fvEs(t.immesso)}, casa dal fotovoltaico ${fvEs(t.autoconsumo)}, casa da rete ${fvEs(t.comprato)}"><span class="gn">${fvGTxt(g)}</span><span class="gg">
+      <span class="gr">${ic(IC.tFv, 'Fotovoltaico')}<span class="gt"><span class="gb" style="width:${w(t.prodotto)}"><i class="cs" style="flex-grow:${t.autoconsumo || 0}">${n(t.autoconsumo)}</i><i class="ce" style="flex-grow:${t.immesso || 0}">${n(t.immesso)}</i></span></span><span class="gv">${n(t.prodotto)}</span></span>
+      <span class="gr">${ic(FV_IC.casa, 'Casa')}<span class="gt"><span class="gb" style="width:${w(t.consumato)}"><i class="co" style="flex-grow:${t.autoconsumo || 0}">${n(t.autoconsumo)}</i><i class="cg" style="flex-grow:${t.comprato || 0}">${n(t.comprato)}</i></span></span><span class="gv">${n(t.consumato)}</span></span></span></button>`).join('');
+  return `<div class="lb">Ultimi 7 giorni<em>kWh · tocca un giorno</em></div><div class="panel fv7"><div class="gk" aria-hidden="true"><span>${I(IC.tFv)}<em><i class="dot" style="--c:var(--fv)"></i>Autoconsumo</em><em><i class="dot" style="--c:var(--ex)"></i>In rete</em></span><span>${I(FV_IC.casa)}<em><i class="dot" style="--c:var(--cfv)"></i>Dal FV</em><em><i class="dot" style="--c:var(--gd)"></i>Da rete</em></span></div>${righe}</div>`;
+}
+function vFotovoltaico() { return `<div class="fvpg">${vFv()}</div>`; }
+function vFv() {
+  const h = '<div class="h1">Fotovoltaico</div>';
+  if (!integr().fotovoltaico) return h + `<div class="panel"><div class="fvvuoto">Il fotovoltaico non è collegato.${ME?.tipo === 'principale' ? ' Si collega da Sistema › Fotovoltaico.' : ''}</div></div>`;
+  if (!FV.rie && !FV.err) return h + `<div class="chart">${onda('Carico i dati del fotovoltaico…')}</div>`;
+  if (FV.err && !FV.rie) return h + `<div class="panel"><div class="fvvuoto">${esc(FV.err)}</div></div>`;
+  const prima = fvVicino(-1), dopo = fvVicino(1), d = FV.d;
+  const nav = `<div class="cm fvn"><button data-a="fvPasso" data-d="-1" aria-label="Periodo precedente"${prima ? '' : ' disabled'}>${I(IC.left)}</button><b>${fvEtichetta()}</b><button data-a="fvPasso" data-d="1" aria-label="Periodo successivo"${dopo ? '' : ' disabled'}>${I(IC.right)}</button></div>`;
+  const pronto = d && !FV.carica && d.k === FV.vista + ':' + FV.data;
+  const tot = pronto ? fvRipartizione(FV.vista === 'giorno' ? d.totali : d.totale) : '';
+  const corpo = !pronto ? `<div class="chart">${onda('Carico…')}</div>` : FV.vista === 'giorno' ? fvGiorno(d) + fvSette() : fvBarre(d);
+  return h + fvTesta() + seg([['giorno', 'Giorno'], ['mese', 'Mese'], ['anno', 'Anno']], FV.vista, 'fvVista') + `<div class="panel">${nav}${tot}</div>` + corpo;
+}
+// Curva del giorno sul grafico condiviso: punti ogni 5 minuti, un null dove mancano letture (la linea si interrompe).
+function disegnaFv() {
+  const cv = $('#chartFv'), d = FV.d;
+  if (!cv || !d?.punti?.length) { if (chartF) { chartF.destroy(); chartF = null; } return; }
+  const st = getComputedStyle(document.body), col = (n) => st.getPropertyValue(n).trim();
+  const t0 = new Date(d.data + 'T00:00').getTime(), t1 = new Date(new Date(t0).setDate(new Date(t0).getDate() + 1)).getTime();
+  const righe = []; d.punti.forEach((p, i) => { if (i && p[0] - d.punti[i - 1][0] > 15 * 60e3) righe.push([d.punti[i - 1][0] + 5 * 60e3, null, null]); righe.push(p); });
+  const serie = (f) => righe.map(([x, a, b]) => ({ x, y: a == null || b == null ? null : f(a, b) }));
+  chartF = graficoLinee(cv, chartF, 'fv#' + d.data + '#' + palette().key, { p: [t0, t1], passo: 5 * 60e3, r: '1', unita: 'kW', media: false, ponti: false, serie: [
+    { label: 'Consumo casa', colore: col('--use'), area: '40', dati: serie((a, b) => fvFlussi(a, b).casa) },
+    { label: 'Dal FV', colore: col('--cfv'), area: '99', linea: false, dati: serie((a, b) => fvFlussi(a, b).daFv) },
+    { label: 'Prodotto', colore: col('--fv'), dati: serie((a) => a) }] });
+}
+Object.assign(ACT, {
+  fvVista(d) { FV.vista = d.v; FV.data = fvDef(d.v); FV.sel = null; caricaFv(); },
+  fvPasso(d) { const n = fvVicino(Number(d.d)); if (!n) return; FV.data = n; FV.sel = null; caricaFv(); },
+  fvVai(d) { FV.vista = d.v; FV.data = d.d; FV.sel = null; caricaFv(); scrollTo({ top: 0, behavior: 'smooth' }); },
+  fvSel(d) { FV.sel = Number(d.i); render(); },
 });

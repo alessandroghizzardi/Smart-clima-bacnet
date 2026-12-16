@@ -128,3 +128,12 @@ test('migrazione 7: l\'accesso unico all\'allarme diventa la prima centrale dell
   MIGRAZIONI[6](vuoto);   // allarme mai configurato: niente da fare
   assert.equal(vuoto.prepare('SELECT COUNT(*) n FROM kv').get().n, 0);
 });
+
+test('migrazione 8 (Fotovoltaico): curva a 5 minuti per giorno e totali per periodo', () => {
+  const d = new DatabaseSync(':memory:');
+  MIGRAZIONI[7](d);
+  d.prepare('INSERT INTO fv_punti (ts, giorno, fv, rete) VALUES (?, ?, ?, ?)').run(1000, '2026-12-15', 2.7, -3.9);
+  d.prepare('INSERT INTO fv_totali (periodo, prodotto, consumato, immesso, autoconsumo, comprato, aggiornato) VALUES (?, ?, ?, ?, ?, ?, ?)').run('2026-12', 205.4, 1244.5, 43.5, 162, 1082.6, 1);
+  assert.deepEqual({ ...d.prepare('SELECT * FROM fv_punti').get() }, { ts: 1000, giorno: '2026-12-15', fv: 2.7, rete: -3.9 });
+  assert.equal(d.prepare('SELECT prodotto FROM fv_totali WHERE periodo = ?').get('2026-12').prodotto, 205.4);
+});

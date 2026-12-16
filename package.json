@@ -5,7 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
-    "mock": "MOCK=on PORT=3100 DB_PATH=/tmp/smart-clima-mock.db node --env-file-if-exists=.env src/server.js",
+    "mock": "MOCK=on PORT=3100 DB_PATH=/tmp/smart-clima-mock.db CHIAVE_SEGRETI=/tmp/smart-clima-mock.chiave node --env-file-if-exists=.env src/server.js",
     "setup": "node scripts/setup.js",
     "reset-pin": "node --env-file-if-exists=.env scripts/reset-pin.js",
     "test": "node --test test/*.test.js",

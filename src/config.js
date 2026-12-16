@@ -1,4 +1,4 @@
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), os = require('os');
 const env = process.env;
 
 // File di configurazione dell'impianto (config/<nome>.json). Non stanno nel repository: si creano con `npm run setup`.
@@ -24,6 +24,9 @@ module.exports = {
   controlMinutes: Number(env.CONTROL_MINUTES || 5),      // ciclo di controllo dello scenario attivo
   pollMinutes: Number(env.POLL_MINUTES || 30),
   dbPath: env.DB_PATH || path.join(__dirname, '..', 'data', 'smart-clima.db'),
+  // Chiave che cifra le password salvate nel database (es. FusionSolar). Sta fuori da data/, così una copia del database
+  // da sola non basta a leggerle. Si crea da sola al primo uso; se si perde, le password vanno reinserite nell'app.
+  chiaveSegreti: env.CHIAVE_SEGRETI || path.join(os.homedir(), '.config', 'smart-clima', 'chiave-segreti'),
   siteName: env.SITE_NAME || 'Smart Clima',               // nome mostrato in app, titolo della scheda, PWA e notifiche
   setpoint: { min: 16, max: 26, step: 0.5 },
   frostAlertC: Number(env.FROST_ALERT_C || 10),           // avviso se una stanza scende sotto questa temperatura

@@ -456,14 +456,16 @@ test('azioni in parallelo passano in coda, una alla volta', async () => {
   assert.deepEqual(ordine, ['in1', 'out1', 'in2', 'out2', 'in3', 'out3']);
 });
 
-test('pulizia: registro e letture più vecchi di 3 mesi', () => {
+test('pulizia: registro, letture e curva del fotovoltaico più vecchi di 3 mesi', () => {
   assert.equal(CONSERVA_GIORNI, 90);
   const vecchio = Date.now() - 91 * 86400e3;
   db.prepare('INSERT INTO log (ts,tipo,testo) VALUES (?,?,?)').run(vecchio, 'info', 'vecchio');
   db.prepare('INSERT INTO readings (ts,unit,temp,setpoint,acceso,modo,allarme) VALUES (?,?,?,?,?,?,?)').run(vecchio, '11', 20, 20, 1, 5, 0);
+  db.prepare('INSERT INTO fv_punti (ts, giorno, fv, rete) VALUES (?, ?, ?, ?)').run(vecchio, new Date(vecchio).toLocaleDateString('sv-SE'), 1, 0);
+  db.prepare('INSERT INTO fv_punti (ts, giorno, fv, rete) VALUES (?, ?, ?, ?)').run(Date.now(), new Date().toLocaleDateString('sv-SE'), 1, 0);
   addLog('info', 'recente');
   const r = pota();
-  assert.ok(r.log >= 1 && r.letture === 1);
+  assert.ok(r.log >= 1 && r.letture === 1 && r.fv === 1);
   assert.ok(db.prepare("SELECT COUNT(*) n FROM log WHERE testo='recente'").get().n === 1);
 });
 

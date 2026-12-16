@@ -46,7 +46,7 @@ const IC = {
   occhio: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', occhioNo: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   dado: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="3"/>',
   tStato: '<path d="M4 11l8-7 8 7v9H4z"/>', tGraf: '<path d="M4 19V5M4 19h16M8 15l3-4 3 3 5-7"/>', tScen: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', tAmb: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', tAltro: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
-  tCasa: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', tAllarme: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/>', tConf: '<path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 4v6M10 14v6"/>', tSis: '<path d="M4 5h16v11H4zM8 20h8M12 16v4"/>',
+  tCasa: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', tAllarme: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/>', tFv: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', tConf: '<path d="M4 7h8M16 7h4M4 17h4M12 17h8M14 4v6M10 14v6"/>', tSis: '<path d="M4 5h16v11H4zM8 20h8M12 16v4"/>',
 };
 // ---- utilità
 const NO_SERVER = 'Connessione al server non riuscita: controlla la rete e riprova';
@@ -1316,8 +1316,8 @@ function wzBody() {
 }
 
 // ===== ALTRO: elenco delle sezioni e pagine (Accesso, PIN ospiti, Notifiche, Registro, Impianto e sistema)
-const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto', shi: 'shelly', ali: 'allarme' };
-const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn', 'shi', 'ali'];          // solo col PIN principale (gli ospiti non le vedono)
+const ALTRO_ROTTE = { acc: 'accesso', cpin: 'cambia-pin', osp: 'ospiti', ospn: 'nuovo-ospite', not: 'notifiche', reg: 'registro', sis: 'impianto', shi: 'shelly', ali: 'allarme', fvi: 'fotovoltaico' };
+const ALTRO_PRINC = ['acc', 'cpin', 'osp', 'ospn', 'shi', 'ali', 'fvi'];          // solo col PIN principale (gli ospiti non le vedono)
 const ALTRO_SU = { cpin: 'acc', osp: 'acc', ospn: 'osp' };   // «indietro» da una sottopagina
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 let ME = null, ACC = null, OSP = null, PUSH = null;
@@ -1355,6 +1355,7 @@ async function caricaAltro() {
   if (k === 'sis') caricaImp();
   if ((!k && ME?.tipo === 'principale') || k === 'shi') caricaCasa();
   if ((!k && ME?.tipo === 'principale') || k === 'ali') { if (k === 'ali') S.ak = null; caricaAllarme(); }
+  if ((!k && ME?.tipo === 'principale') || k === 'fvi') { if (k === 'fvi') S.fk = null; caricaFvi(); }
 }
 
 function vAltro() {
@@ -1364,7 +1365,7 @@ function vAltro() {
   ${osp ? `<div class="panel"><div class="li st0"><span class="ic">${I(IC.ospiti)}</span><span class="m"><b>Accesso ospite</b><span>Collegato fino al ${ME.scade ? dataLunga(ME.scade) : '–'}</span></span></div><button class="cta o" data-a="esci">${I(IC.esci)}Esci da questo dispositivo</button></div>` : ''}
   <div class="panel ls">${pr ? voce('acc', IC.chiave, 'Accesso', `Collegato fino al ${dataLunga(ME.scade)}${ACC ? ' · ' + nDisp(ACC.dispositivi.length) : ''}`) : ''}
     ${voce('not', IC.campana, 'Notifiche', PUSH == null ? '…' : push)}${voce('reg', IC.elenco, 'Registro', 'Comandi, letture, avvisi e accessi')}</div>
-  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}${voce('ali', IC.tAllarme, 'Integrazione allarme', !AL ? '…' : !AL.attiva ? 'Spenta' : !AL.accesso.configurato ? 'Attiva · centrale da collegare' : AL.accessi.some(a => a.esito === 'pin') ? 'Attiva · PIN rifiutato' : AL.tentativo && !AL.tentativo.ok ? 'Attiva · centrale non raggiungibile' : AL.accessi.length > 1 ? `Attiva · ${AL.accessi.length} centrali collegate` : 'Attiva · centrale collegata')}</div>` : ''}
+  ${pr ? `<div class="lb">Integrazioni</div><div class="panel ls">${voce('shi', IC.tCasa, 'Integrazione Shelly', !CASA ? '…' : !CASA.attiva ? 'Spenta' : !CASA.cloud.configurato ? 'Attiva · chiave del cloud da aggiungere' : CASA.cloud.esito === 'valida' ? 'Attiva · chiave del cloud valida' : 'Attiva · chiave del cloud rifiutata')}${voce('ali', IC.tAllarme, 'Integrazione allarme', !AL ? '…' : !AL.attiva ? 'Spenta' : !AL.accesso.configurato ? 'Attiva · centrale da collegare' : AL.accessi.some(a => a.esito === 'pin') ? 'Attiva · PIN rifiutato' : AL.tentativo && !AL.tentativo.ok ? 'Attiva · centrale non raggiungibile' : AL.accessi.length > 1 ? `Attiva · ${AL.accessi.length} centrali collegate` : 'Attiva · centrale collegata')}${voce('fvi', IC.tFv, 'Fotovoltaico', fvVoce(), FVI?.stato === 'rifiutata' ? ' dg' : '')}</div>` : ''}
   <div class="lb">Sistema</div>
   <div class="panel ls">${voce('sis', IC.gear, 'Impianto e sistema', 'Gateway, cicli automatici, limiti · zona pericolo', ' dg')}</div>
   <p class="note c">Smart Clima${CFG.versione ? ' · v' + esc(CFG.versione) : ''}</p>`;
@@ -1485,7 +1486,7 @@ function vImp() {
   ${IMP.length ? gr.map(g => `<div class="lbl">${esc(g)}</div>${IMP.filter(i => i.gruppo === g).map(i => `<label class="fld${PERIC ? '' : ' lock'}"><small>${esc(i.label)}${i.riavvio ? ' ↻' : ''}</small><input data-imp="${i.k}" value="${esc(String(IMPD[i.k] ?? i.valore).replace('.', i.tipo === 'num' ? ',' : '.'))}" ${PERIC ? '' : 'disabled'} inputmode="${i.tipo === 'testo' ? 'text' : 'decimal'}">${i.aiuto ? `<span class="cap">${esc(i.aiuto)}</span>` : ''}</label>`).join('')}`).join('') : '<div class="note">Caricamento…</div>'}
   <button class="cta bad${PERIC ? '' : ' off'}" data-a="impsalva">Salva modifiche</button></div>`;
 }
-const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis, shi: vShi, ali: vAli };
+const ALTRO_VISTE = { acc: vAcc, cpin: vCpin, osp: vOsp, ospn: vOspn, not: vNot, reg: vReg, sis: vSis, shi: vShi, ali: vAli, fvi: vFvi };
 
 const b64 = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
@@ -1942,7 +1943,7 @@ document.addEventListener('input', (e) => {
     document.querySelector('[data-pd="calc"] span').innerHTML = pdCalcolo(d, S.wz.unita.length);
     return;
   }
-  if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; });
+  if (e.target.dataset.imp) { IMPD[e.target.dataset.imp] = e.target.value; return; } const m = e.target.dataset.m; if (!m) return; const [o, k] = m.split('.'); S[o][k] = e.target.value; if (o === 'fk') fvModifica(); });
 
 // ---- accesso con PIN (server: src/accesso.js). Una risposta 401 con `accesso` apre la schermata PIN; dopo l'accesso
 // la richiesta riparte da sola e si resta nella vista di prima (lo stato dell'app non si tocca).
@@ -2099,7 +2100,7 @@ async function caricaConfig() {
   if (VERIFICA) caricaStato(true);   // si aggancia alla lettura in corso sul server: risponde appena finisce
   // Con l'app aperta: lettura dell'impianto ogni POLL_S secondi (solo se la pagina è visibile).
   const POLL_S = 10;
-  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); } }, POLL_S * 1000);
+  setInterval(() => { if (!document.hidden && !PIN) { caricaStato(true); if (TAB === 'sistema' && SUB?.k === 'reg') caricaLog(); if (integr().shelly && (TAB === 'casa' || TAB === 'stato' || SUB?.k === 'shl' || SUB?.k === 'shi')) caricaCasa(); if (integr().allarme && (TAB === 'allarme' || TAB === 'stato' || SUB?.k === 'ali')) caricaAllarme(); if (SUB?.k === 'fvi') caricaFvi(); } }, POLL_S * 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; nonOltre(); if (!PIN) { caricaStato(true); caricaRun(); } });
   addEventListener('pageshow', nonOltre);
   setInterval(() => { if (!PIN) caricaRun(); }, 30000);
@@ -2619,6 +2620,86 @@ Object.assign(ACT, {
       else if (a?.tentativo) toast('Dati salvati, ma la centrale non risponde', 'warn', AL_PERCHE[a.tentativo.errore] || '');
       else toast('Dati salvati');
     } catch (e) { f.invio = false; toast(e.message, 'err'); }
+    render();
+  },
+});
+
+// ---- Sistema → Fotovoltaico (solo PIN principale): collegamento a FusionSolar, sola lettura. Stati dalle tavole A-Fotovoltaico.
+// La password non torna mai dal server: dopo il salvataggio si vede solo «salvata» e si può cambiare.
+let FVI = null;
+async function caricaFvi() { try { FVI = await api('/api/fotovoltaico/config'); } catch {} rerender(); }
+function fvVoce() {
+  if (!FVI) return '…';
+  const s = FVI.stato;
+  return s === 'spento' || s === 'da-compilare' ? 'Non collegato' : s === 'rifiutata' ? 'Password rifiutata'
+    : s === 'irraggiungibile' ? `Huawei non risponde${FVI.dal ? ' dalle ' + hm(FVI.dal) : ''}` : s === 'limite' ? 'Troppe richieste'
+      : FVI.ultimo ? `Collegato · ultimo dato ${hm(FVI.ultimo)}` : 'Collegato';
+}
+const fvSalvata = () => FVI?.conto.password && !S.fk?.cambia;
+const fvPronta = () => !!(S.fk?.utente.trim() && (S.fk.password || fvSalvata()));
+// Mentre si scrive non si ridisegna (si perderebbe il fuoco): si aggiorna solo il pulsante e si toglie l'esito della prova.
+function fvModifica() {
+  if (S.fk.trovato) { S.fk.trovato = null; return rerender(); }
+  document.querySelector('[data-a="fvProva"]')?.classList.toggle('off', !fvPronta() || S.fk.invio);
+}
+function fvStato() {
+  const ult = FVI.ultimo ? `Ultimo dato ${hm(FVI.ultimo)}.` : '';
+  const c = (ic, cls, t, sub) => `<div class="st0"><span class="ic ${cls}">${I(ic)}</span><div><b>${t}</b><span>${sub}</span></div></div>`;
+  switch (FVI.stato) {
+    case 'da-compilare': return c(IC.cloud, '', 'Non collegato', 'Compila i campi e prova il collegamento.');
+    case 'rifiutata': return c(IC.warn, 'dg', 'Password rifiutata', 'Huawei non accetta utente o password. Tocca «Cambia» e riscrivila, oppure chiedila all\'installatore.');
+    case 'limite': return c(IC.warn, 'wn', 'Troppe richieste', `Huawei limita le letture. Riprova tra qualche minuto. ${ult}`);
+    case 'irraggiungibile': return c(IC.warn, 'wn', 'Huawei non raggiungibile', `Il server ${esc(new URL(FVI.server).hostname.split('.')[0])} non risponde. ${ult}`);
+    case 'vecchio': return c(IC.warn, 'wn', 'Dati in ritardo', `Da ${Math.round((Date.now() - FVI.ultimo) / 60e3)} minuti FusionSolar non manda dati nuovi. ${ult}`);
+    case 'in-attesa': return c(IC.cloud, 'okc', 'Collegato', 'In attesa del primo dato.');
+    default: return c(IC.check, 'okc', 'Collegato', ult ? ult.slice(0, -1) : '');
+  }
+}
+function vFvi() {
+  if (!FVI) return tit('Fotovoltaico') + '<div class="note">Caricamento…</div>';
+  const f = S.fk || (S.fk = { utente: FVI.conto.utente, password: '', server: FVI.conto.server, cambia: false, av: false, invio: false, trovato: null });
+  const sw = `<div class="panel"><div class="row0"><div><b>Fotovoltaico</b><span>Produzione e consumi letti da FusionSolar</span></div><button class="sw ${FVI.attiva ? 'on' : ''}" data-a="fvAttiva" role="switch" aria-checked="${FVI.attiva}" aria-label="Fotovoltaico"></button></div></div>`;
+  if (!FVI.attiva) return `<div class="cs">${tit('Fotovoltaico')}${sw}</div>`;
+  const rif = FVI.stato === 'rifiutata', ok = !rif && FVI.conto.password && !f.cambia;
+  const pw = fvSalvata()
+    ? `<div class="fld${rif ? ' err' : ''}"><small>Password</small><div class="row0"><input value="•••••  (salvata)" disabled><button class="mini" data-a="fvCambia">Cambia</button></div></div>`
+    : `<label class="fld${rif ? ' err' : ''}"><small>Password</small><input data-m="fk.password" value="${esc(f.password)}" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="Password dell'utente API"></label>`;
+  const t = f.trovato;
+  return `<div class="cs">${tit('Fotovoltaico')}${sw}
+  <div class="lb">Collegamento</div>
+  <label class="fld"><small>Utente API</small><input data-m="fk.utente" value="${esc(f.utente)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="es. utente_api"></label>
+  <p class="note" style="margin:-4px 4px 10px">Il nome creato dall'installatore.</p>
+  ${pw}
+  <button class="mini" data-a="fvAv" aria-expanded="${f.av}">Avanzate ${f.av ? '▴' : '▾'}</button>
+  ${f.av ? `<label class="fld" style="margin-top:10px"><small>Server</small><input data-m="fk.server" value="${esc(f.server)}" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://eu5.fusionsolar.huawei.com"></label>` : ''}
+  <button class="cta${ok && !t ? ' g' : ''}${!fvPronta() || f.invio ? ' off' : ''}" data-a="fvProva">${f.invio ? 'Prova in corso…' : 'Prova collegamento'}</button>
+  ${t ? `<div class="lb">${I(IC.check)} Trovato</div><div class="panel">
+    <div class="row0"><span>Impianto</span><b>${esc(t.nome)}</b></div>
+    <div class="row0" style="margin-top:8px"><span>Inverter</span><b>${esc(t.inverter || '—')}</b></div>
+    <div class="row0" style="margin-top:8px"><span>Contatore</span><b>${t.contatore ? '✓ presente' : 'non trovato'}</b></div>
+    <button class="cta${f.invio ? ' off' : ''}" data-a="fvSalva">Salva</button></div>` : ''}
+  <div class="lb">Stato</div><div class="panel">${fvStato()}</div>
+  <p class="note">Solo letture: l'app non comanda l'inverter. La password resta cifrata sul server dell'app e non viene più mostrata.</p></div>`;
+}
+Object.assign(ACT, {
+  async fvAttiva() {
+    try { FVI = await api('/api/fotovoltaico/integrazione', 'PUT', { attiva: !FVI.attiva }); const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; } catch (e) { toast(e.message, 'err'); }
+    render();
+  },
+  fvCambia() { S.fk.cambia = true; S.fk.password = ''; S.fk.trovato = null; render(); },
+  fvAv() { S.fk.av = !S.fk.av; render(); },
+  async fvProva() {
+    const f = S.fk; if (f.invio || !fvPronta()) return;
+    f.invio = true; f.trovato = null; render();
+    try { f.trovato = (await api('/api/fotovoltaico/prova', 'POST', { utente: f.utente, password: f.password, server: f.server })).impianto; }
+    catch (e) { toast(e.message, 'err'); }
+    f.invio = false; render();
+  },
+  async fvSalva() {
+    const f = S.fk; if (f.invio) return;
+    f.invio = true; render();
+    try { FVI = await api('/api/fotovoltaico/config', 'PUT', { utente: f.utente, password: f.password, server: f.server }); S.fk = null; const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; toast('Fotovoltaico collegato', 'ok', 'Il primo dato arriva entro qualche minuto'); }
+    catch (e) { f.invio = false; toast(e.message, 'err'); }
     render();
   },
 });

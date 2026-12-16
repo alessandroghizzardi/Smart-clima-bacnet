@@ -685,3 +685,4 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 @keyframes goccia{to{transform:translate(-50%,-75%) rotate(360deg)}}
 .ondat{font-size:12px;font-weight:600;color:var(--muted);animation:bblink 1.6s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.goccia::before,.goccia::after,.ondat{animation:none}}
+.cs .st0 .ic.wn{color:var(--warn)}.fld.err{border-color:var(--bad)}.fld .row0 input{flex:1;min-width:0}.cs>.mini{margin:0 0 2px 4px}.cs .lb svg{width:14px;height:14px;fill:none;stroke:var(--ok);stroke-width:2.4;vertical-align:-2px}

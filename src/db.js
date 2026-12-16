@@ -126,6 +126,12 @@ const MIGRAZIONI = [
     if (u?.lettura) s('allarme.letture', { 1: { il: u.il, lettura: u.lettura, nomi: g('allarme.nomi') } });
     d.prepare('DELETE FROM kv WHERE k=?').run('allarme.accesso');
   },
+  // 8 · Fotovoltaico (FusionSolar): curva ogni 5 minuti (kW del fotovoltaico e del contatore, + = ceduta in rete),
+  // potata a 3 mesi come le letture, e totali di giorno/mese/anno in kWh, tenuti per sempre. La configurazione sta in kv.
+  (d) => d.exec(`
+    CREATE TABLE fv_punti (ts INTEGER PRIMARY KEY, giorno TEXT NOT NULL, fv REAL, rete REAL);
+    CREATE INDEX fv_punti_giorno ON fv_punti(giorno);
+    CREATE TABLE fv_totali (periodo TEXT PRIMARY KEY, prodotto REAL, consumato REAL, immesso REAL, autoconsumo REAL, comprato REAL, aggiornato INTEGER NOT NULL);`),
 ];
 function migra(d, migrazioni, primaDi = () => {}) {
   const versione = d.prepare('PRAGMA user_version').get().user_version;
@@ -155,6 +161,7 @@ const q = {
   potaLog: db.prepare('DELETE FROM log WHERE ts < ?'),
   potaLetture: db.prepare('DELETE FROM readings WHERE ts < ?'),
   potaConsumi: db.prepare('DELETE FROM shelly_consumi WHERE giorno < ?'),
+  potaFv: db.prepare('DELETE FROM fv_punti WHERE giorno < ?'),
 };
 const addLog = (tipo, testo) => { q.log.run(Date.now(), tipo, testo); console.log(`[${tipo}] ${testo}`); };
 const kvGet = (k) => { const r = q.kvGet.get(k); return r ? JSON.parse(r.v) : null; };
@@ -165,7 +172,7 @@ const CONSERVA_GIORNI = 90;
 const pota = (ora = Date.now()) => {
   const limite = ora - CONSERVA_GIORNI * 86400e3;
   const giorno = new Date(limite).toLocaleDateString('sv-SE', { timeZone: cfg.timezone });
-  return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes), consumi: Number(q.potaConsumi.run(giorno).changes) };
+  return { log: Number(q.potaLog.run(limite).changes), letture: Number(q.potaLetture.run(limite).changes), consumi: Number(q.potaConsumi.run(giorno).changes), fv: Number(q.potaFv.run(giorno).changes) };
 };
 
 module.exports = { db, tx, addLog, kvGet, kvSet, pota, CONSERVA_GIORNI, migra, MIGRAZIONI, backupGiornaliero, CARTELLA_BACKUP, BACKUP_GIORNALIERI };

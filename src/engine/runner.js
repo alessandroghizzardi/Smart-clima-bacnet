@@ -63,6 +63,45 @@ const notifica = (ev, sc) => invia(ev, `#/programma/${sc.id}`);
 const nomeUnita = (id) => units.byId[id]?.nome || id;
 const gradi = (v) => v.toFixed(1).replace('.', ',');
 
+// Fotovoltaico per le fasi collegate (src/energia.js: {collegato, ok, kw, ts}); nei test si sostituisce con _leggiFv.
+let leggiFv = () => require('../energia').perProgramma();
+const kw = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1).replace('.', ','));
+
+// Fase collegata al fotovoltaico (regole in logic.decidiFv): aggiorna r.fv e ritorna cosa fare in questo ciclo:
+// {fase} = la fase da eseguire (questa, o la precedente sotto soglia), {spegni: true} = impianto spento sotto soglia,
+// {fase: null} = nessun comando (nessun dato dall'inizio della fase, o prima fase della giornata con «mantieni fase precedente»).
+// r.fv: {attiva, contro, dal, dato, senza, kw, ts, datoDal, spento, mano, ripresa}. `mano` = unità accese a mano mentre
+// l'impianto era spento dal fotovoltaico: restano come sono fino al cambio di fase. `ripresa` = gruppi della ripartenza.
+function passoFv(r, sc, i, stato, ora) {
+  const f = sc.fasi[i], prev = r.fv || null, lett = leggiFv() || {};
+  const d = L.decidiFv(f, lett, prev, ora), log = (s) => addLog('comando', `scenario "${sc.nome}": ${s}`);
+  const precedente = f.fv.sotto === 'precedente' && i > 0 ? sc.fasi[i - 1] : null;
+  r.fv = { attiva: d.attiva, contro: d.contro, dal: d.dal, dato: d.dato, senza: d.senza, kw: lett.kw ?? null, ts: lett.ts ?? null,
+    datoDal: d.dato ? null : prev?.datoDal ?? lett.ts ?? Date.now(), spento: !d.cambio && !!prev?.spento, mano: prev?.mano || [],
+    ...(prev?.ripresa && d.cambio !== 'spenta' ? { ripresa: prev.ripresa } : {}) };
+  if (!d.dato && prev?.dato !== false) log('il dato del fotovoltaico non arriva, lascio l\'impianto com\'è');
+  if (d.dato && prev?.dato === false) log('il dato del fotovoltaico è tornato');
+  if (d.senza && !prev?.senza) log('fotovoltaico non collegato, la fase va come con soglia 0 kW');
+  const sotto = `produzione ${kw(lett.kw)} kW, sotto i ${kw(f.fv.soglia)} kW`;
+  if (d.cambio === 'spenta') {
+    r.unita = {}; r.differita = null;
+    log(`${sotto}${prev?.attiva ? ` da ${L.FV.conferma} minuti` : ''}: ${f.fv.sotto === 'spegni' || precedente?.tipo === 'off' ? 'impianto spento' : precedente ? `resta la fase «${precedente.nome}»` : 'unità lasciate come sono'}`);
+  } else if (d.cambio || (!prev && d.attiva)) {      // parte (anche senza collegamento) o riparte
+    r.unita = {};
+    const dd = d.cambio === 'ripresa' ? f.differita || L.FV.ripresa : f.differita, fvMano = new Set(r.fv.mano);
+    r.differita = f.tipo === 'temp' && dd ? L.codaDifferita({ ...f, differita: dd }, sc.modo, sc.unita.filter(u => !fvMano.has(u)), stato, ora) : null;
+    if (d.cambio === 'ripresa' && !f.differita && r.differita) r.fv.ripresa = dd;
+    if (r.differita && !d.cambio) addLog('comando', `scenario "${sc.nome}": partenza differita, ${r.differita.gruppi.flat().length} unità in ${r.differita.gruppi.length} gruppi`);
+    if (d.cambio) log(`produzione ${kw(lett.kw)} kW, sopra i ${kw(f.fv.soglia)} kW${d.cambio === 'ripresa' ? ` da ${L.FV.conferma} minuti: la fase riparte` : ': la fase parte'}${r.differita ? `, a gruppi di ${dd.unita} ogni ${dd.minuti} minuti` : ''}`);
+  }
+  if (d.attiva === null) return { fase: null };
+  if (d.attiva) return { fase: f };
+  if (f.fv.sotto === 'spegni' || precedente?.tipo === 'off') return { spegni: true };
+  if (!precedente) return { fase: null };
+  const p = { ...precedente }; delete p.fv; delete p.differita;   // la fase precedente com'è, senza la sua partenza differita
+  return { fase: p };
+}
+
 // Fase da eseguire ora: quella della giornata ciclica, oppure quella scelta con «Salta alla fase» finché l'orario non la raggiunge
 // (il salto vale solo per la data in cui è stato chiesto).
 function faseDi(r, sc, n) {
@@ -86,16 +125,18 @@ async function passoImpianto(r, sc, n, stato) {
     addLog('comando', `scenario "${sc.nome}": ${i === -1 ? 'nessuna fase in corso' : `fase ${i + 1} di ${sc.fasi.length}`}`);
     // Boost con velocità propria interrotto dal cambio di fase: si rimette la velocità di prima (tranne se cambiata a mano).
     for (const [u, p] of Object.entries(r.unita || {})) if (p.stato === 'boost' && p.ventolaPrima !== undefined && !p.ventolaMano) rimetti[u] = p.ventolaPrima;
-    r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.sospesi = []; r.unita = {};
+    r.fase = i; r.spento = false; r.accese = []; r.mano = []; r.sospesi = []; r.unita = {}; r.fv = null;
     // Partenza differita: la coda si decide una volta sola, con lo stato letto all'inizio della fase.
     const f = sc.fasi[i];
-    r.differita = f?.tipo === 'temp' ? L.codaDifferita(f, sc.modo, sc.unita, stato, ora) : null;
+    // (fase collegata al fotovoltaico: la coda si decide quando la fase parte davvero, in passoFv)
+    r.differita = f?.tipo === 'temp' && !f.fv?.soglia ? L.codaDifferita(f, sc.modo, sc.unita, stato, ora) : null;
     if (r.differita) addLog('comando', `scenario "${sc.nome}": partenza differita, ${r.differita.gruppi.flat().length} unità in ${r.differita.gruppi.length} gruppi · parte il gruppo 1 (${r.differita.gruppi[0].map(nomeUnita).join(', ')})`);
   }
   r.ultimo_controllo = Date.now();
   const ventolaDiPrima = (piano) => { for (const [u, v] of Object.entries(rimetti)) piano[u] = { ...piano[u], ventola: piano[u]?.ventola ?? v }; return piano; };
   if (i === -1) { r.unita = {}; return Object.keys(rimetti).length ? eseguiPiano(ventolaDiPrima({}), stato, `scenario "${sc.nome}": fine boost`) : { comandi: [] }; }
-  const fase = sc.fasi[i], piano = {};
+  let fase = sc.fasi[i];
+  const piano = {};
   if (fase.tipo === 'off') {
     r.unita = {};
     if (r.spento) return { comandi: [] };
@@ -104,23 +145,35 @@ async function passoImpianto(r, sc, n, stato) {
     return esito;
   }
   const mano = aMano(r, sc, stato);
-  if (L.MODO_FASE[fase.tipo]) {                    // ventilazione / deumidificazione: accende e imposta la modalità, niente setpoint
-    for (const u of sc.unita) if (stato[u] && !mano.has(u)) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
+  const nulla = () => Object.keys(rimetti).length ? eseguiPiano(ventolaDiPrima({}), stato, `scenario "${sc.nome}": fine boost`) : { comandi: [] };
+  let spegniFv = false;
+  if (fase.fv) {
+    const x = passoFv(r, sc, i, stato, ora);
+    if (x.spegni) spegniFv = true; else if (!x.fase) return nulla(); else fase = x.fase;
+  } else r.fv = null;                                // collegamento tolto a fase in corso
+  const salta = new Set([...mano, ...(r.fv?.mano || [])]);
+  const diff = fase.differita || (fase === sc.fasi[i] ? r.fv?.ripresa : null);   // ripartenza a gruppi dopo il fotovoltaico
+  if (spegniFv) {                                  // sotto soglia con «Spegni impianto»: una volta, poi chi accende a mano resta acceso
+    r.unita = {};
+    if (r.fv.spento) { r.fv.mano = [...new Set([...r.fv.mano, ...sc.unita.filter(u => stato[u]?.acceso)])]; return nulla(); }
+    for (const u of sc.unita) if (!salta.has(u)) piano[u] = { power: 'off' };
+  } else if (L.MODO_FASE[fase.tipo]) {             // ventilazione / deumidificazione: accende e imposta la modalità, niente setpoint
+    for (const u of sc.unita) if (stato[u] && !salta.has(u)) piano[u] = { power: 'on', modo: L.MODO_FASE[fase.tipo] };
     r.unita = {};
   } else {
-    if (!fase.differita) r.differita = null;          // opzione tolta a fase in corso: partono tutte
+    if (!diff) r.differita = null;                    // opzione tolta a fase in corso: partono tutte
     else if (r.differita) {
-      const a = L.avanzaDifferita(r.differita, fase, sc.modo, stato, ora, mano);
+      const a = L.avanzaDifferita(r.differita, { ...fase, differita: diff }, sc.modo, stato, ora, salta);
       for (const u of a.uscite) addLog('comando', `scenario "${sc.nome}": ${nomeUnita(u)} accesa durante l'attesa, passa subito alla fase`);
       if (a.partito) { const p = a.partito, prima = p.gruppo - 1;
-        addLog('comando', `scenario "${sc.nome}": parte il gruppo ${p.gruppo} di ${p.di} (${p.unita.map(nomeUnita).join(', ')}) · ${p.motivo === 'salita' ? `stanze del gruppo ${prima} ${sc.modo === L.RISC ? 'salite' : 'scese'} di ${L.DIFFERITA.salita}°` : `passati ${fase.differita.minuti} minuti`}`); }
+        addLog('comando', `scenario "${sc.nome}": parte il gruppo ${p.gruppo} di ${p.di} (${p.unita.map(nomeUnita).join(', ')}) · ${p.motivo === 'salita' ? `stanze del gruppo ${prima} ${sc.modo === L.RISC ? 'salite' : 'scese'} di ${L.DIFFERITA.salita}°` : `passati ${diff.minuti} minuti`}`); }
       r.differita = L.ultimoGruppo(a.coda) ? null : a.coda;   // partito l'ultimo gruppo: nessuno aspetta più
     }
     const nuoveUnita = {};
     for (const u of sc.unita) {
       if (L.inAttesa(r.differita, u)) continue;       // in attesa del suo gruppo: nessun comando e nessuno stato (i gradini partono quando parte)
       const s = stato[u], prev = r.unita?.[u];
-      if (!s || mano.has(u)) { if (prev) nuoveUnita[u] = prev; continue; }   // saltata: tiene il suo stato (i gradini non ripartono)
+      if (!s || salta.has(u)) { if (prev) nuoveUnita[u] = prev; continue; }   // saltata: tiene il suo stato (i gradini non ripartono)
       const d = L.decidiUnita(fase, sc.modo, s.temp, prev, ora);
       const stanza = `stanza ${s.temp == null ? '—' : gradi(s.temp) + '°'}`;
       if (d.stato === 'gradino' || d.stato === 'boost') {
@@ -141,7 +194,8 @@ async function passoImpianto(r, sc, n, stato) {
     }
     r.unita = nuoveUnita;
   }
-  const esito = await eseguiPiano(ventolaDiPrima(piano), stato, `scenario "${sc.nome}" fase ${i + 1}`);
+  const esito = await eseguiPiano(ventolaDiPrima(piano), stato, `scenario "${sc.nome}" fase ${i + 1}${spegniFv ? ': fotovoltaico sotto soglia, spegni' : ''}`);
+  if (spegniFv) r.fv.spento = esito.comandi.every(c => c.ok);
   const accese = new Set(r.accese);                 // accese o spente dal programma: non contano come «a mano»
   for (const c of esito.comandi) if (c.cosa === 'power' && c.ok) { if (c.a === 'on') accese.add(c.unita); else accese.delete(c.unita); }
   r.accese = [...accese];
@@ -205,7 +259,7 @@ async function decidi(n = clock.adesso()) {
     const esistente = run(sc.id);
     const r = esistente || { scenario_id: sc.id, nome: sc.nome, data: n.data, fase: -1, unita: {}, avviato: Date.now(), ultimo_controllo: null };
     Object.assign(r, { nome: sc.nome, data: n.data });
-    const prima = { fase: r.fase, unita: r.unita || {} };
+    const prima = { fase: r.fase, unita: r.unita || {}, fv: r.fv?.attiva ?? null };
     try {
       const esito = await passoImpianto(r, sc, n, await leggi());
       const ko = esito.comandi.filter(c => !c.ok).length;
@@ -343,12 +397,22 @@ const salta = (id, fase) => esclusivo(async () => {
   await decidi(n);
 });
 
+// Fase collegata al fotovoltaico, per la scheda dello scenario: soglia, scelta sotto soglia e stato del run (null se non collegata).
+// alle = ora in cui cambia se la produzione resta dall'altra parte; dalle = ora dell'ultimo cambio; precedente = nome della fase tenuta.
+function fvBanner(sc, i, r, n) {
+  const f = sc.fasi[i]; if (!f.fv?.soglia) return null;
+  const x = r?.fv || {}, hh = (m) => (m == null ? null : L.hhmm(((m % 1440) + 1440) % 1440));
+  return { soglia: f.fv.soglia, sotto: f.fv.sotto, attiva: x.attiva ?? null, kw: x.kw ?? null, dato: x.dato !== false, senza: !!x.senza, datoDal: x.datoDal || null,
+    da: x.contro != null ? clock.minutoDi(n) - x.contro : null, alle: x.contro != null ? hh(x.contro + L.FV.conferma) : null, dalle: hh(x.dal),
+    precedente: f.fv.sotto === 'precedente' && i > 0 ? sc.fasi[i - 1].nome || `Fase ${i}` : null };
+}
+
 // Banner di uno scenario di oggi (vedi situazione).
 function banner(sc, r, n) {
   const min = L.minuti(n.ora), c = L.confini(sc);
   const coda = r?.differita || null, att = (id) => L.gruppoInAttesa(coda, id);
   const unita = sc.unita.map(id => ({ id, nome: nomeUnita(id), ...(r?.unita?.[id] || {}), ...(r?.mano?.includes(id) ? { aMano: true } : {}), ...(att(id) ? { attesa: att(id) } : {}) }));
-  const inAttesa = unita.filter(u => u.attesa).length, fd = r && sc.fasi[r.fase]?.differita;
+  const inAttesa = unita.filter(u => u.attesa).length, fd = r && (sc.fasi[r.fase]?.differita || r.fv?.ripresa);
   // Minuti al prossimo gruppo della partenza differita (al più tardi: può partire prima se le stanze salgono).
   const prossimoGruppo = inAttesa && fd ? Math.max(0, fd.minuti - (clock.minutoDi(n) - coda.dal)) : null;
   const base = { scenario_id: sc.id, nome: sc.nome, modo: sc.modo, zona: sc.gruppo, nFasi: sc.fasi.length, nUnita: sc.unita.length,
@@ -365,7 +429,7 @@ function banner(sc, r, n) {
     // arrivo: temperatura della stanza a cui l'unità smette di salire (o scendere) — il target del mantenimento se c'è,
     // altrimenti quello della fase. Serve all'anello delle card (i gradini e il boost sono tappe intermedie).
     const arrivo = f.tipo === 'temp' ? L.mantenimento(f)?.target ?? f.target ?? null : null;
-    return { ...base, stato: 'in_corso', fase: i, nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null, arrivo,
+    return { ...base, stato: 'in_corso', fase: i, fv: fvBanner(sc, i, r, n), nomeFase: f.tipo === 'off' ? 'Spegni impianto' : f.nome, faseTipo: f.tipo, target: f.target ?? null, arrivo,
       dalle: L.hhmm(c[i].inizio), finoAlle: L.hhmm(c[i].fine), progresso: Math.min(1, Math.max(0, (m - c[i].inizio) / (c[i].fine - c[i].inizio))),
       poi: prossima ? { nome: prossima.tipo === 'off' ? 'Spegni impianto' : prossima.nome, tipo: prossima.tipo, target: prossima.target ?? null } : null };
   }
@@ -400,4 +464,4 @@ const avviaTimer = () => {
 const fermaTimer = () => { clearInterval(timer); return coda; };   // per la chiusura: aspetta il ciclo in corso
 
 module.exports = { tick, decidi, casella, risolvi, interrompiOggi, interrompiTutto, cancellaScenario, aggiornaScenario, salta,
-  situazione, avviaTimer, fermaTimer, esclusivo, run, runs };
+  situazione, avviaTimer, fermaTimer, esclusivo, run, runs, _leggiFv: (fn) => { leggiFv = fn; } };

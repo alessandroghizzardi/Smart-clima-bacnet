@@ -15,7 +15,7 @@ function descriviFase(sc, i) {
 
 const elenco = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} e ${a[a.length - 1]}`);
 
-// prima/dopo: { fase, unita: { id: { stato, setpoint, spento } } }; fase -1 = nessuna fase in corso. nomeUnita(id) → nome leggibile.
+// prima/dopo: { fase, unita: { id: { stato, setpoint, spento } }, fv }; prima.fv = attiva prima del ciclo, dopo.fv = r.fv; fase -1 = nessuna fase in corso. nomeUnita(id) → nome leggibile.
 // Ritorna [{ titolo, testo }]: al massimo una notifica per tipo di evento in un ciclo (le unità si raggruppano).
 function eventi(sc, prima, dopo, nomeUnita) {
   const titolo = (t) => `«${sc.nome}» · ${t}`;
@@ -26,6 +26,14 @@ function eventi(sc, prima, dopo, nomeUnita) {
   }
   if (dopo.fase < 0) return [];
   const fase = sc.fasi[dopo.fase], out = [], entrate = [], uscite = [];
+  // Fase collegata al fotovoltaico: sotto soglia (spenta o fase precedente) e ripresa. dopo.fv = r.fv del run.
+  const fv = dopo.fv?.attiva ?? null;
+  if (fase?.fv?.soglia && fv !== null && fv !== prima.fv && !(prima.fv === null && fv)) {
+    const prec = fase.fv.sotto === 'precedente' ? sc.fasi[dopo.fase - 1] : null, kw = (v) => String(v).replace('.', ',');
+    const sotto = !prec ? (fase.fv.sotto === 'spegni' ? 'impianto spento' : 'unità lasciate come sono') : prec.tipo === 'off' ? 'impianto spento' : `resta la fase «${prec.nome}»`;
+    out.push(fv ? { titolo: titolo('fotovoltaico'), testo: `Produzione sopra ${kw(fase.fv.soglia)} kW: riparte la fase «${fase.nome}»` }
+      : { titolo: titolo('fotovoltaico'), testo: `Produzione sotto ${kw(fase.fv.soglia)} kW: ${sotto}` });
+  }
   for (const [id, d] of Object.entries(dopo.unita || {})) {
     const p = prima.unita?.[id]; if (!p) continue;  // nessuno stato precedente (lettura mancante): niente da confrontare
     if (p.stato !== 'mant' && d.stato === 'mant') entrate.push(nomeUnita(id));

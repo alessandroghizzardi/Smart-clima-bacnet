@@ -189,6 +189,11 @@ function adesso() {
   return { stato: q0.stato, errore: q0.errore, dal: q0.dal, ts: u?.ts || null, fv: tondo(u?.fv), rete: tondo(u?.rete), casa: tondo(fl.casa), daFv: tondo(fl.daFv),
     notte: imp ? E.notte(imp.lat, imp.lon, Date.now()) : null };
 }
+// Per il Programma (fasi collegate al fotovoltaico): collegato, dato valido (non più vecchio di 15 minuti) e produzione in kW.
+function perProgramma() {
+  const u = kvGet(K.ultimo), q0 = quadro();
+  return { collegato: collegato(), ok: q0.stato === 'ok', kw: u?.fv ?? null, ts: u?.ts || null };
+}
 const totaleDi = (periodo) => { const r = q.totaleDi.get(periodo); return r ? { ...r } : null; };
 
 // vista giorno: curva ogni 5 minuti, buchi, totali del giorno; mese: totali per giorno; anno: totali per mese.
@@ -221,4 +226,4 @@ function dati(vista = 'giorno', data) {
 }
 
 if (attiva()) setImmediate(avvia);
-module.exports = { attiva, collegato, quadro, imposta, prova, salva, dati, adesso, avvia, ferma, giro, _q: q };
+module.exports = { attiva, collegato, quadro, imposta, prova, salva, dati, adesso, perProgramma, avvia, ferma, giro, _q: q };

@@ -638,9 +638,13 @@ const buco = (passo) => (c) => c.p1.parsed.x - c.p0.parsed.x > 3 * passo;
 const sfuma = (c) => (ctx) => { const a = ctx.chart.chartArea; if (!a) return c + '30'; const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, c + '38'); g.addColorStop(1, c + '00'); return g; };
 // Al tocco: riga verticale tratteggiata sull'istante scelto.
 const crocePlugin = (col) => ({ id: 'croce', afterDatasetsDraw(c) { const a = c.tooltip?.getActiveElements(); if (!a?.length) return; const x = a[0].element.x, k = c.ctx; k.save(); k.setLineDash([3, 3]); k.strokeStyle = col; k.beginPath(); k.moveTo(x, c.chartArea.top); k.lineTo(x, c.chartArea.bottom); k.stroke(); k.restore(); } });
-// Linea tratteggiata della media di tutte le letture in vista: sta dentro i dati, quindi non allarga la scala.
-const mediaPlugin = (col) => ({ id: 'media', afterDatasetsDraw(c) { const v = c.data.datasets.filter(d => d.yAxisID !== 'y2').flatMap(d => d.data.map(q => q.y)).filter(y => y != null); if (!v.length) return; const y = v.reduce((t, x) => t + x, 0) / v.length;
-  const p = c.scales.y.getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = col; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke(); k.globalAlpha = 1; k.fillStyle = col; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = 'right'; k.fillText(`media ${fmt(y)}°`, a.right, p - 5); k.restore(); } });
+// Media tratteggiata delle letture in vista (sta dentro i dati, non allarga la scala): una per le serie a sinistra (in grigio, etichetta a destra) e una per quella a destra (sensore
+// esterno: nel suo colore, sul suo asse, etichetta a sinistra).
+const mediaPlugin = (col) => ({ id: 'media', afterDatasetsDraw(c) {
+  const riga = (dd, sc, colore, sx) => { const v = dd.flatMap(d => d.data.map(q => q.y)).filter(y => y != null); if (!v.length || !c.scales[sc]) return; const y = v.reduce((t, x) => t + x, 0) / v.length;
+    const p = c.scales[sc].getPixelForValue(y), a = c.chartArea, k = c.ctx; k.save(); k.setLineDash([5, 4]); k.strokeStyle = colore; k.globalAlpha = .7; k.beginPath(); k.moveTo(a.left, p); k.lineTo(a.right, p); k.stroke();
+    k.globalAlpha = 1; k.fillStyle = colore; k.font = '600 11px Inter,system-ui,sans-serif'; k.textAlign = sx ? 'left' : 'right'; k.fillText(`media ${fmt(y)}°`, sx ? a.left + 4 : a.right, p - 5); k.restore(); };
+  const ds = c.data.datasets; riga(ds.filter(d => d.yAxisID !== 'y2'), 'y', col, false); const e = ds.filter(d => d.yAxisID === 'y2'); if (e.length) riga(e, 'y2', e[0].borderColor, true); } });
 // Tacche dell'asse x: ogni 6 ore (24 ore), a mezzanotte (7 giorni: giorno della settimana), ogni lunedì (30 giorni).
 function tacche(p, ore) {
   const d = new Date(p[0]); d.setMinutes(0, 0, 0); while (d.getHours() % Math.min(ore, 24) || (ore > 24 && d.getDay() !== 1)) d.setHours(d.getHours() + 1);
@@ -648,7 +652,7 @@ function tacche(p, ore) {
 }
 // Grafico a linee condiviso da Home e Grafico: stesso disegno e stesso tocco (riga verticale, valori di tutte le serie, media).
 // `serie`: [{ label, colore, dati: [{x, y}], destra }] sulla stessa griglia di istanti (null dove una serie non ha dati).
-// La prima ha la sfumatura; `destra` (sensore esterno) è tratteggiata, sul suo asse a destra e fuori dalla media.
+// La prima ha la sfumatura; `destra` (sensore esterno, in salvia) sta sul suo asse a destra con la sua media.
 // Se la chiave non cambia si aggiornano solo dati e periodo (niente lavoro a ogni poll).
 // Fotovoltaico: `unita` 'kW', senza media, asse da 0, `ponti: false` (un null interrompe la linea: il buco resta buco);
 // per serie `area` (opacità esadecimale, riempimento pieno) e `linea: false` (solo area).
@@ -660,7 +664,7 @@ function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie, unita = '°', m
   const st = getComputedStyle(document.body), css = (n) => st.getPropertyValue(n).trim(), mu = css('--muted'), ln = css('--line'), cd = css('--card'), tx = css('--text');
   const gap = buco(passo), punto = (c) => ({ pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: cd, pointHoverBackgroundColor: c, cubicInterpolationMode: 'monotone', spanGaps: ponti });
   const ds = serie.map((s, i) => { const c = s.colore; return s.destra
-    ? { label: s.label, data: s.dati, yAxisID: 'y2', borderColor: c, borderWidth: 1.4, borderDash: [4, 4], fill: false, ...punto(c) }
+    ? { label: s.label, data: s.dati, yAxisID: 'y2', borderColor: c, borderWidth: 1.8, fill: false, ...punto(c) }
     : s.area ? { label: s.label, data: s.dati, borderColor: c, borderWidth: s.linea === false ? 0 : 2, ...punto(c), fill: 'origin', backgroundColor: c + s.area, ...(s.linea === false ? { pointHoverRadius: 0 } : {}) }
     : { label: s.label, data: s.dati, borderColor: c, borderWidth: i ? 2 : 2.5, ...punto(c), fill: i === 0 ? 'origin' : false, backgroundColor: i === 0 ? sfuma(c) : c,
       segment: { borderDash: q => gap(q) ? [4, 5] : undefined, borderWidth: q => gap(q) ? 1.2 : undefined, borderColor: q => gap(q) ? c + '80' : undefined, backgroundColor: q => gap(q) ? 'transparent' : undefined } }; });
@@ -683,13 +687,26 @@ function disegna() {
   const chiave = S.g.sel.join('|') + '#' + p.join('-') + '#' + S.g.range + '#' + palette().key;
   chart = graficoLinee(cv, chart, chiave, { p, passo, r: S.g.range, serie: S.g.sel.map((k, i) => ({ label: nomeSerie(k), colore: colore(k), dati: dd[i] })) });
 }
-// Il sensore esterno misura a intervalli irregolari: dove manca una misura si stima tra le due vicine (se distano
-// al più PONTE_MAX), così il tocco mostra sempre anche l'esterna. Le stime hanno `stima` e nel fumetto «≈».
-function stimaBuchi(d) {
-  const noti = d.filter(q => q.y != null);
-  return d.map(q => { if (q.y != null) return q;
-    const j = noti.findIndex(n => n.x > q.x), a = noti[j - 1], b = noti[j];
-    return j > 0 && b.x - a.x <= PONTE_MAX ? { x: q.x, y: a.y + (b.y - a.y) * (q.x - a.x) / (b.x - a.x), stima: true } : q; });
+// Il sensore esterno manda una misura solo quando la temperatura cambia (di solito di mezzo grado), quindi poche al
+// giorno. Come l'app Shelly si ipotizza una curva morbida tra le misure (monotona: non inventa picchi). Prima della
+// prima misura del giorno si parte dall'ultima della settimana; dopo l'ultima il valore resta quello fino ad adesso.
+// Le ipotesi hanno `stima` e nel fumetto «≈». Senza nessuna misura la linea non c'è.
+function curvaEsterna(note, xs) {
+  if (!note.length) return xs.map(x => ({ x, y: null }));
+  const n = note.length, X = note.map(p => p[0]), Y = note.map(p => p[1]), d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((Y[i + 1] - Y[i]) / (X[i + 1] - X[i]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] ?? 0 : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  for (let i = 0; i < n - 1; i++) { if (!d[i]) { m[i] = m[i + 1] = 0; continue; }   // Fritsch-Carlson: niente oscillazioni
+    const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b; if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; } }
+  const vero = new Set(X.filter((x, i) => !note[i][2]));
+  return xs.map(x => {
+    if (x < X[0]) return { x, y: null };
+    if (vero.has(x)) return { x, y: Y[X.indexOf(x)] };
+    if (x >= X[n - 1]) return { x, y: Y[n - 1], stima: true };
+    const i = X.findIndex((v, k) => x >= v && x < X[k + 1]), h = X[i + 1] - X[i], s = (x - X[i]) / h;
+    const y = (2 * s ** 3 - 3 * s * s + 1) * Y[i] + (s ** 3 - 2 * s * s + s) * h * m[i] + (-2 * s ** 3 + 3 * s * s) * Y[i + 1] + (s ** 3 - s * s) * h * m[i + 1];
+    return { x, y, stima: true };
+  });
 }
 // Card della Home: media interna per mezz'ora più la temperatura di adesso e, se c'è, il sensore esterno sulla stessa griglia.
 function disegna24() {
@@ -697,14 +714,19 @@ function disegna24() {
   const b = Date.now(), a = b - 86400e3, F = 1800e3, m = new Map(), metti = (x, i, y) => { const e = m.get(x) || [null, null]; e[i] = y; m.set(x, e); };
   (H24.pts || []).filter(x => x[0] >= a).forEach(([x, y]) => metti(x, 0, y));
   if (H24.ora != null) metti(b, 0, H24.ora);
-  const s = sensEsterno();
+  const s = sensEsterno(), note = [];
   if (s) {
-    const fasce = new Map(); (SENS[s.id]?.giorno || []).filter(x => x.t >= a).forEach(x => { const k = Math.floor(x.t / F) * F + F / 2, e = fasce.get(k) || [0, 0]; e[0] += (x.min + x.max) / 2; e[1]++; fasce.set(k, e); });
-    fasce.forEach(([v, n], x) => metti(x, 1, v / n));
-    if (s.temp != null && s.misurato) metti(Math.min(Math.max(s.misurato, a), b), 1, s.temp);
+    for (let x = Math.floor(a / F) * F + F / 2; x < b; x += F) if (x >= a) metti(x, 0, m.get(x)?.[0] ?? null);   // griglia piena: la curva arriva ovunque
+    const fasce = new Map(), st = SENS[s.id] || {};
+    (st.giorno || []).filter(x => x.t >= a).forEach(x => { const k = Math.floor(x.t / F) * F + F / 2, e = fasce.get(k) || [0, 0]; e[0] += (x.min + x.max) / 2; e[1]++; fasce.set(k, e); });
+    const prima = [...(st.settimana || []), ...(st.giorno || [])].filter(x => x.t < a && x.min != null).sort((p, q) => p.t - q.t).at(-1);
+    if (prima) { metti(a, 1, null); note.push([a, (prima.min + prima.max) / 2, true]); }   // dal bordo sinistro, col valore di prima
+    fasce.forEach(([v, k], x) => { metti(x, 1, v / k); note.push([x, v / k]); });
+    if (s.temp != null && s.misurato) { const x = Math.min(Math.max(s.misurato, a), b); metti(x, 1, s.temp); note.push([x, s.temp]); }
+    note.sort((p, q) => p[0] - q[0]);
   }
   const xs = [...m.keys()].sort((x, y) => x - y), serie = [{ label: 'Interna', colore: palette().tutto, dati: xs.map(x => ({ x, y: m.get(x)[0] })) }];
-  if (s) serie.push({ label: 'Esterna', colore: getComputedStyle(document.body).getPropertyValue('--muted').trim(), destra: true, dati: stimaBuchi(xs.map(x => ({ x, y: m.get(x)[1] }))) });
+  if (s) serie.push({ label: 'Esterna', colore: getComputedStyle(document.body).getPropertyValue('--sv').trim(), destra: true, dati: curvaEsterna(note.filter((p, i) => !i || p[0] !== note[i - 1][0]), xs) });
   chartH = graficoLinee(cv, chartH, 'h24#' + serie.length + '#' + palette().key, { p: [a, b], passo: F, r: '1', serie });
 }
 function vDate() {
@@ -2252,7 +2274,7 @@ function vCsDisp() {
   ${u.maiSpegnere ? '<p class="note">Segnata «Non spegnere mai»: «Spegni tutto» la lascia com\'è.</p>' : ''}</div>`;
 }
 
-// Grafici del sensore in SVG (niente Chart.js: due figure semplici, in grafite).
+// Grafici del sensore in SVG (niente Chart.js: due figure semplici, in salvia come l'esterna in Home).
 function svg24(p) {
   const W = TABLET.matches ? 560 : 340, H = 150, L = 30, B = 20, T = 8, fine = Date.now(), ini = fine - 24 * 3600e3;
   const v = p.filter(x => x.t >= ini).map(x => ({ t: x.t, y: (x.min + x.max) / 2 }));
@@ -2262,7 +2284,8 @@ function svg24(p) {
   const { seg: si, ponti } = tratti(v.map(x => x.t)), pt = (i) => `${X(v[i].t).toFixed(1)},${Y(v[i].y).toFixed(1)}`, seg = si.map(x => x.map(pt));
   const gy = [lo, (lo + hi) / 2, hi].map(y => `<line x1="${L}" x2="${W - 4}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${nGradi(y).replace(',0', '')}°</text>`).join('');
   const gx = [0, 6, 12, 18, 24].map(h => { const t = ini + h * 3600e3; return `<text x="${X(t)}" y="${H - 4}" text-anchor="${h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}">${h === 24 ? 'ora' : hm(t)}</text>`; }).join('');
-  return `<svg class="g24" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura delle ultime 24 ore"><g class="gr">${gy}</g><g class="ax">${gx}</g>${ponti.map(([i, j]) => `<polyline class="pn" points="${pt(i)} ${pt(j)}"/>`).join('')}${seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}"/>`).join('')}${seg.filter(s => s.length === 1).map(s => `<circle r="2.5" cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}"/>`).join('')}</svg>`;
+  const md = v.reduce((t, x) => t + x.y, 0) / v.length;
+  return `<svg class="g24" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura delle ultime 24 ore"><g class="gr">${gy}</g><g class="md"><line x1="${L}" x2="${W - 4}" y1="${Y(md)}" y2="${Y(md)}"/><text x="${W - 4}" y="${Y(md) - 5}" text-anchor="end">media ${nGradi(md)}°</text></g><g class="ax">${gx}</g>${ponti.map(([i, j]) => `<polyline class="pn" points="${pt(i)} ${pt(j)}"/>`).join('')}${seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}"/>`).join('')}${seg.filter(s => s.length === 1).map(s => `<circle r="2.5" cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}"/>`).join('')}</svg>`;
 }
 function svg7(p) {
   if (!p.length) return '<div class="note">Nessun dato negli ultimi 7 giorni.</div>';

@@ -656,9 +656,20 @@ function tacche(p, ore) {
 // Se la chiave non cambia si aggiornano solo dati e periodo (niente lavoro a ogni poll).
 // Fotovoltaico: `unita` 'kW', senza media, asse da 0, `ponti: false` (un null interrompe la linea: il buco resta buco);
 // per serie `area` (opacità esadecimale, riempimento pieno) e `linea: false` (solo area).
+// Scale con il sensore esterno: la posizione dice com'è davvero. Esterna più fredda dell'interna (in media) → sta sotto,
+// in una fascia bassa sulla sua scala; più calda → sta sopra. Se i valori si sovrappongono, una scala sola per tutte e due.
+function scaleEsterna(serie) {
+  const val = (f) => serie.filter(f).flatMap(s => s.dati.map(q => q.y)).filter(y => y != null);
+  const vi = val(s => !s.destra), ve = val(s => s.destra); if (!vi.length || !ve.length) return null;
+  const li = Math.min(...vi), hi = Math.max(...vi), le = Math.min(...ve), he = Math.max(...ve);
+  if (le <= hi && he >= li) { const r = { min: Math.floor(Math.min(li, le) - 0.5), max: Math.ceil(Math.max(hi, he) + 0.5) }; return { y: r, y2: { ...r } }; }
+  const fascia = (lo, up, a, b) => { const t = Math.max(up - lo, 1) / (b - a), min = lo - a * t; return { min, max: min + t }; };   // [lo, up] tra le frazioni a e b dell'altezza
+  const sotto = he < li;
+  return sotto ? { y: fascia(li, hi, 0.42, 0.95), y2: fascia(le, he, 0.05, 0.32) } : { y: fascia(li, hi, 0.05, 0.58), y2: fascia(le, he, 0.68, 0.95) };
+}
 function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie, unita = '°', media = true, ponti = true }) {
   if (vecchio && vecchio.canvas === cv && vecchio.$chiave === chiave) {
-    serie.forEach((s, i) => { vecchio.data.datasets[i].data = s.dati; }); Object.assign(vecchio.options.scales.x, { min: p[0], max: p[1] }); vecchio.update('none'); return vecchio;
+    serie.forEach((s, i) => { vecchio.data.datasets[i].data = s.dati; }); Object.assign(vecchio.options.scales.x, { min: p[0], max: p[1] }); const sc = scaleEsterna(serie); if (sc) { Object.assign(vecchio.options.scales.y, sc.y); Object.assign(vecchio.options.scales.y2, sc.y2); } vecchio.update('none'); return vecchio;
   }
   if (vecchio) vecchio.destroy();
   const st = getComputedStyle(document.body), css = (n) => st.getPropertyValue(n).trim(), mu = css('--muted'), ln = css('--line'), cd = css('--card'), tx = css('--text');
@@ -672,11 +683,11 @@ function graficoLinee(cv, vecchio, chiave, { p, passo, r, serie, unita = '°', m
   const ore = { 1: 6, 7: 24, 30: 168 }[r] || 0, gradi = gr ? { color: mu, precision: 0, callback: v => Number.isInteger(v) ? v + '°' : '' } : { color: mu, maxTicksLimit: 4, callback: v => fmt(v, Number.isInteger(v) ? 0 : 1) + ' ' + unita };
   const xt = ore ? { afterBuildTicks: a => { a.ticks = tacche([a.min, a.max], ore); }, ticks: { color: mu, autoSkip: false, maxRotation: 0, callback: v => r === '1' ? String(new Date(v).getHours()).padStart(2, '0') + ':00' : r === '7' ? ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'][new Date(v).getDay()] : new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } }
     : { ticks: { color: mu, maxTicksLimit: 5, maxRotation: 0, callback: v => new Date(v).toLocaleString('it-IT', { day: 'numeric', month: 'short' }) } };
-  const y2 = serie.some(s => s.destra) ? { y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: gradi } } : {};
+  const sc = serie.some(s => s.destra) ? scaleEsterna(serie) : null, y2 = serie.some(s => s.destra) ? { y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: gradi, ...sc?.y2 } } : {};
   const c = new Chart(cv, { type: 'line', data: { datasets: ds }, plugins: [crocePlugin(mu), ...(media ? [mediaPlugin(mu)] : [])],
     options: { responsive: true, maintainAspectRatio: false, parsing: false, animation: false, interaction: { mode: 'index', intersect: false },
       scales: { x: { type: 'linear', min: p[0], max: p[1], grid: { display: false }, border: { display: false }, ...xt },
-        y: { grid: { color: ln }, border: { display: false }, ticks: gradi, ...(gr ? {} : { beginAtZero: true }) }, ...y2 },
+        y: { grid: { color: ln }, border: { display: false }, ticks: gradi, ...(gr ? {} : { beginAtZero: true }), ...sc?.y }, ...y2 },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: tx, titleColor: cd, bodyColor: cd, padding: 10, cornerRadius: 12, boxPadding: 4, usePointStyle: true, filter: i => i.parsed.y != null,
         callbacks: { title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', r === '1' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), label: q => ` ${q.dataset.label}  ${q.raw?.stima ? '≈' : ''}${val(q.parsed.y)}`, labelColor: q => ({ borderColor: q.dataset.borderColor, backgroundColor: q.dataset.borderColor }) } } } } });
   c.$chiave = chiave; return c;

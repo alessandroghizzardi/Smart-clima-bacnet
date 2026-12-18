@@ -18,6 +18,7 @@ function stato() {
   const settori = { 1: settore(), 2: settore(), 3: settore(), 4: settore() };
   const problemi = ['Comunicatore IP: guasto comunicazioni'];
   if (SCENA === 'aperte' || SCENA === 'memoria') { zone[2].open = true; zone[9].open = true; zone[11].low_battery = true; zone[13].bypassed = true; settori[1].ready = false; settori[2].ready = false; }
+  if (SCENA === 'aperte') settori[3].ready = false;   // aperta una zona oltre la 16: si vede solo dal settore
   if (SCENA === 'memoria') { zone[3].alarm_in_memory = true; settori[1].alarm_in_memory = true; }
   if (SCENA === 'inserito' || SCENA === 'in_corso') Object.assign(settori[1], { armed: true, away: true }), Object.assign(settori[2], { armed: true, away: true });
   if (SCENA === 'in_corso') { zone[2].alarm = true; zone[2].open = true; zone[2].alarm_in_memory = true; settori[1].alarm = true; settori[1].alarm_in_memory = true; }

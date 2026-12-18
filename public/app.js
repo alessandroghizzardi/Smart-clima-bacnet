@@ -2511,7 +2511,7 @@ async function caricaAllarme() {
 }
 async function caricaZoneAllarme() { try { AL_ZC = (await api('/api/allarme/zone')).zone; } catch (e) { toast(e.message, 'err'); } rerender(); }
 
-const AL_ZONA = { allarme: ['In allarme', 'b'], manomessa: ['Manomessa', 'b'], guasto: ['Guasto', 'w'], aperta: ['Aperta', 'w'], batteria: ['Batteria scarica', 'w'], esclusa: ['Esclusa', ''], memoria: ['In memoria', 'b'], chiusa: ['Chiusa', 'k'] };
+const AL_ZONA = { allarme: ['In allarme', 'b'], manomessa: ['Manomessa', 'b'], guasto: ['Guasto', 'w'], aperta: ['Aperta', 'w'], batteria: ['Batteria scarica', 'w'], esclusa: ['Esclusa', ''], memoria: ['In memoria', 'b'], chiusa: ['Chiusa', 'k'], senza_stato: ['Senza stato', ''] };
 const AL_ORD = Object.keys(AL_ZONA);
 const AL_PERCHE = { occupata: 'L\'app Bentel potrebbe essere in uso', rete: 'La centrale non risponde in rete', pin: 'PIN rifiutato dalla centrale', altro: 'Lettura non riuscita' };
 const nZone = (n, agg = '') => `${n} zon${n === 1 ? 'a' : 'e'}${agg ? ' ' + (n === 1 ? agg : agg.replace(/a$/, 'e')) : ''}`;
@@ -2524,7 +2524,7 @@ function alTesto(r) {
     case 'in_corso': return `${r.incendio ? 'Allarme incendio' : 'Allarme in corso'} · ${r.settore}`;
     case 'inserito': return r.tutti ? 'Allarme inserito' : `${r.nomi.join(', ')} inserit${r.nomi.length > 1 ? 'i' : 'o'}`;
     case 'memoria': return 'Allarme in memoria · da vedere';
-    case 'aperte': return `Allarme disinserito · ${nZone(r.aperte, 'aperta')}`;
+    case 'aperte': return `Allarme disinserito · ${[r.aperte ? nZone(r.aperte, 'aperta') : '', ...(r.nonPronti || []).map(n => `${n} non pronto`)].filter(Boolean).join(' · ')}`;
     case 'chiuso': return 'Allarme disinserito · tutto chiuso';
     case 'attesa': return 'Allarme · prima lettura in corso';
     default: return 'Allarme non raggiungibile ora';
@@ -2546,7 +2546,8 @@ function alSettore(s, vecchio) {
     : s.inserito ? (s.uscita ? 'Si sta inserendo · tempo di uscita' : s.ingresso ? 'Tempo di ingresso: va disinserito' : `${modo}${s.dalle ? ' dalle ' + hm(s.dalle) : ''}`)
       : `Disinserito · ${s.pronto ? 'pronto' : 'non si può inserire'}`;
   const tags = vecchio ? '' : s.allarme && s.zoneAllarme.length ? s.zoneAllarme.map(z => `<span class="tg">${esc(z.nome)}${z.dalle ? ' · da ' + faTempo(z.dalle).replace(' fa', '') : ''}</span>`).join('')
-    : s.aperte ? `<span class="tg w">${nZone(s.aperte, 'aperta')}</span>` : `<span class="tg">${nZone(s.chiuse, 'chiusa')}</span>`;
+    : s.aperte ? `<span class="tg w">${nZone(s.aperte, 'aperta')}</span>` : s.apertaSenzaStato ? '<span class="tg w">Una zona aperta</span>'
+      : s.senzaStato && s.pronto && !s.inserito ? '<span class="tg">Tutte chiuse</span>' : s.chiuse ? `<span class="tg">${nZone(s.chiuse, 'chiusa')}</span>` : '';
   const cls = vecchio ? 'vec' : s.allarme ? 'hot' : s.inserito ? 'arm' : '';
   return `<div class="al ${cls}"><div class="t"><span class="ico">${I(s.allarme ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(s.nome)}</b><span class="s">${esc(sub)}</span></span></div>
     ${tags ? `<div class="tags">${tags}</div>` : ''}
@@ -2560,12 +2561,21 @@ function alSubZona(z) {
 }
 const alZona = (z) => { const [tag, c] = AL_ZONA[z.stato];
   return `<div class="zn ${z.stato}"><span class="zi">${I(['allarme', 'manomessa'].includes(z.stato) ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(z.nome)}</b><span class="s">${esc(alSubZona(z))}</span></span><span class="tg ${c}">${tag}</span></div>`; };
-function alGruppo(chiave, nome, zz) {
+// Zone di cui la centrale non manda lo stato: si dice quello che sa il settore (pronto = tutte chiuse).
+function alZonaSenza(z, s) {
+  const [tag, c, sub] = !s || s.inserito ? ['Senza stato', '', 'stato non disponibile'] : s.pronto ? ['Chiusa', 'k', 'il settore è pronto']
+    : s.apertaSenzaStato ? ['Da controllare', 'w', 'una zona del settore è aperta'] : ['Senza stato', '', 'stato non disponibile'];
+  return `<div class="zn ${c === 'w' ? 'aperta' : 'chiusa'}"><span class="zi">${I(IC.tAllarme)}</span><span class="g"><b>${esc(z.nome)}</b><span class="s">${esc([sub, z.stanza].filter(Boolean).join(' · '))}</span></span><span class="tg ${c}">${tag}</span></div>`;
+}
+function alGruppo(chiave, nome, zz, s) {
   if (!zz.length) return '';
+  const senza = zz.filter(z => z.stato === 'senza_stato'); zz = zz.filter(z => z.stato !== 'senza_stato');
   const att = zz.filter(z => z.stato !== 'chiusa').sort((a, b) => AL_ORD.indexOf(a.stato) - AL_ORD.indexOf(b.stato)), ch = zz.filter(z => z.stato === 'chiusa'), aperto = AL_APRI.has(chiave);
   const conta = {}; att.forEach(z => { conta[z.stato] = (conta[z.stato] || 0) + 1; });
-  const rias = att.length ? Object.entries(conta).map(([k, n]) => `${n} ${AL_ZONA[k][0].toLowerCase()}`).join(' · ') : 'tutte chiuse';
-  return `<div class="sect">${esc(nome)}<span>${esc(rias)}</span></div><div class="lst">${att.map(alZona).join('')}
+  const parti = Object.entries(conta).map(([k, n]) => `${n} ${AL_ZONA[k][0].toLowerCase()}`);
+  if (s?.apertaSenzaStato) parti.unshift('una aperta, non si sa quale');
+  const rias = parti.length ? parti.join(' · ') : senza.length && !(s?.pronto && !s.inserito) ? 'stato solo del settore' : 'tutte chiuse';
+  return `<div class="sect">${esc(nome)}<span>${esc(rias)}</span></div><div class="lst">${att.map(alZona).join('')}${senza.map(z => alZonaSenza(z, s)).join('')}
     ${ch.length ? `<button class="clz" data-a="alApri" data-k="${esc(chiave)}" aria-expanded="${aperto}">${I(IC.check)}${nZone(ch.length, 'chiusa')}<span class="ch${aperto ? ' su' : ''}">${I(IC.chev)}</span></button>${aperto ? ch.map(alZona).join('') : ''}` : ''}</div>`;
 }
 function vAllarme() {
@@ -2588,12 +2598,13 @@ function vAllarme() {
   const mem = m.daVedere ? `<div class="al mem"><div class="t"><span class="ico">${I(IC.warn)}</span><span class="g"><b>Allarme in memoria</b><span class="s">${m.dalle ? quando(m.dalle) + ' · ' : ''}da vedere</span></span></div>
     ${m.zone.length ? `<div class="mz"><b>Cosa è scattato</b>${m.zone.map(z => `<div><span>${esc(z.nome)}</span><small>${z.dalle ? quando(z.dalle) : ''}</small></div>`).join('')}</div>` : ''}
     <button class="cta g" data-a="alVisto">Segna come visto</button><p class="note">Toglie l'avviso solo nell'app. La memoria della centrale si cancella dalla tastiera.</p></div>` : '';
-  const gruppi = AL.settori.map(s => alGruppo('s' + s.n, s.nome, AL.zone.filter(z => z.settore === s.n))).join('') + alGruppo('altre', 'Altre zone', AL.zone.filter(z => !AL.settori.some(s => s.n === z.settore)));
+  const gruppi = AL.settori.map(s => alGruppo('s' + s.n, s.nome, AL.zone.filter(z => z.settore === s.n), s.vecchio ? null : s)).join('') + alGruppo('altre', 'Altre zone', AL.zone.filter(z => !AL.settori.some(s => s.n === z.settore)));
   // Con più centrali, una non letta: i suoi settori restano all'ultimo stato noto, in grigio.
   const nonLette = (AL.accessi || []).length > 1 ? AL.accessi.filter(a => !a.aggiornata) : [];
   const avvisi = nonLette.map(a => `<div class="al off"><div class="t"><span class="ico">${I(IC.warn)}</span><span class="g"><b>${esc(a.nome)} non letta ora</b><span class="s">${esc(a.esito === 'pin' ? AL_PERCHE.pin : AL_PERCHE[a.tentativo?.errore] || AL_PERCHE.rete)}${a.letta_il ? ' · i suoi settori sono fermi alle ' + hm(a.letta_il) : ''}</span></span></div></div>`).join('');
   return `<div class="cs alm">${alTesta()}<div class="h1">Allarme</div>
   ${avvisi}${mem}${AL.settori.map(s => alSettore(s, s.vecchio)).join('')}${gruppi}
+  ${AL.zone.some(z => z.stato === 'senza_stato') ? '<p class="note">Per le zone oltre la 16 la centrale manda solo il nome: lo stato si ricava dal settore (pronto vuol dire tutte chiuse).</p>' : ''}
   ${AL.senzaNome ? `<div class="clz fz">${I(IC.minus)}${AL.senzaNome === 1 ? '1 ingresso senza nome, non usato' : `${AL.senzaNome} ingressi senza nome, non usati`}</div>` : ''}
   ${AL.problemi.length ? `<div class="panel prb"><b class="pt">Problemi della centrale</b>${AL.problemi.map(p => `<div class="pr">${I(IC.warn)}<div>${esc(p.testo)}<small>${p.dalle ? `dalle ${hm(p.dalle)} · ` : ''}segnalato dalla centrale</small></div></div>`).join('')}</div>` : ''}
   <p class="note">Sola lettura: per inserire e disinserire usa la tastiera o l'app Bentel.</p></div>`;

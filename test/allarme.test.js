@@ -104,3 +104,25 @@ test('leggi.py: i problemi diventano testi in italiano, non lo stato grezzo «tr
   try { out = execFileSync('python3', ['-I', '-B', '-c', py], { cwd: dir, encoding: 'utf8' }); } catch (e) { if (e.code === 'ENOENT') return; throw e; }   // solo senza python3 il test non si applica
   assert.deepEqual(JSON.parse(out), ['Comunicatore IP: Guasto comunicazioni', 'Dispositivo 0x99: Guasto 0x77', 'Dispositivo di zona 5: Batteria dispositivo scarica (in memoria)']);
 });
+
+test('zone senza stato (oltre la 16): si mostrano col nome, il settore non pronto dice che una è aperta', () => {
+  const l = { ...lettura(), settori: { 1: S(), 3: S({ ready: false }) }, settori_zone: { 1: [1, 2], 3: [4, 17, 18] } };
+  const n = { zone: { ...nomi.zone, 17: 'Fin. ospiti', 18: 'Porta ospiti' }, settori: { 1: 'Piano terra', 3: 'Ospiti' } };
+  const q = A.quadro({ lettura: l, nomi: n, dalle: { 's3.nonpronto': 900 } });
+  assert.deepEqual(q.zone.filter(z => z.stato === 'senza_stato').map(z => [z.n, z.nome, z.settore]), [[17, 'Fin. ospiti', 3], [18, 'Porta ospiti', 3]]);
+  const s3 = q.settori.find(s => s.n === 3);
+  assert.equal(s3.senzaStato, 2);
+  assert.equal(s3.apertaSenzaStato, true);
+  assert.equal(s3.nonProntoDalle, 900);
+  assert.deepEqual(A.riassunto(q, true), { livello: 'aperte', aperte: 0, nonPronti: ['Ospiti'], attenzione: 0, inseriti: 0, settori: 2 });
+  assert.ok(A.condizioni(l).includes('s3.nonpronto'));
+  // Una zona nota aperta spiega già il «non pronto»: niente «una aperta, non si sa quale».
+  const l2 = { ...l, zone: { ...l.zone, 4: Z({ open: true }) } };
+  assert.equal(A.quadro({ lettura: l2, nomi: n }).settori.find(s => s.n === 3).apertaSenzaStato, false);
+  // Settore pronto: niente avviso; zona senza stato e senza nome: nascosta come gli ingressi non usati.
+  const l3 = { ...l, settori: { 1: S(), 3: S() }, settori_zone: { 1: [1, 2], 3: [17, 19] } };
+  const q3 = A.quadro({ lettura: l3, nomi: n });
+  assert.equal(q3.settori.find(s => s.n === 3).apertaSenzaStato, false);
+  assert.ok(!q3.zone.some(z => z.n === 19));
+  assert.equal(A.riassunto(q3, true).livello, 'chiuso');
+});

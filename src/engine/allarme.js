@@ -26,6 +26,7 @@ function condizioni(l) {
     if (s.armed) k.push(`s${n}.inserito`);
     if (s.alarm) k.push(`s${n}.allarme`);
     if (s.alarm_in_memory) k.push(`s${n}.memoria`);
+    if (!s.armed && s.ready === false) k.push(`s${n}.nonpronto`);
   }
   for (const [n, z] of Object.entries(l.zone || {})) { const st = statoZona(z); if (st !== 'chiusa') k.push(`z${n}.${st}`); if (z.alarm_in_memory && st !== 'memoria') k.push(`z${n}.memoria`); }
   for (const p of l.problemi || []) k.push(`p.${p}`);
@@ -49,22 +50,28 @@ function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = n
   const stanza = (id) => ambienti.find(a => String(a.id) === String(id))?.nome || null;
   const settoreDi = {};
   for (const [s, zz] of Object.entries(lettura.settori_zone || {})) for (const z of zz) settoreDi[z] ??= Number(s);
-  const zone = Object.entries(lettura.zone || {}).map(([n, z]) => {
-    const st = statoZona(z), id = conf[n]?.ambiente_id ?? null;
+  // Zone che la centrale conosce (nei settori o con un nome) ma di cui non manda lo stato: sull'Absoluta il modulo di
+  // rete lo manda solo per le zone 1–16. Si mostrano lo stesso, con stato «senza_stato».
+  const conosciute = new Set([...Object.keys(lettura.zone || {}), ...Object.keys(settoreDi), ...Object.keys(nomi?.zone || {})]);
+  const zone = [...conosciute].map(n => {
+    const z = lettura.zone?.[n], st = z ? statoZona(z) : 'senza_stato', id = conf[n]?.ambiente_id ?? null;
     return { n: Number(n), nome: nomeZona(n, conf, nomi), nomeCentrale: nomi?.zone?.[n] || null, settore: settoreDi[n] ?? null,
       ambiente_id: id, stanza: stanza(id), stato: st, dalle: dalle[`z${n}.${st}`] ?? null,
-      memoria: !!z.alarm_in_memory, memoriaDalle: dalle[`z${n}.memoria`] ?? null,
+      memoria: !!z?.alarm_in_memory, memoriaDalle: dalle[`z${n}.memoria`] ?? null,
       senzaNome: !conf[n]?.nome && !nomi?.zone?.[n] };
   }).sort((a, b) => a.n - b.n);
   // Ingressi senza nome e a riposo: non usati, non si mostrano (solo il conteggio).
-  const usate = zone.filter(z => !(z.senzaNome && z.stato === 'chiusa'));
+  const usate = zone.filter(z => !(z.senzaNome && ['chiusa', 'senza_stato'].includes(z.stato)));
   const settori = Object.entries(lettura.settori || {}).map(([n, s]) => {
-    const mie = usate.filter(z => z.settore === Number(n));
+    const mie = usate.filter(z => z.settore === Number(n)), senzaStato = mie.filter(z => z.stato === 'senza_stato').length;
+    // Non pronto e nessuna zona nota che lo spieghi: è aperta una di quelle senza stato (non si sa quale).
+    const spiegato = mie.some(z => !['chiusa', 'senza_stato', 'memoria', 'esclusa'].includes(z.stato));
     return { n: Number(n), nome: nomeSettore(n, nomi), modo: modoSettore(s), inserito: !!s.armed, dalle: dalle[`s${n}.inserito`] ?? null,
       uscita: !!s.exit_delay, ingresso: !!s.entry_delay, pronto: !!s.ready, allarme: !!s.alarm || !!s.fire_alarm, incendio: !!s.fire_alarm,
       allarmeDalle: dalle[`s${n}.allarme`] ?? null, memoria: !!s.alarm_in_memory, vecchio: vecchi.includes(lettura.settori_da?.[n]),
       zoneAllarme: mie.filter(z => z.stato === 'allarme').map(z => ({ nome: z.nome, dalle: z.dalle })),
-      aperte: mie.filter(z => z.stato === 'aperta').length, chiuse: mie.filter(z => z.stato === 'chiusa').length };
+      aperte: mie.filter(z => z.stato === 'aperta').length, chiuse: mie.filter(z => z.stato === 'chiusa').length,
+      senzaStato, apertaSenzaStato: !s.armed && s.ready === false && senzaStato > 0 && !spiegato, nonProntoDalle: dalle[`s${n}.nonpronto`] ?? null };
   }).sort((a, b) => a.n - b.n);
   const inMemoria = usate.filter(z => z.memoria);
   const memDalle = inMemoria.map(z => z.memoriaDalle).filter(Boolean);
@@ -85,12 +92,13 @@ function riassunto(q, raggiungibile) {
   const inCorso = q.settori.filter(s => s.allarme), ins = q.settori.filter(s => s.inserito);
   const aperte = q.zone.filter(z => z.stato === 'aperta').length;
   const attenzione = q.zone.filter(z => ['manomessa', 'guasto', 'batteria'].includes(z.stato)).length + q.problemi.length;
-  const base = { aperte, attenzione, inseriti: ins.length, settori: q.settori.length };
+  const nonPronti = q.settori.filter(s => s.apertaSenzaStato && !s.vecchio).map(s => s.nome);
+  const base = { aperte, nonPronti, attenzione, inseriti: ins.length, settori: q.settori.length };
   if (!raggiungibile) return { livello: 'non_raggiungibile', ...base };
   if (inCorso.length) return { livello: 'in_corso', ...base, settore: inCorso[0].nome, dalle: inCorso[0].allarmeDalle, incendio: inCorso.some(s => s.incendio) };
   if (ins.length) return { livello: 'inserito', ...base, tutti: ins.length === q.settori.length, nomi: ins.map(s => s.nome), dalle: Math.min(...ins.map(s => s.dalle ?? Infinity)) };
   if (q.memoria.daVedere) return { livello: 'memoria', ...base };
-  return { livello: aperte ? 'aperte' : 'chiuso', ...base };
+  return { livello: aperte || nonPronti.length ? 'aperte' : 'chiuso', ...base };
 }
 
 // Più accessi (es. due codici utente, uno per area): ogni codice riceve lo stato dei suoi settori e i nomi delle sue

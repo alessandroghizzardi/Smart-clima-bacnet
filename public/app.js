@@ -2711,8 +2711,13 @@ Object.assign(ACT, {
 
 // ---- Sistema → Fotovoltaico (solo PIN principale): collegamento a FusionSolar, sola lettura. Stati dalle tavole A-Fotovoltaico.
 // La password non torna mai dal server: dopo il salvataggio si vede solo «salvata» e si può cambiare.
-let FVI = null;
-async function caricaFvi() { try { FVI = await api('/api/fotovoltaico/config'); } catch {} rerender(); }
+let FVI = null, WXI = null;   // WXI: interruttore del meteo
+async function caricaFvi() {
+  const [f, m] = await Promise.allSettled([api('/api/fotovoltaico/config'), api('/api/meteo/config')]);
+  if (f.status === 'fulfilled') FVI = f.value;
+  if (m.status === 'fulfilled') WXI = m.value;
+  rerender();
+}
 function fvVoce() {
   if (!FVI) return '…';
   const s = FVI.stato;
@@ -2764,11 +2769,17 @@ function vFvi() {
     <div class="row0" style="margin-top:8px"><span>Contatore</span><b>${t.contatore ? '✓ presente' : 'non trovato'}</b></div>
     <button class="cta${f.invio ? ' off' : ''}" data-a="fvSalva">Salva</button></div>` : ''}
   <div class="lb">Stato</div><div class="panel">${fvStato()}</div>
+  ${WXI && FVI.conto.password ? `<div class="lb">Meteo</div><div class="panel"><div class="row0"><div><b>Meteo in Home</b><span>${WXI.posizione ? 'Previsioni per il luogo dell\'impianto, sotto il grafico di oggi' : 'Serve la posizione dell\'impianto: arriva con il primo collegamento riuscito'}</span></div>
+    <button class="sw ${WXI.attivo ? 'on' : ''}" data-a="wxAttivo" role="switch" aria-checked="${WXI.attivo}" aria-label="Meteo in Home"></button></div></div>` : ''}
   <p class="note">Solo letture: l'app non comanda l'inverter. La password resta cifrata sul server dell'app e non viene più mostrata.</p></div>`;
 }
 Object.assign(ACT, {
   async fvAttiva() {
     try { FVI = await api('/api/fotovoltaico/integrazione', 'PUT', { attiva: !FVI.attiva }); const c = await api('/api/config'); usaNomi(c.nomi); CFG = c; } catch (e) { toast(e.message, 'err'); }
+    render();
+  },
+  async wxAttivo() {
+    try { WXI = await api('/api/meteo/config', 'PUT', { attivo: !WXI.attivo }); if (!WXI.attivo) WX.d = null; FVH.da = 0; } catch (e) { toast(e.message, 'err'); }
     render();
   },
   fvCambia() { S.fk.cambia = true; S.fk.password = ''; S.fk.trovato = null; render(); },
@@ -2958,11 +2969,14 @@ Object.assign(ACT, {
 
 // ===== FOTOVOLTAICO (blocco in Home): tavola A-Stati-fv. Adesso FV → casa → rete, poi resa e consumo di oggi con le
 // barre orarie (in arancio la parte della casa coperta dal FV). Buchi tratteggiati, mai a zero; ore future = trattino.
-const FVH = { d: null, da: 0, busy: false };
+const FVH = { d: null, da: 0, busy: false }, WX = { d: null, aperto: false };   // WX: meteo, vedi in fondo
 async function caricaFvHome(forza) {
   if (!integr().fotovoltaico || FVH.busy || (!forza && FVH.d && Date.now() - FVH.da < 60e3)) return;
   FVH.busy = true;
-  try { FVH.d = await api('/api/energia?vista=giorno'); FVH.da = Date.now(); } catch { /* resta il blocco precedente */ }
+  // Il meteo non blocca mai il fotovoltaico: se non risponde resta quello di prima (o niente).
+  const [d, m] = await Promise.allSettled([api('/api/energia?vista=giorno'), api('/api/meteo')]);
+  if (d.status === 'fulfilled') { FVH.d = d.value; FVH.da = Date.now(); }   // altrimenti resta il blocco precedente
+  if (m.status === 'fulfilled') WX.d = m.value.meteo;
   FVH.busy = false; if (TAB === 'stato') rerender();
 }
 const FVH_IC = { notte: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', nuvola: '<path d="M7 18h10a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.2A3.4 3.4 0 0 0 7 18z"/>',
@@ -2987,11 +3001,11 @@ function fvhOre(d) {
   return { buchi, svg: `<svg viewBox="0 0 312 64" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="fvhb" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--card2)"/><line x1="0" y1="0" x2="0" y2="4" stroke="var(--muted)" stroke-width="1.4" opacity=".55"/></pattern></defs>${barre}</svg>` };
 }
 function fvhGiorno(d, vecchio) {
-  const t = d.totali, o = fvhOre(d), kwh = (v) => v == null ? '–' : fmt(v, 2);
+  const t = d.totali, o = fvhOre(d), kwh = (v) => v == null ? '–' : fmt(v, 2), cielo = wxCielo(d.data);
   const nota = o.buchi && d.buchi?.length ? `<div class="cap">Mancano i dati ${d.buchi.slice(0, 2).map(([a, z]) => `dalle ${hm(a)} alle ${hm(z)}`).join(', ')}${d.buchi.length > 2 ? ' e altri tratti' : ''}.</div>` : '';
   return `<div class="fvd${vecchio ? ' vecchio' : ''}"><div class="keys"><div>Resa oggi<b>${kwh(t?.prodotto)} <small>kWh</small></b></div><div>Consumo oggi<b>${kwh(t?.consumato)} <small>kWh</small></b></div></div>
-    ${o.svg}<div class="ax"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-    <div class="lg"><span><i style="--c:var(--cfv)"></i>Dal FV</span><span><i style="--c:var(--gd)"></i>Da rete</span>${o.buchi ? '<span><i class="tr"></i>Senza dati</span>' : ''}</div>${nota}</div>`;
+    ${o.svg}${cielo}<div class="ax"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    <div class="lg"><span><i style="--c:var(--cfv)"></i>Dal FV</span><span><i style="--c:var(--gd)"></i>Da rete</span>${cielo ? '<span><i class="wxk"></i>Cielo</span>' : ''}${o.buchi ? '<span><i class="tr"></i>Senza dati</span>' : ''}</div>${nota}</div>`;
 }
 function cardFv() {
   if (!integr().fotovoltaico) return '';
@@ -3000,7 +3014,7 @@ function cardFv() {
   if (!d) return `<div class="panel fvh">${testa('')}${onda('Leggo il fotovoltaico')}</div>`;
   if (a.stato === 'rifiutata') return `<div class="panel fvh">${testa('')}${avv(FVH_IC.chiave, 'Huawei ha rifiutato la password dell\'utente API. Le letture sono ferme finché non la aggiorni.', ' bad')}
     ${ME?.tipo === 'principale' ? '<button class="vai" data-a="fvSistema">Apri Sistema › Fotovoltaico</button>' : ''}</div>`;
-  const dett = `<em>Dettaglio${I(IC.right)}</em>`, link = (h) => `<a class="panel fvh" data-a="tab" data-t="fotovoltaico" role="button" tabindex="0">${h}</a>`;
+  const dett = `<em>Dettaglio${I(IC.right)}</em>`, link = (h) => `<div class="panel fvh"><a class="lk" data-a="tab" data-t="fotovoltaico" role="button" tabindex="0">${h}</a>${wxRiga()}</div>`;
   // Tablet in orizzontale: flusso (e avviso) a sinistra, giorno a destra; altrove impilati.
   const corpo = (sx, giorno) => `<div class="fvb2"><div>${sx}</div>${giorno}</div>`;
   if (a.stato === 'in-attesa' || !a.ts) return link(`${testa(dett)}${avv(FVH_IC.ora, 'Collegato: il primo dato arriva entro qualche minuto.')}${d.punti.length ? fvhGiorno(d) : ''}`);
@@ -3019,3 +3033,50 @@ function cardFv() {
   return link(`${testa(vecchio ? `<em class="w">${I(FVH_IC.ora)} dato delle ${hm(a.ts)}</em>` : dett)}${corpo(`${vecchio ? `<div class="vecchio">${flusso}</div>` : flusso}${nota}`, fvhGiorno(d, vecchio))}`);
 }
 
+// ===== METEO (dentro il blocco Fotovoltaico): previsioni Open-Meteo lette dal server (/api/meteo), tavole A-Home-meteo.
+// Striscia «Cielo» sotto le barre di oggi (di notte piena, di giorno segue la nuvolosità) e riga che si apre con le
+// prossime ore, alba e tramonto. Solo previsioni: la sonda esterna resta nel grafico 24 ore. Senza dati non compare niente.
+const WX_IC = {
+  sereno: '<path class="rays" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle class="core" cx="12" cy="12" r="4"/>',
+  poco: '<g class="rays"><circle cx="8" cy="8" r="2.5"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/></g><path class="wcl" d="M9 20h8.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.4 1.2A3 3 0 0 0 9 20z"/>',
+  nuvoloso: '<g transform="translate(10.5 -1.5) scale(.55)" opacity=".55"><path class="wcl2" d="M7 19a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.5-1.5A4.2 4.2 0 0 1 17.5 19z"/></g><path class="wcl" d="M7 20a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.5-1.5A4.2 4.2 0 0 1 17.5 20z"/>',
+  pioggia: '<path class="wcl" d="M7 15a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.5-1.5A4.2 4.2 0 0 1 17.5 15z"/><g class="dr"><path style="--d:0s" d="M8 18l-.8 2.4"/><path style="--d:.35s" d="M12 18l-.8 2.8"/><path style="--d:.7s" d="M16 18l-.8 2.4"/></g>',
+  neve: '<path class="wcl" d="M7 15a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.5-1.5A4.2 4.2 0 0 1 17.5 15z"/><g class="sn" fill="currentColor" stroke="none"><circle style="--d:0s" cx="8" cy="18.5" r="1"/><circle style="--d:.9s" cx="12" cy="19" r="1"/><circle style="--d:1.8s" cx="16" cy="18.5" r="1"/></g>',
+  vento: '<g class="wd"><path d="M3 8h9.5a2.5 2.5 0 1 0-2.5-2.5"/><path d="M3 12.5h14a3 3 0 1 1-3 3"/><path d="M3 17h6"/></g>',
+  luna: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  goccia: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  alba: '<path d="M3 19h18M7 19a5 5 0 0 1 10 0M12 4v6M9.5 6.5L12 4l2.5 2.5"/>', tramonto: '<path d="M3 19h18M7 19a5 5 0 0 1 10 0M12 10V4M9.5 7.5L12 10l2.5-2.5"/>',
+  giu: '<path d="M6 9l6 6 6-6"/>',
+};
+const wxSvg = (dentro, px, cl = '') => `<svg class="${cl}" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dentro}</svg>`;
+// Di notte sereno e poco nuvoloso diventano la luna.
+const wxIcona = (c, px) => wxSvg(c.notte && (c.icona === 'sereno' || c.icona === 'poco') ? WX_IC.luna : WX_IC[c.icona], px, 'ri');
+const tondi = (v) => v == null ? '–' : Math.round(v) + '°';   // gradi interi, come nelle tavole
+// Striscia «Cielo»: 24 barrette allineate alle barre orarie (stessa griglia 312 × 13), segno sull'ora attuale.
+function wxCielo(giorno) {
+  const v = WX.d, t0 = new Date(giorno + 'T00:00').getTime();
+  if (!v || Math.abs(v.oggi.inizio - t0) > 3 * 3600e3 || !v.cielo.some(Boolean)) return '';
+  const barre = v.cielo.map((c, h) => c ? `<rect x="${h * 13}" y="0" width="9" height="12" rx="2" style="--o:${(c.notte ? 0.8 : 0.22 + 0.58 * c.nuvole / 100).toFixed(2)};--i:${h}"/>` : '').join('');
+  const x = Math.min(100, Math.max(0, (Date.now() - t0) / 3600e3 * 13 / 312 * 100));
+  return `<div class="wxs" role="img" aria-label="Cielo previsto oggi, ora per ora: più pieno è più nuvoloso"><svg viewBox="0 0 312 12" preserveAspectRatio="none">${barre}</svg><i class="nw" style="left:${x.toFixed(2)}%"></i></div>`;
+}
+function wxRiga() {
+  const v = WX.d;
+  if (!v) return '';
+  const a = v.adesso, o = v.oggi, ap = WX.aperto;
+  const dx = a.cond.c === 'neve' ? `neve <b>${o.pioggia ?? '–'}%</b>` : a.cond.c === 'vento' && a.raffica != null ? `vento <b>${Math.round(a.raffica)} km/h</b>` : `pioggia <b>${o.pioggia ?? '–'}%</b>`;
+  const ore = v.prossime.map((h, k) => `<div style="--k:${k}"><span>${new Date(h.ts).getHours()}</span>${h.cond ? wxIcona(h.cond, 22) : ''}<b>${tondi(h.temp)}</b><em>${
+    h.cond?.c === 'vento' && h.raffica != null ? `${Math.round(h.raffica)} km/h` : `${wxSvg(WX_IC.goccia, 9)}${h.pioggia ?? '–'}%`}</em><i class="vh">${h.cond?.testo || ''}</i></div>`).join('');
+  const sole = o.alba && o.tramonto ? `<span>${wxSvg(WX_IC.alba, 16)}Alba ${hm(o.alba)}</span><span>${wxSvg(WX_IC.tramonto, 16)}Tramonto ${hm(o.tramonto)}</span>` : '';
+  return `<div class="wxm${ap ? ' on' : ''}"><button class="wxr" data-a="wxApri" aria-expanded="${ap}" aria-controls="wxp">
+    <span class="o">${wxIcona(a.cond, 30)}</span><span class="t"><b>${fmt(a.temp, 1)}°</b><span>${a.cond.testo}</span></span>
+    <span class="r"><b>${tondi(o.max)}</b> / <b>${tondi(o.min)}</b><br>${dx}</span><span class="cv">${wxSvg(WX_IC.giu, 18)}</span></button>
+    <div class="wxp" id="wxp"${ap ? '' : ' inert'}><div><div class="in"><div class="wxh">${ore}</div>
+    <div class="wxa">${sole}<a href="https://open-meteo.com/" target="_blank" rel="noopener">Dati meteo: Open-Meteo</a></div></div></div></div></div>`;
+}
+// Apre e chiude senza ridisegnare la Home, così l'animazione resta fluida.
+ACT.wxApri = (d, el) => {
+  WX.aperto = !WX.aperto;
+  const box = el.closest('.wxm'); box.classList.toggle('on', WX.aperto);
+  el.setAttribute('aria-expanded', WX.aperto); box.querySelector('.wxp').inert = !WX.aperto;
+};

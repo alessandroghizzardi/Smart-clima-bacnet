@@ -4,6 +4,7 @@
 // (engine/allarme.js → unisci). La centrale accetta una connessione alla volta: se l'app Bentel è aperta la lettura
 // salta e resta l'ultimo stato noto. Un PIN rifiutato ferma solo la sua centrale finché non se ne salva uno nuovo,
 // così i tentativi sbagliati non bloccano l'utente della centrale. Nessun comando verso la centrale.
+const cfg = require('./config');
 const { db, addLog, kvGet, kvSet } = require('./db');
 const centrale = require('./centrale');
 const repoAmbienti = require('./repo/ambienti');
@@ -89,7 +90,8 @@ function quadro() {
   // Tentativo complessivo: va bene se tutte le centrali sono andate bene; altrimenti il primo errore.
   const tt = lista.map(a => tentativi[a.id]).filter(Boolean), male = tt.find(t => !t.ok);
   return {
-    attiva: attiva(), letta_il: u?.il || null, inLettura: !!inCorso,
+    // prova: solo nel mock i pulsanti Inserisci/Disinserisci/Escludi si possono toccare, e non mandano niente a nessuno.
+    attiva: attiva(), prova: cfg.mock, letta_il: u?.il || null, inLettura: !!inCorso,
     tentativo: tt.length ? { il: Math.max(...tt.map(t => t.il)), ok: !male, errore: male?.errore || null } : null,
     accesso: { configurato: lista.length > 0, esito: lista.length && lista.every(a => a.esito === 'pin') ? 'pin' : null },
     accessi: lista.map((a, i) => ({ id: a.id, nome: nomeAccesso(a, i), nomeScelto: a.nome || null, host: a.host, porta: a.porta,

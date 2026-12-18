@@ -677,6 +677,7 @@ body.pinv main,body.pinv #nav,body.pinv #mx{display:none}
 .alm .zn.aperta,.alm .zn.batteria,.alm .zn.guasto{border-color:color-mix(in srgb,var(--warn) 60%,transparent)}
 .alm .zn.allarme,.alm .zn.manomessa{background:color-mix(in srgb,var(--bad) 14%,var(--card));border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
 .alm .zn.memoria{border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.alm .zn .cta{width:auto;flex:none;margin:0;min-height:36px;padding:0 12px;border-radius:12px;font-size:13px}
 .alm .zn.esclusa{opacity:.78}.alm .zn.chiusa{background:transparent}
 .alm .clz{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border-radius:18px;background:transparent;border:1px dashed var(--line);font-size:13px;font-weight:600;color:var(--muted);width:100%;text-align:left}
 .alm .clz .ch{margin-left:auto;display:grid;transition:transform .2s}.alm .clz .ch.su{transform:rotate(90deg)}.alm .clz.fz{margin-top:8px}

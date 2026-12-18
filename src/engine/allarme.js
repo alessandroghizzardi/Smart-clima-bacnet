@@ -11,9 +11,9 @@ function statoZona(z) {
   if (z.alarm) return 'allarme';
   if (z.tamper) return 'manomessa';
   if (z.fault) return 'guasto';
+  if (z.bypassed) return 'esclusa';   // esclusa vince su aperta: non blocca l'inserimento e si può solo includere
   if (z.open) return 'aperta';
   if (z.low_battery) return 'batteria';
-  if (z.bypassed) return 'esclusa';
   if (z.alarm_in_memory) return 'memoria';
   return 'chiusa';
 }

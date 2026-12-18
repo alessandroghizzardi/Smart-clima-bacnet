@@ -16,6 +16,7 @@ test('stato di una zona: vince il più grave', () => {
   assert.equal(A.statoZona(Z({ open: true, alarm: true })), 'allarme');
   assert.equal(A.statoZona(Z({ alarm_in_memory: true })), 'memoria');
   assert.equal(A.statoZona(Z({ bypassed: true, alarm_in_memory: true })), 'esclusa');
+  assert.equal(A.statoZona(Z({ bypassed: true, open: true })), 'esclusa');
 });
 
 test('«dalle»: sconosciuto alla prima lettura, poi l\'ora in cui la condizione diventa vera e resta finché dura', () => {
@@ -125,4 +126,36 @@ test('zone senza stato (oltre la 16): si mostrano col nome, il settore non pront
   assert.equal(q3.settori.find(s => s.n === 3).apertaSenzaStato, false);
   assert.ok(!q3.zone.some(z => z.n === 19));
   assert.equal(A.riassunto(q3, true).livello, 'chiuso');
+});
+
+// Comandi: sulla centrale vera hanno la firma giusta ma non sono implementati (niente processi, niente rete).
+test('centrale vera: i comandi rispondono «non_implementato» senza avviare processi', async () => {
+  const cp = require('child_process'), spawn = cp.spawn;
+  let avviati = 0;
+  cp.spawn = (...a) => { avviati++; return spawn(...a); };
+  delete require.cache[require.resolve('../src/centrale-reale')];
+  try {
+    const C = require('../src/centrale-reale'), acc = { host: '192.0.2.1', porta: 3064, pin: '1234' };
+    for (const [f, arg] of [['inserisci', { settore: 1 }], ['disinserisci', { settore: 1 }], ['escludi', { zona: 2 }], ['includi', { zona: 2 }]])
+      assert.deepEqual(await C[f](acc, arg), { ok: false, errore: 'non_implementato' }, f);
+    assert.equal(avviati, 0);
+  } finally { cp.spawn = spawn; delete require.cache[require.resolve('../src/centrale-reale')]; }
+});
+
+test('centrale simulata: inserisci, escludi e includi cambiano lo stato letto dopo', async () => {
+  const M = require('../src/mock-centrale'), acc = { pin: '1234' };
+  const prima = await M.leggi(acc);
+  assert.equal(prima.settori[1].ready, false);   // zona 2 aperta
+  assert.deepEqual(await M.escludi(acc, { zona: 2 }), { ok: true });
+  let l = await M.leggi(acc);
+  assert.equal(l.zone[2].bypassed, true);
+  assert.equal(l.settori[1].ready, true);
+  await M.inserisci(acc, { settore: 1 });
+  l = await M.leggi(acc);
+  assert.equal(l.settori[1].armed, true);
+  await M.disinserisci(acc, { settore: 1 }); await M.includi(acc, { zona: 2 });
+  l = await M.leggi(acc);
+  assert.equal(l.settori[1].armed, false);
+  assert.equal(l.zone[2].bypassed, false);
+  assert.deepEqual(await M.inserisci({ pin: '0000' }, { settore: 1 }), { ok: false, errore: 'pin' });
 });

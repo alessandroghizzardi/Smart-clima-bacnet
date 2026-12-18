@@ -178,7 +178,7 @@ app.post('/api/casa/riprova', wrap(async (req, res) => res.json(await casa.ripro
 app.post('/api/casa/spegni-tutto', wrap(async (req, res) => res.json(await casa.spegniTutto(req.body))));
 app.get('/api/casa/sensori/:id', wrap(async (req, res) => res.json(await casa.sensore(req.params.id))));
 
-// ---- Allarme (src/allarme.js), SOLA LETTURA: nessuna rotta manda comandi alla centrale. Integrazione e PIN: solo PIN principale;
+// ---- Allarme (src/allarme.js): letture, e comandi che sulla centrale vera non sono implementati. Integrazione e PIN: solo PIN principale;
 // il PIN non torna mai indietro.
 app.get('/api/allarme', (req, res) => res.json(allarme.quadro()));
 app.put('/api/allarme/integrazione', soloPrincipale, wrap((req, res) => res.json(allarme.imposta(req.body))));
@@ -186,6 +186,8 @@ app.post('/api/allarme/accesso', soloPrincipale, wrap(async (req, res) => res.js
 app.delete('/api/allarme/accesso/:id', soloPrincipale, wrap(async (req, res) => res.json(await allarme.eliminaAccesso(req.params.id))));
 app.post('/api/allarme/leggi', wrap(async (req, res) => res.json(await allarme.rileggi(req.body))));
 app.post('/api/allarme/visto', wrap((req, res) => res.json(allarme.segnaVisto())));
+// Comandi (inserisci, disinserisci, escludi, includi): sulla centrale vera non sono implementati e rispondono 409, niente rete.
+app.post('/api/allarme/comando/:tipo', wrap(async (req, res) => res.json(await allarme.comanda(req.params.tipo, req.body))));
 app.get('/api/allarme/zone', (req, res) => res.json({ zone: allarme.zoneConf() }));
 app.put('/api/allarme/zone/:n', wrap((req, res) => res.json(allarme.salvaZona(req.params.n, req.body))));
 

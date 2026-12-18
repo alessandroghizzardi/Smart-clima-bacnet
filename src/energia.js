@@ -187,7 +187,13 @@ function adesso() {
   const u = kvGet(K.ultimo), imp = kvGet(K.impianto), q0 = quadro();
   const fl = u ? E.flussi(u.fv, u.rete) : { casa: null, daFv: null };
   return { stato: q0.stato, errore: q0.errore, dal: q0.dal, ts: u?.ts || null, fv: tondo(u?.fv), rete: tondo(u?.rete), casa: tondo(fl.casa), daFv: tondo(fl.daFv),
-    notte: imp ? E.notte(imp.lat, imp.lon, Date.now()) : null };
+    notte: notte(imp) };
+}
+// «È notte»: alba e tramonto del meteo se c'è (un solo calcolo), altrimenti quelli calcolati dalla posizione.
+function notte(imp, ora = Date.now()) {
+  const s = require('./meteo').sole(ora);   // richiesto qui: meteo.js usa a sua volta questo modulo
+  if (s) return ora < s.alba || ora > s.tramonto;
+  return imp ? E.notte(imp.lat, imp.lon, ora) : null;
 }
 // Per il Programma (fasi collegate al fotovoltaico): collegato, dato valido (non più vecchio di 15 minuti) e produzione in kW.
 function perProgramma() {

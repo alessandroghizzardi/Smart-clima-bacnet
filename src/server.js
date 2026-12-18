@@ -19,6 +19,7 @@ const accesso = require('./accesso');
 const casa = require('./casa');
 const allarme = require('./allarme');
 const energia = require('./energia');
+const meteo = require('./meteo');
 const VERSIONE_APP = require('../package.json').version;
 const { dispositivo, cookie } = require('./engine/pin');
 const { HTTP, nonValido, nonTrovato, conflitto, vietato } = require('./errori');
@@ -195,6 +196,10 @@ app.put('/api/fotovoltaico/integrazione', soloPrincipale, wrap((req, res) => res
 app.post('/api/fotovoltaico/prova', soloPrincipale, wrap(async (req, res) => res.json(await energia.prova(req.body))));
 app.put('/api/fotovoltaico/config', soloPrincipale, wrap(async (req, res) => res.json(await energia.salva(req.body))));
 app.get('/api/energia', wrap((req, res) => res.json(energia.dati(req.query.vista, req.query.data))));
+// Meteo (src/meteo.js): previsioni Open-Meteo lette dal server, null se non c'è. Interruttore col PIN principale.
+app.get('/api/meteo', (req, res) => res.json({ meteo: meteo.dati() }));
+app.get('/api/meteo/config', soloPrincipale, (req, res) => res.json(meteo.quadro()));
+app.put('/api/meteo/config', soloPrincipale, wrap((req, res) => res.json(meteo.imposta(req.body))));
 
 app.get('/api/scenari', (req, res) => res.json(repoScenari.elenco()));
 app.post('/api/scenari', wrap((req, res) => res.json({ id: repoScenari.crea(logic.valida(req.body, noteUnita, limitiDa)) })));   // solo «Salva»: lo scenario nasce senza giorni
@@ -293,7 +298,7 @@ function avviaServer() {
     addLog('avvio', `app clima su http://${cfg.host}:${cfg.port} — impianto ${cfg.mock ? 'simulato' : cfg.bacnet.ip || 'IP non configurato'}`);
     potatura(); setInterval(potatura, 6 * 3600e3).unref();
     backup(); setInterval(backup, 3600e3).unref();
-    poller.avvia(); runner.avviaTimer();
+    poller.avvia(); runner.avviaTimer(); meteo.avvia();
   });
   server.on('error', e => {
     console.error(e.code === 'EADDRINUSE' ? `La porta ${cfg.port} è già in uso: chiudi l'altra istanza o cambia PORT nel file .env` : `Avvio del server non riuscito: ${e.message}`);
@@ -308,7 +313,7 @@ function avviaServer() {
     server.close();
     await Promise.race([runner.fermaTimer(), new Promise(r => setTimeout(r, 5000).unref())]);
     casa.ferma();
-    energia.ferma();
+    energia.ferma(); meteo.ferma();
     allarme.ferma();
     try { bac.chiudi(); } catch { /* già chiuso */ }
     try { db.close(); } catch { /* già chiuso */ }

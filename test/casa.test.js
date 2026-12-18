@@ -130,3 +130,17 @@ test('con il cloud configurato letture e comandi non usano mai la rete locale', 
     assert.equal(chiamate.length, 2);   // un comando + una lettura per entrambi
   } finally { global.fetch = fetchVero; }
 });
+
+test('con il cloud configurato la ricerca non scandisce la rete locale', async () => {
+  const fetchVero = global.fetch, chiamate = [];
+  global.fetch = async (url) => {
+    chiamate.push(String(url));
+    return new Response(JSON.stringify({ isok: true, data: { devices_status: { aa: { _dev_info: { code: 'S3PL-00112EU' }, 'switch:0': { output: false }, wifi: { sta_ip: '192.0.2.5' } } } } }), { status: 200 });
+  };
+  try {
+    const trovati = await reale.cerca({ chiave: 'k', server: 'esempio.invalid' });
+    assert.equal(trovati.length, 1);
+    assert.equal(trovati[0].soloCloud, true);
+    assert.ok(chiamate.every(u => u.startsWith('https://esempio.invalid/')), chiamate.join(' '));
+  } finally { global.fetch = fetchVero; }
+});

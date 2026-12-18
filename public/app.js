@@ -2331,7 +2331,7 @@ function vShelly() {
   const ds = CASA.dispositivi, r = CASA.ricerca || {}, nuovi = ds.filter(d => !d.nome && !d.assente), ok = ds.filter(d => d.nome && !d.assente), via = ds.filter(d => d.assente);
   const grp = (t, l, nota = '') => l.length ? `<div class="lb">${t} · ${l.length}</div>${nota}<div class="panel lst">${l.map(csRigaConf).join('')}</div>` : '';
   const ricerca = r.in_corso
-    ? `<div class="panel"><b>Ricerca in corso…</b><div class="bar"><i style="width:${Math.round((r.avanzamento || 0) * 100)}%"></i></div><span class="cap" style="display:block;margin:8px 0 0">${r.trovati || 0} trovati finora · rete locale${CASA.cloud.configurato ? ' e cloud' : ''}</span></div>`
+    ? `<div class="panel"><b>Ricerca in corso…</b><div class="bar"><i style="width:${Math.round((r.avanzamento || 0) * 100)}%"></i></div><span class="cap" style="display:block;margin:8px 0 0">${r.trovati || 0} trovati finora · ${CASA.cloud.configurato ? 'dal cloud Shelly' : 'rete locale'}</span></div>`
     : `<button class="cta" data-a="csCerca">${I(IC.refresh)}${ds.length ? 'Cerca di nuovo' : 'Cerca dispositivi'}</button>${r.fine ? `<p class="note">Ultima ricerca ${quando(r.fine)} · ${r.trovati} trovati</p>` : ''}${r.errore ? `<p class="note" style="color:var(--bad)">${esc(r.errore)}</p>` : ''}`;
   return `<div class="cs">${wh('Dispositivi Shelly', `${ds.filter(d => !d.assente).length} trovati`)}
   <p class="cap2">Cerca i dispositivi Shelly in rete${CASA.cloud.configurato ? ' e sul tuo account cloud' : ''}, poi dai a ognuno un nome e una stanza: solo quelli con un nome compaiono in Casa.</p>

@@ -92,7 +92,10 @@ async function provaLocale(ip) {
 
 // Ricerca: rete locale. Ogni dispositivo: `uscite` = numeri delle uscite, `canali` = loro stato (come leggi()).
 // Ricerca: (Gen2+ con uscite) e, con la chiave, il cloud (sensori che dormono e dispositivi fuori rete locale).
+// Con il cloud configurato la ricerca guarda SOLO il cloud: un dispositivo trovato solo in rete locale andrebbe comandato
+// per indirizzo, che cambia a ogni riavvio (DHCP). Senza cloud, scansione della rete locale.
 async function cerca(acc, avanzamento = () => {}) {
+  if (usaCloud(acc)) return cercaCloud(acc, avanzamento);
   const ips = indirizzi(), trovati = new Map();
   let fatti = 0, i = 0;
   const lavora = async () => {
@@ -104,23 +107,26 @@ async function cerca(acc, avanzamento = () => {}) {
     }
   };
   await Promise.all(Array.from({ length: PARALLELE }, lavora));
-  if (acc?.chiave) {
-    try {
-      const r = await cloud(acc, '/device/all_status', {});
-      for (const [id, s] of Object.entries(r.data?.devices_status || {})) {
-        if (trovati.has(id)) { trovati.get(id).cloud = true; continue; }
-        const codice = s._dev_info?.code;
-        if (eSensore(s)) trovati.set(id, { id, mac: s.mac || null, modello: nomeModello(codice || 'SHHT-1'), ip: null, fw: s.update?.old_version || null,
-          uscite: [], tipo: 'temperatura', soloCloud: true, cloud: true, ...daSensore(s) });
-        else {
-          const g = daStatoGen2(s), canali = Object.keys(g.canali).map(Number);
-          if (canali.length) trovati.set(id, { id, mac: s.sys?.mac || null, modello: nomeModello(codice), ip: null, fw: null, uscite: canali, tipo: canali.length > 1 ? 'luce' : 'presa', soloCloud: true, cloud: true, ...g });
-        }
-      }
-    } catch { /* senza cloud la ricerca vale lo stesso: restano i dispositivi della rete locale */ }
-  }
   avanzamento(1, trovati.size);
   return [...trovati.values()];
+}
+// Tutti i dispositivi dell'account cloud. Se il cloud non risponde la ricerca fallisce: meglio di una lista vuota,
+// che segnerebbe tutti come «non più trovati».
+async function cercaCloud(acc, avanzamento) {
+  avanzamento(0.1, 0);
+  const r = await cloud(acc, '/device/all_status', {}), trovati = [];
+  for (const [id, s] of Object.entries(r.data?.devices_status || {})) {
+    const codice = s._dev_info?.code;
+    if (eSensore(s)) trovati.push({ id, mac: s.mac || null, modello: nomeModello(codice || 'SHHT-1'), ip: null, fw: s.update?.old_version || null,
+      uscite: [], tipo: 'temperatura', soloCloud: true, cloud: true, ...daSensore(s) });
+    else {
+      const g = daStatoGen2(s), canali = Object.keys(g.canali).map(Number);
+      if (canali.length) trovati.push({ id, mac: s.sys?.mac || null, modello: nomeModello(codice), ip: s.wifi?.sta_ip || null, fw: null,
+        uscite: canali, tipo: canali.length > 1 ? 'luce' : 'presa', soloCloud: true, cloud: true, ...g });
+    }
+  }
+  avanzamento(1, trovati.length);
+  return trovati;
 }
 
 const usaCloud = (acc) => !!(acc?.chiave && acc?.server);

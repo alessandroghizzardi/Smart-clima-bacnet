@@ -1,4 +1,6 @@
 // Centrale Bentel Absoluta vera: una sessione breve con allarme/leggi.py (libreria ITv2), SOLA LETTURA.
+// I comandi (inserisci, disinserisci, escludi, includi) hanno già la firma giusta ma NON sono implementati: rispondono
+// subito «non_implementato» senza aprire connessioni né avviare processi. Nessun comando arriva alla centrale.
 // Il PIN passa da stdin, mai tra gli argomenti del processo. Risposta: { ok: true, … } o { ok: false, errore }.
 const { spawn } = require('child_process');
 const path = require('path');
@@ -22,4 +24,5 @@ function leggi({ host, porta, pin, nomi }) {
     p.stdin.end(JSON.stringify({ host, porta, pin, nomi: !!nomi }));
   });
 }
-module.exports = { leggi };
+const nonImplementato = async () => ({ ok: false, errore: 'non_implementato' });
+module.exports = { leggi, inserisci: nonImplementato, disinserisci: nonImplementato, escludi: nonImplementato, includi: nonImplementato };

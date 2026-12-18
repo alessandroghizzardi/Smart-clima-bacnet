@@ -100,3 +100,33 @@ test('canale nascosto: non compare in Casa; non si possono nascondere tutti', ()
   assert.equal(C.validaDispositivo({ nome: 'Luci', uscite: [{ canale: 1, nascosta: false }] }, d, []).uscite[1].nascosta, 0);
   assert.throws(() => C.validaDispositivo({ nome: 'Luci', uscite: [{ canale: 0, nascosta: true }] }, d, []), /Almeno un canale/);
 });
+
+// Il cloud risponde al comando /set/switch con 200 e corpo vuoto: il comando è arrivato, non va segnato come non arrivato.
+test('comando dal cloud: risposta 200 vuota = comando arrivato', async () => {
+  const fetchVero = global.fetch, chiamate = [];
+  global.fetch = async (url) => { chiamate.push(String(url)); return new Response('', { status: 200 }); };
+  try {
+    const r = await reale.imposta({ id: 'abc', soloCloud: true }, 0, true, 0, { chiave: 'k', server: 'esempio.invalid' });
+    assert.equal(r.via, 'cloud');
+    assert.equal(chiamate.length, 1);
+    assert.match(chiamate[0], /\/v2\/devices\/api\/set\/switch/);
+  } finally { global.fetch = fetchVero; }
+});
+
+test('con il cloud configurato letture e comandi non usano mai la rete locale', async () => {
+  const fetchVero = global.fetch, chiamate = [];
+  global.fetch = async (url) => {
+    chiamate.push(String(url));
+    return new Response(/api\/get/.test(url) ? JSON.stringify([{ id: 'aa', online: true, status: { 'switch:0': { output: true, apower: 5 } } }]) : '', { status: 200 });
+  };
+  try {
+    const acc = { chiave: 'k', server: 'esempio.invalid' }, d = { id: 'aa', ip: '192.0.2.9', modello: 'Plus 2PM' };
+    await reale.imposta(d, 0, true, 0, acc);
+    const molti = await reale.leggiMolti([d, { id: 'bb', ip: '192.0.2.10', modello: 'Plug S Gen3' }], acc);
+    assert.equal(molti.aa.via, 'cloud');
+    assert.equal(molti.aa.canali[0].on, true);
+    assert.ok(molti.bb.errore);
+    assert.ok(chiamate.every(u => u.startsWith('https://esempio.invalid/')), chiamate.join(' '));
+    assert.equal(chiamate.length, 2);   // un comando + una lettura per entrambi
+  } finally { global.fetch = fetchVero; }
+});

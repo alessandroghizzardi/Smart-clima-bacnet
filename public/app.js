@@ -2273,7 +2273,7 @@ function vCsDisp() {
   const u = csUscita(SUB.chiave), d = u && csDisp(u.id);
   if (!u) return wh('Dispositivo', '') + `<div class="note">${CASA ? 'Dispositivo non trovato: forse è stato eliminato.' : 'Caricamento…'}</div>`;
   const pend = CS_PEND.has(u.chiave), via = u.via === 'cloud'
-    ? `<b>Dal cloud Shelly${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>In rete locale non risponde${u.erroreLocale ? ` (${esc(u.erroreLocale)})` : ''}: i comandi passano dal cloud, un po' più lenti.</span>`
+    ? `<b>Dal cloud Shelly${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>Letture e comandi passano dal cloud Shelly.</span>`
     : u.via === 'locale' ? `<b>Rete locale${u.ms != null ? ` · ${u.ms} ms` : ''}</b><span>I comandi arrivano direttamente, senza passare da Internet.</span>` : '<b>Nessuna lettura ancora</b><span>Il percorso del comando si vede dopo la prima lettura.</span>';
   return `<div class="cs">${wh(u.nome, [u.stanza, d?.modello].filter(Boolean).join(' · '), `<button class="an" data-a="csConfDisp" data-id="${esc(u.id)}" aria-label="Impostazioni">${I(IC.gear)}</button>`)}
   <div class="dsp"><button class="bigpw${csOn(u) ? ' on' : ''}${pend ? ' pe' : ''}" data-a="csTg" data-k="${esc(u.chiave)}" aria-label="${csOn(u) ? 'Spegni' : 'Accendi'}" aria-pressed="${!!csOn(u)}">${I(IC.power)}</button>
@@ -2400,7 +2400,7 @@ function vShi() {
   <div class="lb">Cloud Shelly</div><div class="panel">${stato}</div>
   ${CASA.sensori.length ? `<div class="lb">Temperatura esterna in Home</div><div class="zs">${[...CASA.sensori.map(x => [x.id, x.nome]), [null, 'Nessuna']].map(([id, n]) => `<button class="${CASA.esterno === id ? 'on' : ''}" data-a="csEsterno" data-id="${esc(id ?? '')}">${esc(n)}</button>`).join('')}</div>
   <p class="note">Il sensore scelto compare nel grafico della Home con la linea tratteggiata.</p>` : ''}
-  <p class="note">I comandi vanno prima in rete locale; il cloud serve per i sensori a batteria e quando un dispositivo in rete locale non risponde. La chiave resta sul server dell'app e non viene più mostrata.</p></div>`;
+  <p class="note">Con la chiave, letture e comandi passano sempre dal cloud Shelly (in rete locale gli indirizzi possono cambiare); senza, solo dalla rete locale. La chiave resta sul server dell'app e non viene più mostrata.</p></div>`;
 }
 
 // ---- azioni
@@ -2408,9 +2408,8 @@ async function csComando(k, on, minuti) {
   const u = csUscita(k); if (!u || CS_PEND.has(k)) return;
   CS_PEND.set(k, on); rerender();
   try {
-    const r = await api('/api/casa/comando', 'POST', { id: u.id, canale: u.canale, on, ...(minuti ? { minuti } : {}) });
-    if (minuti) toast(`${u.nome}: accesa per ${minuti < 60 ? minuti + ' minuti' : minuti / 60 + (minuti === 60 ? ' ora' : ' ore')}`, 'ok', r.via === 'cloud' ? 'Comando passato dal cloud' : '');
-    else if (r.via === 'cloud') toast(`${u.nome} ${on ? 'accesa' : 'spenta'}`, 'ok', 'Comando passato dal cloud: in rete locale non risponde');
+    await api('/api/casa/comando', 'POST', { id: u.id, canale: u.canale, on, ...(minuti ? { minuti } : {}) });
+    if (minuti) toast(`${u.nome}: accesa per ${minuti < 60 ? minuti + ' minuti' : minuti / 60 + (minuti === 60 ? ' ora' : ' ore')}`, 'ok');
   } catch (e) { toast(e.message, 'err'); }
   await caricaCasa(); CS_PEND.delete(k); rerender();   // tolto dopo la lettura: niente ritorno allo stato vecchio per un attimo
 }

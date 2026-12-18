@@ -1,5 +1,7 @@
 // Shelly veri: unico modulo che parla con prese, relè e sensori (CODE_POLICY §1).
-// Ogni comando prova prima la rete locale (RPC dei Gen2+); se non risponde in tempo passa al cloud e lo dice.
+// Con il cloud configurato, letture e comandi passano SEMPRE dal cloud: gli indirizzi in rete locale cambiano (DHCP) e un
+// comando locale finirebbe a un altro dispositivo. Senza cloud si usa la rete locale (RPC dei Gen2+). La ricerca guarda
+// comunque la rete locale, per trovare anche i dispositivi non collegati al cloud.
 // Il cloud accetta circa una richiesta al secondo: le chiamate vanno in fila. La chiave non compare mai negli errori.
 const os = require('node:os');
 
@@ -28,7 +30,8 @@ function cloud(acc, percorso, corpo, json = false) {
         : { method: 'POST', body: new URLSearchParams({ auth_key: acc.chiave, ...corpo }), signal: AbortSignal.timeout(ATTESA.cloud) });
       if (r.status === 401 || r.status === 403) throw Object.assign(new Error('chiave rifiutata dal cloud'), { rifiutata: true });
       if (!r.ok) throw new Error('il cloud ha risposto ' + r.status);
-      const j = await r.json();
+      // Il comando /set/switch del cloud risponde 200 con il corpo vuoto: è un successo, non un errore.
+      const t = (await r.text()).trim(), j = t ? JSON.parse(t) : null;
       if (j && j.isok === false) throw Object.assign(new Error('il cloud ha rifiutato la richiesta: ' + JSON.stringify(j.errors || {})), { rifiutata: !!j.errors?.wrong_auth_key || !!j.errors?.invalid_token });
       return j;
     } catch (e) { throw Object.assign(new Error(nascondi(e.name === 'TimeoutError' ? 'il cloud non risponde' : e.message, acc.chiave)), { rifiutata: e.rifiutata }); }
@@ -120,33 +123,54 @@ async function cerca(acc, avanzamento = () => {}) {
   return [...trovati.values()];
 }
 
-// Stato di un dispositivo con uscite: locale, poi cloud. Restituisce anche da dove è arrivato e quanto ci ha messo.
+const usaCloud = (acc) => !!(acc?.chiave && acc?.server);
+const LOTTO = 10;   // il cloud v2 accetta al massimo 10 dispositivi per richiesta
+// Stato di un dispositivo con uscite: cloud se configurato, altrimenti rete locale. Dice anche da dove e in quanto tempo.
 async function leggi(d, acc) {
   const t0 = Date.now(), ms = attesaDi(d);
-  let erroreLocale = null;
-  if (d.ip && !d.soloCloud) {
+  if (!usaCloud(acc)) {
+    if (!d.ip) throw Object.assign(new Error('cloud non configurato'), { senzaCloud: true });
     try { return { ...daStatoGen2(await rpc(d.ip, 'Shelly.GetStatus', ms)), via: 'locale', ms: Date.now() - t0 }; }
-    catch (e) { erroreLocale = motivo(e, ms); }
+    catch (e) { throw Object.assign(new Error('non raggiungibile in rete locale'), { erroreLocale: motivo(e, ms), senzaCloud: true }); }
   }
-  const r = await cloud(acc, '/v2/devices/api/get', { ids: [d.id], select: ['status'] }, true).catch(e => { throw Object.assign(e, { erroreLocale }); });
+  const r = await cloud(acc, '/v2/devices/api/get', { ids: [d.id], select: ['status'] }, true);
   const x = Array.isArray(r) ? r[0] : null;
-  if (!x?.status || x.online === false) throw Object.assign(new Error('non raggiungibile neanche dal cloud'), { erroreLocale });
-  return { ...daStatoGen2(x.status), via: 'cloud', ms: Date.now() - t0, erroreLocale };
+  if (!x?.status || x.online === false) throw new Error('non raggiungibile dal cloud');
+  return { ...daStatoGen2(x.status), via: 'cloud', ms: Date.now() - t0 };
+}
+// Stato di più dispositivi: dal cloud una richiesta ogni 10 (la fila del cloud resta libera per i comandi).
+// Risposta: id -> stato come leggi(), oppure { errore } per chi non risponde.
+async function leggiMolti(ds, acc) {
+  const out = {};
+  if (!usaCloud(acc)) {
+    await Promise.all(ds.map(async d => { try { out[d.id] = await leggi(d, acc); } catch (e) { out[d.id] = { errore: e }; } }));
+    return out;
+  }
+  for (let i = 0; i < ds.length; i += LOTTO) {
+    const lotto = ds.slice(i, i + LOTTO), t0 = Date.now();
+    let r = null, errore = null;
+    try { r = await cloud(acc, '/v2/devices/api/get', { ids: lotto.map(d => d.id), select: ['status'] }, true); } catch (e) { errore = e; }
+    const per = Object.fromEntries((Array.isArray(r) ? r : []).map(x => [String(x.id).toLowerCase(), x]));
+    for (const d of lotto) {
+      const x = per[String(d.id).toLowerCase()];
+      out[d.id] = x?.status && x.online !== false ? { ...daStatoGen2(x.status), via: 'cloud', ms: Date.now() - t0 }
+        : { errore: errore || new Error('non raggiungibile dal cloud') };
+    }
+  }
+  return out;
 }
 // Comando su un'uscita. `durata` (secondi): si inverte da sola alla fine (toggle_after), anche senza l'app.
 async function imposta(d, canale, on, durata, acc) {
   const t0 = Date.now(), ms = attesaDi(d);
-  let erroreLocale = null;
-  if (d.ip && !d.soloCloud) {
+  if (!usaCloud(acc)) {
+    if (!d.ip) throw Object.assign(new Error('cloud non configurato'), { senzaCloud: true });
     try {
       await rpc(d.ip, `Switch.Set?id=${canale}&on=${on ? 'true' : 'false'}${durata ? `&toggle_after=${durata}` : ''}`, ms);
       return { via: 'locale', ms: Date.now() - t0 };
-    } catch (e) { erroreLocale = motivo(e, ms); }
+    } catch (e) { throw Object.assign(new Error('non raggiungibile in rete locale'), { erroreLocale: motivo(e, ms), senzaCloud: true }); }
   }
-  try {
-    await cloud(acc, '/v2/devices/api/set/switch', { id: d.id, channel: canale, on: !!on, ...(durata ? { toggle_after: durata } : {}) }, true);
-    return { via: 'cloud', ms: Date.now() - t0, erroreLocale };
-  } catch (e) { throw Object.assign(e, { erroreLocale }); }
+  await cloud(acc, '/v2/devices/api/set/switch', { id: d.id, channel: canale, on: !!on, ...(durata ? { toggle_after: durata } : {}) }, true);
+  return { via: 'cloud', ms: Date.now() - t0 };
 }
 // Sensori (solo cloud): ultima misura di tutti in una chiamata.
 async function sensori(acc) {
@@ -167,4 +191,4 @@ async function verifica(acc) {
   return { dispositivi: Object.keys(r.data?.devices_status || {}).length };
 }
 
-module.exports = { cerca, leggi, imposta, sensori, storico, verifica, _indirizzi: indirizzi, _daStatoGen2: daStatoGen2, _daSensore: daSensore };
+module.exports = { cerca, leggi, leggiMolti, imposta, sensori, storico, verifica, _indirizzi: indirizzi, _daStatoGen2: daStatoGen2, _daSensore: daSensore };

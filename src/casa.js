@@ -61,7 +61,13 @@ async function leggiUscite() {
   if (inLettura || !attiva()) return; inLettura = true;
   try {
     const acc = accesso();
-    await Promise.all(dispositivi().filter(d => d.tipo !== 'temperatura' && !d.assente).map(d => leggiUno(d, acc)));
+    // Una lettura per tutti (dal cloud: una richiesta ogni 10 dispositivi), poi lo stato di ciascuno.
+    const elenco = dispositivi().filter(d => d.tipo !== 'temperatura' && !d.assente), letti = await shelly.leggiMolti(elenco, acc);
+    for (const d of elenco) {
+      const r = letti[d.id];
+      if (r && !r.errore) salvaLettura(d, r);
+      else stati[d.id] = { ...stati[d.id], raggiungibile: false, erroreLocale: r?.errore?.erroreLocale || null, via: null };
+    }
     aggiornato = Date.now();
   } finally { inLettura = false; }
 }
@@ -172,7 +178,7 @@ async function comando(body) {
   if (!attiva()) throw conflitto('L\'integrazione Shelly è spenta: attivala in Sistema');
   const v = C.validaComando(body), d = uscitaDi(v.id, v.canale);
   const r = await comanda(d, v.canale, v.on, v.durata);
-  if (!r.ok) throw impianto(`Comando non arrivato: «${nomeDi(d, v.canale)}» non risponde${r.senzaCloud ? ' in rete locale e il cloud non è configurato' : ' né in rete locale né dal cloud'}. Riprova tra poco`, { stato: stati[d.id] || null });
+  if (!r.ok) throw impianto(`Comando non arrivato: «${nomeDi(d, v.canale)}» non risponde${r.senzaCloud ? ' in rete locale e il cloud non è configurato' : ' dal cloud'}. Riprova tra poco`, { stato: stati[d.id] || null });
   addLog('comando', `Casa: ${nomeDi(d, v.canale)} ${v.on ? 'acceso' : 'spento'}${v.durata ? ` per ${v.durata / 60} min` : ''} (${r.via})`);
   return { ...r, stato: stati[d.id] };
 }

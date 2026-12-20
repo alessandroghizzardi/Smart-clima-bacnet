@@ -1,6 +1,7 @@
 // Shelly simulati in memoria, stessa interfaccia di shelly-reale.js. Nessuna richiesta in rete: sicuro per le prove.
 // Ci sono: 5 prese (una lenta che passa al cloud, una che a un certo punto non risponde più), un relè a 2 uscite,
 // un sensore di temperatura solo cloud e una presa che sparisce dopo la prima ricerca («Non più trovati»).
+// Come i veri: con la chiave del cloud letture e comandi passano dal cloud, senza dalla rete locale.
 const ora = () => Date.now();
 const presa = (n, extra = {}) => ({ id: `a0dd6c0000${n}`, mac: `A0DD6C0000${n}`.toUpperCase(), modello: 'Plug S Gen3', ip: `192.0.2.${10 + Number(n)}`,
   fw: '1.4.4', canali: [0], tipo: 'presa', soloCloud: false, rssi: -55, uscite: { 0: { on: false, watt: 0, wh: 1000 + Number(n) * 300, timerFine: null } }, ...extra });
@@ -44,20 +45,27 @@ async function cerca(acc, avanzamento = () => {}) {
 }
 async function leggi(d, acc) {
   const m = byId[d.id], t0 = ora();
-  if (!m || (d.id === 'a0dd6c000006' && ricerche > 1)) { await attendi(300); throw Object.assign(new Error('non raggiungibile'), { erroreLocale: 'nessuna risposta (3 s)' }); }
-  if (m.guasta === true) { await attendi(300); throw Object.assign(new Error('non raggiungibile neanche dal cloud'), { erroreLocale: 'nessuna risposta (3 s)' }); }
+  const loc = acc?.chiave ? null : 'nessuna risposta (3 s)';
+  if (!m || (d.id === 'a0dd6c000006' && ricerche > 1)) { await attendi(300); throw Object.assign(new Error('non raggiungibile'), { erroreLocale: loc }); }
+  if (m.guasta === true) { await attendi(300); throw Object.assign(new Error(loc ? 'non raggiungibile in rete locale' : 'non raggiungibile dal cloud'), { erroreLocale: loc }); }
   if (m.guasta === 'dopo') m.guasta = true;
-  if (m.lenta) { senzaCloud(acc); await attendi(400); return { ...vista(m), via: 'cloud', ms: ora() - t0 + 3000, erroreLocale: 'nessuna risposta (3 s)' }; }
+  if (acc?.chiave) { await attendi(m.lenta ? 400 : 120); return { ...vista(m), via: 'cloud', ms: ora() - t0 }; }
+  if (m.lenta) { await attendi(300); throw Object.assign(new Error('non raggiungibile in rete locale'), { erroreLocale: 'nessuna risposta (3 s)', senzaCloud: true }); }
   await attendi(40); return { ...vista(m), via: 'locale', ms: ora() - t0 + 30 };
+}
+async function leggiMolti(ds, acc) {
+  const out = {};
+  await Promise.all(ds.map(async d => { try { out[d.id] = await leggi(d, acc); } catch (e) { out[d.id] = { errore: e }; } }));
+  return out;
 }
 async function imposta(d, canale, on, durata, acc) {
   const m = byId[d.id], t0 = ora();
-  if (!m || m.guasta === true) { await attendi(800); throw Object.assign(new Error('il comando non è arrivato'), { erroreLocale: 'nessuna risposta (3 s)' }); }
+  if (!m || m.guasta === true) { await attendi(800); throw Object.assign(new Error('il comando non è arrivato'), { erroreLocale: acc?.chiave ? null : 'nessuna risposta (3 s)' }); }
   const u = m.uscite[canale]; if (!u) throw new Error('uscita inesistente');
-  if (m.lenta) senzaCloud(acc);
-  await attendi(m.lenta ? 600 : 120);
+  if (m.lenta && !acc?.chiave) { await attendi(300); throw Object.assign(new Error('non raggiungibile in rete locale'), { erroreLocale: 'nessuna risposta (3 s)', senzaCloud: true }); }
+  await attendi(acc?.chiave ? 600 : 120);
   u.on = !!on; u.watt = on ? (u.watt || (m.tipo === 'luce' ? 24 : 40)) : 0; u.timerFine = durata ? ora() + durata * 1000 : null;
-  return m.lenta ? { via: 'cloud', ms: ora() - t0 + 3000, erroreLocale: 'nessuna risposta (3 s)' } : { via: 'locale', ms: ora() - t0 };
+  return acc?.chiave ? { via: 'cloud', ms: ora() - t0 } : { via: 'locale', ms: ora() - t0 };
 }
 async function sensori(acc) { senzaCloud(acc); return { c4d8d5: sensore() }; }
 async function storico(id, intervallo, acc) {
@@ -77,4 +85,4 @@ async function verifica(acc) {
   return { dispositivi: DISP.length };
 }
 
-module.exports = { cerca, leggi, imposta, sensori, storico, verifica };
+module.exports = { cerca, leggi, leggiMolti, imposta, sensori, storico, verifica };

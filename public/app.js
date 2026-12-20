@@ -2539,35 +2539,35 @@ function rigaAllarme() {
 const alTesta = () => alRagg()
   ? `<div class="top"><i></i>Centrale collegata${AL.letta_il ? ` · letta alle ${hm(AL.letta_il)}` : ''}${AL.inLettura ? '<span>lettura…</span>' : ''}</div>`
   : `<div class="top"><i class="w"></i>Centrale non raggiungibile ora</div>`;
-// Pulsante del settore. Fuori dal mock è solo visivo («in arrivo»); nel mock (AL.simulata) chiama il comando, che va alla centrale finta.
+// Pulsante del settore: chiama il comando. Nel mock va alla centrale simulata; sulla centrale vera è finto (AL.comandi «prova»): cambia solo quello che mostra l'app.
 function alBottone(s) {
   const t = s.inserito ? 'Disinserisci' : 'Inserisci';
-  if (!AL.simulata) return `<button class="cta dis" disabled aria-disabled="true" title="In arrivo">${t}<small>in arrivo</small></button>`;
   if (!s.inserito && !s.pronto) return `<button class="cta dis" disabled aria-disabled="true">${t}<small>zone aperte</small></button>`;
   return `<button class="cta${s.inserito ? ' g' : ''}" data-a="alComando" data-o="${s.inserito ? 'dis' : 'ins'}" data-n="${s.n}"${AL_CMD ? ' disabled' : ''}>${t}</button>`;
 }
 function alSettore(s, vecchio) {
   const modo = { totale: 'Inserito', parziale: 'Inserito parziale', notte: 'Inserito notte', inserito: 'Inserito' }[s.modo];
   const sub = s.allarme ? `${s.incendio ? 'Allarme incendio' : 'Allarme in corso'}${s.allarmeDalle ? ' · dalle ' + hm(s.allarmeDalle) : ''}`
-    : s.inserito ? (s.uscita ? 'Si sta inserendo · tempo di uscita' : s.ingresso ? 'Tempo di ingresso: va disinserito' : `${modo}${s.dalle ? ' dalle ' + hm(s.dalle) : ''}`)
+    : s.inserito ? (s.uscita ? 'Si sta inserendo · tempo di uscita' : s.ingresso ? 'Tempo di ingresso: va disinserito' : `${modo}${s.dalle && !s.prova ? ' dalle ' + hm(s.dalle) : ''}`)
       : `Disinserito · ${s.pronto ? 'pronto' : 'non si può inserire'}`;
   const tags = vecchio ? '' : s.allarme && s.zoneAllarme.length ? s.zoneAllarme.map(z => `<span class="tg">${esc(z.nome)}${z.dalle ? ' · da ' + faTempo(z.dalle).replace(' fa', '') : ''}</span>`).join('')
     : s.aperte ? `<span class="tg w">${nZone(s.aperte, 'aperta')}</span>` : s.apertaSenzaStato ? '<span class="tg w">Una zona aperta</span>'
       : s.senzaStato && s.pronto && !s.inserito ? '<span class="tg">Tutte chiuse</span>' : s.chiuse ? `<span class="tg">${nZone(s.chiuse, 'chiusa')}</span>` : '';
   const cls = vecchio ? 'vec' : s.allarme ? 'hot' : s.inserito ? 'arm' : '';
+  const prova = s.prova && !vecchio ? '<span class="tg w">Prova: la centrale non è cambiata</span>' : '';
   return `<div class="al ${cls}"><div class="t"><span class="ico">${I(s.allarme ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(s.nome)}</b><span class="s">${esc(sub)}</span></span></div>
-    ${tags ? `<div class="tags">${tags}</div>` : ''}
+    ${tags || prova ? `<div class="tags">${prova}${tags}</div>` : ''}
     ${vecchio ? '' : `<div class="btns">${alBottone(s)}</div>`}</div>`;
 }
 function alSubZona(z) {
   const t = z.stato === 'aperta' ? (z.dalle ? `dalle ${hm(z.dalle)}` : 'aperta') : z.stato === 'allarme' ? (z.dalle ? `alle ${hm(z.dalle)}` : 'in allarme')
     : z.stato === 'manomessa' ? 'manomissione segnalata' : z.stato === 'guasto' ? 'guasto segnalato dalla centrale' : z.stato === 'batteria' ? 'sensore da sostituire'
-      : z.stato === 'esclusa' ? 'non controllata' : z.stato === 'memoria' ? (z.memoriaDalle ? `scattata ${quando(z.memoriaDalle)}, poi richiusa` : 'scattata, poi richiusa') : 'chiusa';
+      : z.stato === 'esclusa' ? (z.prova ? 'esclusa per prova, la centrale non è cambiata' : 'non controllata') : z.stato === 'memoria' ? (z.memoriaDalle ? `scattata ${quando(z.memoriaDalle)}, poi richiusa` : 'scattata, poi richiusa') : 'chiusa';
   return [t, z.stanza].filter(Boolean).join(' · ');
 }
 // Nel mock: Escludi su una zona aperta, Includi su una esclusa, solo a settore disinserito (centrale finta).
 const alEscludi = (z) => { const s = AL.settori.find(x => x.n === z.settore);
-  if (!AL.simulata || !s || s.inserito || s.vecchio || !['aperta', 'esclusa'].includes(z.stato)) return '';
+  if (!s || s.inserito || s.vecchio || !['aperta', 'esclusa'].includes(z.stato)) return '';
   return `<button class="cta g" data-a="alComando" data-o="${z.stato === 'aperta' ? 'esc' : 'inc'}" data-z="${z.n}"${AL_CMD ? ' disabled' : ''}>${z.stato === 'aperta' ? 'Escludi' : 'Includi'}</button>`; };
 const alZona = (z) => { const [tag, c] = AL_ZONA[z.stato];
   return `<div class="zn ${z.stato}"><span class="zi">${I(['allarme', 'manomessa'].includes(z.stato) ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(z.nome)}</b><span class="s">${esc(alSubZona(z))}</span></span>${alEscludi(z)}<span class="tg ${c}">${tag}</span></div>`; };
@@ -2617,7 +2617,7 @@ function vAllarme() {
   ${AL.zone.some(z => z.stato === 'senza_stato') ? '<p class="note">Per le zone oltre la 16 la centrale manda solo il nome: lo stato si ricava dal settore (pronto vuol dire tutte chiuse).</p>' : ''}
   ${AL.senzaNome ? `<div class="clz fz">${I(IC.minus)}${AL.senzaNome === 1 ? '1 ingresso senza nome, non usato' : `${AL.senzaNome} ingressi senza nome, non usati`}</div>` : ''}
   ${AL.problemi.length ? `<div class="panel prb"><b class="pt">Problemi della centrale</b>${AL.problemi.map(p => `<div class="pr">${I(IC.warn)}<div>${esc(p.testo)}<small>${p.dalle ? `dalle ${hm(p.dalle)} · ` : ''}segnalato dalla centrale</small></div></div>`).join('')}</div>` : ''}
-  <p class="note">${AL.simulata ? 'Centrale simulata (mock): i comandi non vanno all\'impianto.' : 'Sola lettura: per inserire e disinserire usa la tastiera o l\'app Bentel.'}</p></div>`;
+  <p class="note">${AL.simulata ? 'Centrale simulata (mock): i comandi non vanno all\'impianto.' : 'Comandi di prova: Inserisci, Disinserisci, Escludi e Includi non arrivano alla centrale, cambiano solo quello che mostra l\'app (fino al riavvio). Per inserire davvero usa la tastiera o l\'app Bentel.'}</p></div>`;
 }
 
 // ---- Configurazione → Zone antifurto: nome e stanza di ogni zona (il nome vuoto usa quello della centrale)
@@ -2679,9 +2679,10 @@ function vAli() {
 
 Object.assign(ACT, {
   alApri(d) { AL_APRI.has(d.k) ? AL_APRI.delete(d.k) : AL_APRI.add(d.k); render(); },
-  // Solo mock: conferma, poi il comando al server (/api/allarme/comando/<tipo>), che lo gira alla centrale finta e rilegge.
+  // Conferma, poi il comando al server (/api/allarme/comando/<tipo>): nel mock va alla centrale simulata, sulla vera è di prova.
   alComando(d) {
-    if (!AL?.simulata || AL_CMD) return;
+    if (!AL?.comandi || AL_CMD) return;
+    const nota = AL.comandi === 'prova' ? ' Prova: non arriva alla centrale, cambia solo l\'app.' : '';
     const s = AL.settori.find(x => x.n === Number(d.n)), z = AL.zone.find(x => x.n === Number(d.z));
     const [titolo, testo, ok, tipo, fatto] = {
       ins: [`Inserire ${s?.nome}?`, 'Il settore viene inserito.', 'Inserisci', 'inserisci', `${s?.nome} inserito`],
@@ -2690,9 +2691,9 @@ Object.assign(ACT, {
       inc: [`Includere ${z?.nome}?`, 'La zona torna controllata.', 'Includi', 'includi', `${z?.nome} inclusa`],
     }[d.o] || [];
     if (!titolo || (!s && !z)) return;
-    conferma(testo, async () => {
+    conferma(testo + nota, async () => {
       if (AL_CMD) return; AL_CMD = true; render();
-      try { AL = await api('/api/allarme/comando/' + tipo, 'POST', z ? { zona: z.n } : { settore: s.n }); toast(fatto, 'ok', 'Centrale simulata: nessun comando all\'impianto'); }
+      try { AL = await api('/api/allarme/comando/' + tipo, 'POST', z ? { zona: z.n } : { settore: s.n }); toast(fatto, 'ok', AL.comandi === 'prova' ? 'Prova: nessun comando inviato alla centrale' : 'Centrale simulata: nessun comando all\'impianto'); }
       catch (e) { toast(e.message, 'err'); await caricaAllarme(); }
       AL_CMD = false; render();
     }, { titolo, ok });

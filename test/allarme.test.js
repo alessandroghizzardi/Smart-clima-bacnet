@@ -128,18 +128,39 @@ test('zone senza stato (oltre la 16): si mostrano col nome, il settore non pront
   assert.equal(A.riassunto(q3, true).livello, 'chiuso');
 });
 
-// Comandi: sulla centrale vera hanno la firma giusta ma non sono implementati (niente processi, niente rete).
-test('centrale vera: i comandi rispondono «non_implementato» senza avviare processi', async () => {
-  const cp = require('child_process'), spawn = cp.spawn;
-  let avviati = 0;
+// Comandi: sulla centrale vera hanno la firma giusta ma sono finti (niente processi, niente rete): cambiano solo lo stato di prova.
+test('centrale vera: i comandi sono finti, senza processi né rete, e cambiano solo lo stato di prova', async () => {
+  const cp = require('child_process'), net = require('net'), spawn = cp.spawn, connect = net.connect, Socket = net.Socket.prototype.connect;
+  let avviati = 0, connessioni = 0;
   cp.spawn = (...a) => { avviati++; return spawn(...a); };
+  net.connect = (...a) => { connessioni++; return connect(...a); };
+  net.Socket.prototype.connect = function (...a) { connessioni++; return Socket.apply(this, a); };
   delete require.cache[require.resolve('../src/centrale-reale')];
   try {
     const C = require('../src/centrale-reale'), acc = { host: '192.0.2.1', porta: 3064, pin: '1234' };
-    for (const [f, arg] of [['inserisci', { settore: 1 }], ['disinserisci', { settore: 1 }], ['escludi', { zona: 2 }], ['includi', { zona: 2 }]])
-      assert.deepEqual(await C[f](acc, arg), { ok: false, errore: 'non_implementato' }, f);
-    assert.equal(avviati, 0);
-  } finally { cp.spawn = spawn; delete require.cache[require.resolve('../src/centrale-reale')]; }
+    for (const [f, arg] of [['inserisci', { settore: 1 }], ['escludi', { zona: 2 }]]) assert.deepEqual(await C[f](acc, arg), { ok: true, prova: true }, f);
+    assert.deepEqual(C.prova, { settori: { 1: true }, zone: { 2: true } });
+    await C.disinserisci(acc, { settore: 1 }); await C.includi(acc, { zona: 2 });
+    assert.deepEqual(C.prova, { settori: { 1: false }, zone: { 2: false } });
+    assert.equal(avviati, 0); assert.equal(connessioni, 0);
+  } finally { cp.spawn = spawn; net.connect = connect; net.Socket.prototype.connect = Socket; delete require.cache[require.resolve('../src/centrale-reale')]; }
+});
+
+test('stato di prova: si vede sopra la lettura vera, segnato «prova», senza cambiarla', () => {
+  const l = lettura({ 1: Z(), 2: Z({ open: true }) }, { 1: S({ ready: false }), 2: S() });
+  l.settori_zone = { 1: [1, 2], 2: [3] };
+  const copia = JSON.parse(JSON.stringify(l));
+  assert.equal(A.conProva(l, { settori: {}, zone: {} }), l);
+  const p = A.conProva(l, { settori: { 2: true }, zone: { 2: true } });
+  assert.deepEqual(l, copia, 'la lettura vera non cambia');
+  const q = A.quadro({ lettura: p, nomi });
+  const z2 = q.zone.find(z => z.n === 2), s1 = q.settori.find(s => s.n === 1), s2 = q.settori.find(s => s.n === 2);
+  assert.equal(z2.stato, 'esclusa'); assert.equal(z2.prova, true);
+  assert.equal(s1.pronto, true, 'esclusa l\'unica zona aperta, il settore è pronto'); assert.equal(s1.prova, false);
+  assert.equal(s2.inserito, true); assert.equal(s2.prova, true);
+  // Inclusa di nuovo: torna aperta e il settore non è pronto.
+  const q2 = A.quadro({ lettura: A.conProva(l, { settori: {}, zone: { 2: false } }), nomi });
+  assert.equal(q2.zone.find(z => z.n === 2).stato, 'aperta'); assert.equal(q2.settori.find(s => s.n === 1).pronto, false);
 });
 
 test('centrale simulata: inserisci, escludi e includi cambiano lo stato letto dopo', async () => {

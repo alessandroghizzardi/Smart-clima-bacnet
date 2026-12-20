@@ -39,6 +39,23 @@ function aggiornaDalle(prec, lettura, ora) {
   return r;
 }
 
+// Stato di prova dei comandi finti sopra una lettura vera (non la cambia): settori inseriti/disinseriti e zone escluse/incluse,
+// segnati `prova`. Il «pronto» di un settore si ricalcola solo se una sua zona è stata esclusa o inclusa per prova.
+function conProva(lettura, prova) {
+  if (!lettura || !prova) return lettura;
+  const ps = Object.entries(prova.settori || {}), pz = Object.entries(prova.zone || {});
+  if (!ps.length && !pz.length) return lettura;
+  const l = { ...lettura, zone: { ...lettura.zone }, settori: { ...lettura.settori } };
+  for (const [n, v] of pz) if (l.zone[n]) l.zone[n] = { ...l.zone[n], bypassed: v, prova: true };
+  for (const [n, zz] of Object.entries(l.settori_zone || {})) {
+    if (!l.settori[n] || !zz.some(z => prova.zone?.[z] != null)) continue;
+    const ignote = zz.some(z => !l.zone[z]), aperte = zz.some(z => l.zone[z]?.open && !l.zone[z].bypassed);
+    l.settori[n] = { ...l.settori[n], ready: aperte ? false : ignote ? l.settori[n].ready : true };
+  }
+  for (const [n, v] of ps) if (l.settori[n]) l.settori[n] = { ...l.settori[n], armed: v, away: v, stay: false, night: false, prova: true };
+  return l;
+}
+
 const nomeZona = (n, conf, nomi) => conf[n]?.nome || nomi?.zone?.[n] || `Zona ${n}`;
 const nomeSettore = (n, nomi) => nomi?.settori?.[n] || `Settore ${n}`;
 
@@ -57,7 +74,7 @@ function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = n
     const z = lettura.zone?.[n], st = z ? statoZona(z) : 'senza_stato', id = conf[n]?.ambiente_id ?? null;
     return { n: Number(n), nome: nomeZona(n, conf, nomi), nomeCentrale: nomi?.zone?.[n] || null, settore: settoreDi[n] ?? null,
       ambiente_id: id, stanza: stanza(id), stato: st, dalle: dalle[`z${n}.${st}`] ?? null,
-      memoria: !!z?.alarm_in_memory, memoriaDalle: dalle[`z${n}.memoria`] ?? null,
+      memoria: !!z?.alarm_in_memory, memoriaDalle: dalle[`z${n}.memoria`] ?? null, prova: !!z?.prova,
       senzaNome: !conf[n]?.nome && !nomi?.zone?.[n] };
   }).sort((a, b) => a.n - b.n);
   // Ingressi senza nome e a riposo: non usati, non si mostrano (solo il conteggio).
@@ -66,7 +83,7 @@ function quadro({ lettura, dalle = {}, nomi, conf = {}, ambienti = [], visto = n
     const mie = usate.filter(z => z.settore === Number(n)), senzaStato = mie.filter(z => z.stato === 'senza_stato').length;
     // Non pronto e nessuna zona nota che lo spieghi: è aperta una di quelle senza stato (non si sa quale).
     const spiegato = mie.some(z => !['chiusa', 'senza_stato', 'memoria', 'esclusa'].includes(z.stato));
-    return { n: Number(n), nome: nomeSettore(n, nomi), modo: modoSettore(s), inserito: !!s.armed, dalle: dalle[`s${n}.inserito`] ?? null,
+    return { n: Number(n), nome: nomeSettore(n, nomi), modo: modoSettore(s), inserito: !!s.armed, prova: !!s.prova, dalle: dalle[`s${n}.inserito`] ?? null,
       uscita: !!s.exit_delay, ingresso: !!s.entry_delay, pronto: !!s.ready, allarme: !!s.alarm || !!s.fire_alarm, incendio: !!s.fire_alarm,
       allarmeDalle: dalle[`s${n}.allarme`] ?? null, memoria: !!s.alarm_in_memory, vecchio: vecchi.includes(lettura.settori_da?.[n]),
       zoneAllarme: mie.filter(z => z.stato === 'allarme').map(z => ({ nome: z.nome, dalle: z.dalle })),
@@ -142,4 +159,4 @@ function validaZona(b, ambienti) {
   return { nome: nome || null, ambiente_id: id == null ? null : Number(id) };
 }
 
-module.exports = { statoZona, modoSettore, condizioni, aggiornaDalle, quadro, unisci, riassunto, validaAccesso, validaZona, DATO_VECCHIO_MS };
+module.exports = { conProva, statoZona, modoSettore, condizioni, aggiornaDalle, quadro, unisci, riassunto, validaAccesso, validaZona, DATO_VECCHIO_MS };

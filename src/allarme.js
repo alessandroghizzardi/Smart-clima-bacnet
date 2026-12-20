@@ -86,13 +86,13 @@ function quadro() {
   const conf = Object.fromEntries(q.zone.all().map(z => [z.zona, z]));
   // Una centrale è aggiornata se l'ultimo tentativo è andato bene, oppure (appena riavviato) se la sua lettura salvata è recente.
   const aggiornata = (a) => (tentativi[a.id] ? tentativi[a.id].ok : !!lt[a.id] && ora - lt[a.id].il < A.DATO_VECCHIO_MS);
-  const qd = A.quadro({ lettura: u?.lettura, dalle: kvGet(K.dalle) || {}, nomi: kvGet(K.nomi), conf, ambienti, visto: kvGet(K.visto),
+  const qd = A.quadro({ lettura: A.conProva(u?.lettura, centrale.prova), dalle: kvGet(K.dalle) || {}, nomi: kvGet(K.nomi), conf, ambienti, visto: kvGet(K.visto),
     vecchi: lista.filter(a => !aggiornata(a)).map(a => a.id) });
   // Tentativo complessivo: va bene se tutte le centrali sono andate bene; altrimenti il primo errore.
   const tt = lista.map(a => tentativi[a.id]).filter(Boolean), male = tt.find(t => !t.ok);
   return {
-    // simulata: centrale del mock; solo lì i pulsanti Inserisci/Disinserisci/Escludi/Includi sono attivi.
-    attiva: attiva(), simulata: cfg.mock, letta_il: u?.il || null, inLettura: !!inCorso,
+    // comandi: «mock» (centrale simulata) o «prova» (centrale vera, comandi finti: cambia solo quello che mostra l'app).
+    attiva: attiva(), simulata: cfg.mock, comandi: cfg.mock ? 'mock' : 'prova', letta_il: u?.il || null, inLettura: !!inCorso,
     tentativo: tt.length ? { il: Math.max(...tt.map(t => t.il)), ok: !male, errore: male?.errore || null } : null,
     accesso: { configurato: lista.length > 0, esito: lista.length && lista.every(a => a.esito === 'pin') ? 'pin' : null },
     accessi: lista.map((a, i) => ({ id: a.id, nome: nomeAccesso(a, i), nomeScelto: a.nome || null, host: a.host, porta: a.porta,
@@ -164,7 +164,8 @@ function salvaZona(n, body) {
   return { zone: zoneConf() };
 }
 // ---- comandi: la centrale giusta è quella che legge il settore (o il settore della zona). Si controlla lo stato attuale,
-// si manda il comando tramite centrale.js e si rilegge subito quella centrale. Sulla centrale vera: «non implementato».
+// si manda il comando tramite centrale.js e si rilegge subito quella centrale. Sulla centrale vera i comandi sono finti
+// (centrale-reale.js): nessuna connessione, cambia solo lo stato di prova mostrato dall'app, e non si rilegge.
 const COMANDI = {
   inserisci: { cosa: 'settore', ok: (s) => !s.inserito && s.pronto, no: 'Il settore non si può inserire adesso: è già inserito o ha zone aperte', fatto: 'inserito' },
   disinserisci: { cosa: 'settore', ok: (s) => s.inserito, no: 'Il settore è già disinserito', fatto: 'disinserito' },
@@ -192,8 +193,8 @@ async function comanda(tipo, body) {
   const chi = z ? `zona «${z.nome}»` : `settore «${s.nome}»`;
   if (r.errore === 'non_implementato') throw conflitto('Comando non ancora attivo: nessun comando inviato alla centrale');
   if (!r.ok) throw impianto(`Comando non riuscito: ${MSG[r.errore] || MSG.altro}`);
-  addLog('comando', `Allarme: ${chi} ${c.fatto}${cfg.mock ? ' (centrale simulata)' : ''}`);
-  await leggi({ solo: acc.id });
+  addLog('comando', `Allarme: ${chi} ${c.fatto}${r.prova ? ' per prova (nessun comando inviato alla centrale)' : cfg.mock ? ' (centrale simulata)' : ''}`);
+  if (!r.prova) await leggi({ solo: acc.id });
   return quadro();
 }
 function segnaVisto() { kvSet(K.visto, Date.now()); return quadro(); }

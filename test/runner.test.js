@@ -487,6 +487,37 @@ test('fotovoltaico «Mantieni fase precedente»: sotto soglia resta la fase prim
   assert.deepEqual(inviati, []);
 });
 
+const MANT = { target: 12, spegni: true, ritorno: 10.5 };
+test('cambio di fase: il ciclo del mantenimento continua, chi è spento aspetta il ritorno', async () => {
+  const quattro = ['11', '12', '13', '14'];
+  crea('V', quattro, [temp('07:00', '11:00', 20, { mant: MANT }), temp(null, '14:00', 20, { mant: MANT })], [1]);
+  quattro.forEach(u => plant._forza(u, 13));
+  await tickAlle('07:00');                                                     // sopra i 12°: tutte in mantenimento, spente
+  assert.deepEqual(quattro.filter(u => plant._stato()[u].acceso), []);
+  quattro.forEach(u => plant._forza(u, 11));
+  svuota(); await tickAlle('11:00');                                           // cambio di fase a 11°: non ripartono
+  assert.deepEqual(quattro.filter(u => plant._stato()[u].acceso), []);
+  plant._forza('12', 10); await tickAlle('11:05');                             // sotto il ritorno: riparte solo lei
+  assert.deepEqual(quattro.filter(u => plant._stato()[u].acceso), ['12']);
+});
+
+test('fotovoltaico sotto soglia con «Mantieni fase precedente»: si torna alla fase prima con la sua partenza a gruppi', async () => {
+  fv(1);
+  const quattro = ['11', '12', '13', '14'];
+  crea('G', quattro, [temp('07:00', '11:00', 20, { mant: MANT, differita: { minuti: 15, unita: 2 } }),
+    temp(null, '14:00', 20, { mant: { target: 13, spegni: true, ritorno: 12 }, differita: { minuti: 15, unita: 2 }, fv: { soglia: 3, sotto: 'precedente' } })], [1]);
+  quattro.forEach(u => plant._forza(u, 13));
+  await tickAlle('07:00');
+  quattro.forEach(u => plant._forza(u, 10));                                   // tutte sotto il ritorno
+  await tickAlle('11:00');
+  assert.equal(quattro.filter(u => plant._stato()[u].acceso).length, 2);       // gruppo 1 di 2
+  assert.match(db.prepare("SELECT testo FROM log WHERE testo LIKE '%resta la fase%' ORDER BY rowid DESC").get().testo, /a gruppi di 2 ogni 15 minuti/);
+  await tickAlle('11:05');
+  assert.equal(quattro.filter(u => plant._stato()[u].acceso).length, 2);
+  await tickAlle('11:15');                                                     // 15 minuti: gruppo 2
+  assert.equal(quattro.filter(u => plant._stato()[u].acceso).length, 4);
+});
+
 test('fotovoltaico: senza dato lascia l\'impianto com\'è e lo dice; non collegato va come a 0 kW; il conto dei 15 minuti resta nel run', async () => {
   fv(null, false);
   const id = crea('N', ['11'], [temp('11:00', '14:00', 21, { fv: { soglia: 3, sotto: 'spegni' } })], [1]);

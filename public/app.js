@@ -2579,14 +2579,18 @@ function alZonaSenza(z, s) {
 }
 function alGruppo(chiave, nome, zz, s) {
   if (!zz.length) return '';
-  const senza = zz.filter(z => z.stato === 'senza_stato'); zz = zz.filter(z => z.stato !== 'senza_stato');
-  const att = zz.filter(z => z.stato !== 'chiusa').sort((a, b) => AL_ORD.indexOf(a.stato) - AL_ORD.indexOf(b.stato)), ch = zz.filter(z => z.stato === 'chiusa'), aperto = AL_APRI.has(chiave);
+  // Zone senza stato: con il settore pronto (e disinserito) sono chiuse, quindi vanno nell'elenco chiuso insieme alle altre.
+  const tutte = zz, senzaChiuse = !!(s?.pronto && !s.inserito);
+  const senza = senzaChiuse ? [] : zz.filter(z => z.stato === 'senza_stato'); zz = zz.filter(z => z.stato !== 'senza_stato');
+  const att = zz.filter(z => z.stato !== 'chiusa').sort((a, b) => AL_ORD.indexOf(a.stato) - AL_ORD.indexOf(b.stato)), aperto = AL_APRI.has(chiave);
+  const ch = tutte.filter(z => z.stato === 'chiusa' || (senzaChiuse && z.stato === 'senza_stato')).sort((a, b) => a.n - b.n);
+  const zonaChiusa = (z) => (z.stato === 'senza_stato' ? alZonaSenza(z, s) : alZona(z));
   const conta = {}; att.forEach(z => { conta[z.stato] = (conta[z.stato] || 0) + 1; });
   const parti = Object.entries(conta).map(([k, n]) => `${n} ${AL_ZONA[k][0].toLowerCase()}`);
   if (s?.apertaSenzaStato) parti.unshift('una aperta, non si sa quale');
   const rias = parti.length ? parti.join(' · ') : senza.length && !(s?.pronto && !s.inserito) ? 'stato solo del settore' : 'tutte chiuse';
   return `<div class="sect">${esc(nome)}<span>${esc(rias)}</span></div><div class="lst">${att.map(alZona).join('')}${senza.map(z => alZonaSenza(z, s)).join('')}
-    ${ch.length ? `<button class="clz" data-a="alApri" data-k="${esc(chiave)}" aria-expanded="${aperto}">${I(IC.check)}${nZone(ch.length, 'chiusa')}<span class="ch${aperto ? ' su' : ''}">${I(IC.chev)}</span></button>${aperto ? ch.map(alZona).join('') : ''}` : ''}</div>`;
+    ${ch.length ? `<button class="clz" data-a="alApri" data-k="${esc(chiave)}" aria-expanded="${aperto}">${I(IC.check)}${nZone(ch.length, 'chiusa')}<span class="ch${aperto ? ' su' : ''}">${I(IC.chev)}</span></button>${aperto ? ch.map(zonaChiusa).join('') : ''}` : ''}</div>`;
 }
 function vAllarme() {
   if (!integr().allarme) return `<div class="h1">Allarme</div><div class="panel"><div class="st"><span class="ic">${I(IC.tAllarme)}</span><div><b>Integrazione allarme spenta</b><span>Si attiva in Sistema → Integrazione allarme.</span></div></div></div>`;

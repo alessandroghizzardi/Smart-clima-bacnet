@@ -3,13 +3,14 @@
 // tutto (es. un codice per area sulla stessa centrale): le letture si uniscono per numero di settore e di zona
 // (engine/allarme.js → unisci). La centrale accetta una connessione alla volta: se l'app Bentel è aperta la lettura
 // salta e resta l'ultimo stato noto. Un PIN rifiutato ferma solo la sua centrale finché non se ne salva uno nuovo,
-// così i tentativi sbagliati non bloccano l'utente della centrale. Nessun comando verso la centrale.
+// così i tentativi sbagliati non bloccano l'utente della centrale. Comandi (inserisci, disinserisci, escludi, includi):
+// passano da `comanda`, che li gira a centrale.js; sulla centrale vera NON sono implementati, quindi nulla arriva alla centrale.
 const cfg = require('./config');
 const { db, addLog, kvGet, kvSet } = require('./db');
 const centrale = require('./centrale');
 const repoAmbienti = require('./repo/ambienti');
 const A = require('./engine/allarme');
-const { nonValido, conflitto, nonTrovato } = require('./errori');
+const { nonValido, conflitto, nonTrovato, impianto } = require('./errori');
 
 const OGNI = 60e3, MAX_ACCESSI = 8;
 const K = { attiva: 'allarme.attiva', accessi: 'allarme.accessi', letture: 'allarme.letture', nomi: 'allarme.nomi', ultimo: 'allarme.ultimo', dalle: 'allarme.dalle', visto: 'allarme.visto' };
@@ -90,8 +91,8 @@ function quadro() {
   // Tentativo complessivo: va bene se tutte le centrali sono andate bene; altrimenti il primo errore.
   const tt = lista.map(a => tentativi[a.id]).filter(Boolean), male = tt.find(t => !t.ok);
   return {
-    // prova: solo nel mock i pulsanti Inserisci/Disinserisci/Escludi si possono toccare, e non mandano niente a nessuno.
-    attiva: attiva(), prova: cfg.mock, letta_il: u?.il || null, inLettura: !!inCorso,
+    // simulata: centrale del mock; solo lì i pulsanti Inserisci/Disinserisci/Escludi/Includi sono attivi.
+    attiva: attiva(), simulata: cfg.mock, letta_il: u?.il || null, inLettura: !!inCorso,
     tentativo: tt.length ? { il: Math.max(...tt.map(t => t.il)), ok: !male, errore: male?.errore || null } : null,
     accesso: { configurato: lista.length > 0, esito: lista.length && lista.every(a => a.esito === 'pin') ? 'pin' : null },
     accessi: lista.map((a, i) => ({ id: a.id, nome: nomeAccesso(a, i), nomeScelto: a.nome || null, host: a.host, porta: a.porta,
@@ -162,7 +163,40 @@ function salvaZona(n, body) {
   q.salva.run(z, v.nome, v.ambiente_id);
   return { zone: zoneConf() };
 }
+// ---- comandi: la centrale giusta è quella che legge il settore (o il settore della zona). Si controlla lo stato attuale,
+// si manda il comando tramite centrale.js e si rilegge subito quella centrale. Sulla centrale vera: «non implementato».
+const COMANDI = {
+  inserisci: { cosa: 'settore', ok: (s) => !s.inserito && s.pronto, no: 'Il settore non si può inserire adesso: è già inserito o ha zone aperte', fatto: 'inserito' },
+  disinserisci: { cosa: 'settore', ok: (s) => s.inserito, no: 'Il settore è già disinserito', fatto: 'disinserito' },
+  escludi: { cosa: 'zona', ok: (z, s) => z.stato === 'aperta' && !s.inserito, no: 'Si può escludere solo una zona aperta, a settore disinserito', fatto: 'esclusa' },
+  includi: { cosa: 'zona', ok: (z, s) => z.stato === 'esclusa' && !s.inserito, no: 'Si può includere solo una zona esclusa, a settore disinserito', fatto: 'inclusa' },
+};
+async function comanda(tipo, body) {
+  const c = COMANDI[tipo];
+  if (!c) throw nonValido('Comando non valido: ricarica la pagina e riprova');
+  const n = Number(body?.[c.cosa]);
+  if (!Number.isInteger(n) || n < 1 || n > 512) throw nonValido(`${c.cosa === 'zona' ? 'Zona' : 'Settore'} non valido: ricarica la pagina e riprova`);
+  const qd = quadro();
+  const z = c.cosa === 'zona' ? qd.zone.find(x => x.n === n) : null;
+  const s = qd.settori.find(x => x.n === (z ? z.settore : n));
+  if ((c.cosa === 'zona' && !z) || !s) throw nonTrovato('Settore o zona non trovati: ricarica la pagina');
+  if (s.vecchio) throw conflitto('Lo stato di questo settore non è aggiornato: aspetta la prossima lettura e riprova');
+  if (!c.ok(z || s, s)) throw conflitto(c.no);
+  const lt = kvGet(K.letture) || {};
+  const acc = accessi().find(a => a.esito !== 'pin' && lt[a.id]?.lettura?.settori?.[s.n]);
+  if (!acc) throw conflitto('Nessuna centrale salvata vede questo settore');
+  while (inCorso) await inCorso.catch(() => {});   // una connessione alla volta
+  let r;
+  try { r = await centrale[tipo]({ host: acc.host, porta: acc.porta, pin: acc.pin }, { settore: s.n, zona: z?.n }); }
+  catch (e) { r = { ok: false, errore: 'altro', messaggio: e.message }; }
+  const chi = z ? `zona «${z.nome}»` : `settore «${s.nome}»`;
+  if (r.errore === 'non_implementato') throw conflitto('Comando non ancora attivo: nessun comando inviato alla centrale');
+  if (!r.ok) throw impianto(`Comando non riuscito: ${MSG[r.errore] || MSG.altro}`);
+  addLog('comando', `Allarme: ${chi} ${c.fatto}${cfg.mock ? ' (centrale simulata)' : ''}`);
+  await leggi({ solo: acc.id });
+  return quadro();
+}
 function segnaVisto() { kvSet(K.visto, Date.now()); return quadro(); }
 
 if (attiva()) setImmediate(avvia);
-module.exports = { quadro, zoneConf, imposta, salvaAccesso, eliminaAccesso, rileggi, salvaZona, segnaVisto, avvia, ferma, attiva };
+module.exports = { quadro, zoneConf, imposta, salvaAccesso, eliminaAccesso, rileggi, salvaZona, segnaVisto, comanda, avvia, ferma, attiva };

@@ -12,6 +12,9 @@ const zona = (x = {}) => ({ open: false, tamper: false, fault: false, low_batter
 const settore = (x = {}) => ({ armed: false, stay: false, away: false, night: false, exit_delay: false, entry_delay: false, ready: true, alarm: false,
   alarm_in_memory: false, troubles: false, bypassed_zones: false, fire_alarm: false, ...x });
 let letture = 0;
+// Comandi simulati: cambiano solo lo stato di questa centrale finta (in memoria), che le letture successive mostrano.
+const SETTORI_ZONE = { 1: [1, 2, 3, 4, 5, 6, 7, 8, 15], 2: [9, 10, 11, 12, 13, 14] };
+const forzati = { settori: {}, zone: {} };   // n -> true/false (inserito / esclusa)
 
 function stato() {
   const zone = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [String(i + 1), zona()]));
@@ -22,6 +25,10 @@ function stato() {
   if (SCENA === 'memoria') { zone[3].alarm_in_memory = true; settori[1].alarm_in_memory = true; }
   if (SCENA === 'inserito' || SCENA === 'in_corso') Object.assign(settori[1], { armed: true, away: true }), Object.assign(settori[2], { armed: true, away: true });
   if (SCENA === 'in_corso') { zone[2].alarm = true; zone[2].open = true; zone[2].alarm_in_memory = true; settori[1].alarm = true; settori[1].alarm_in_memory = true; }
+  for (const [n, v] of Object.entries(forzati.zone)) zone[n].bypassed = v;
+  for (const [n, v] of Object.entries(forzati.settori)) Object.assign(settori[n], { armed: v, away: v });
+  // Pronto: nessuna zona del settore aperta e non esclusa (il 3 ha una zona aperta oltre la 16, che non si può escludere da qui).
+  for (const [n, zz] of Object.entries(SETTORI_ZONE)) if (zz.some(z => zone[z])) settori[n].ready = !zz.some(z => zone[z]?.open && !zone[z].bypassed);
   return { zone, settori, problemi };
 }
 
@@ -32,7 +39,18 @@ async function leggi({ pin, nomi }) {
   if (SCENA === 'occupata' && letture > 1) return { ok: false, errore: 'occupata', stadio: 'open_session', durata: 1.2 };
   const s = stato(), seconda = pin === '2222', miei = seconda ? ['3', '4'] : ['1', '2'];
   return { ok: true, modello: 'Absoluta 48', firmware: '4.20', settori: Object.fromEntries(miei.map(n => [n, s.settori[n]])), zone: s.zone,
-    settori_zone: seconda ? { 3: [16, 17, 18, 19, 20, 21], 4: [] } : { 1: [1, 2, 3, 4, 5, 6, 7, 8, 15], 2: [9, 10, 11, 12, 13, 14] }, problemi: s.problemi,
+    settori_zone: seconda ? { 3: [16, 17, 18, 19, 20, 21], 4: [] } : SETTORI_ZONE, problemi: s.problemi,
     ...(nomi ? { nomi: seconda ? NOMI_2 : NOMI } : {}), durata: 1.2 };
 }
-module.exports = { leggi };
+// Comandi finti: stessa firma di centrale-reale.js. Rifiutano il PIN 0000 come le letture.
+async function comando({ pin }, fai) {
+  await new Promise(r => setTimeout(r, 600));
+  if (pin === '0000') return { ok: false, errore: 'pin' };
+  fai();
+  return { ok: true };
+}
+const inserisci = (acc, { settore }) => comando(acc, () => { forzati.settori[settore] = true; });
+const disinserisci = (acc, { settore }) => comando(acc, () => { forzati.settori[settore] = false; });
+const escludi = (acc, { zona: z }) => comando(acc, () => { forzati.zone[z] = true; });
+const includi = (acc, { zona: z }) => comando(acc, () => { forzati.zone[z] = false; });
+module.exports = { leggi, inserisci, disinserisci, escludi, includi };

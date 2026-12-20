@@ -2502,7 +2502,7 @@ addEventListener('scroll', () => {
 document.getElementById('toast').addEventListener('click', chiudiToast);   // tocca per chiudere
 
 // ===== ALLARME (v3.2, SOLA LETTURA): settori, zone e problemi della centrale. Nessun comando: i pulsanti sono solo visivi.
-let AL = null, AL_IN = false, AL_ZC = null, AL_APRI = new Set();
+let AL = null, AL_IN = false, AL_ZC = null, AL_APRI = new Set(), AL_CMD = false;   // AL_CMD: un comando in corso
 async function caricaAllarme() {
   if (AL_IN) return; AL_IN = true;
   try { AL = await api('/api/allarme'); } catch (e) { if (!AL) toast(e.message, 'err'); }
@@ -2539,12 +2539,12 @@ function rigaAllarme() {
 const alTesta = () => alRagg()
   ? `<div class="top"><i></i>Centrale collegata${AL.letta_il ? ` · letta alle ${hm(AL.letta_il)}` : ''}${AL.inLettura ? '<span>lettura…</span>' : ''}</div>`
   : `<div class="top"><i class="w"></i>Centrale non raggiungibile ora</div>`;
-// Pulsante del settore. Fuori dal mock è solo visivo («in arrivo»); nel mock (AL.prova) si tocca, chiede conferma e non manda niente.
+// Pulsante del settore. Fuori dal mock è solo visivo («in arrivo»); nel mock (AL.simulata) chiama il comando, che va alla centrale finta.
 function alBottone(s) {
   const t = s.inserito ? 'Disinserisci' : 'Inserisci';
-  if (!AL.prova) return `<button class="cta dis" disabled aria-disabled="true" title="In arrivo">${t}<small>in arrivo</small></button>`;
+  if (!AL.simulata) return `<button class="cta dis" disabled aria-disabled="true" title="In arrivo">${t}<small>in arrivo</small></button>`;
   if (!s.inserito && !s.pronto) return `<button class="cta dis" disabled aria-disabled="true">${t}<small>zone aperte</small></button>`;
-  return `<button class="cta${s.inserito ? ' g' : ''}" data-a="alProva" data-o="${s.inserito ? 'dis' : 'ins'}" data-n="${s.n}">${t}</button>`;
+  return `<button class="cta${s.inserito ? ' g' : ''}" data-a="alComando" data-o="${s.inserito ? 'dis' : 'ins'}" data-n="${s.n}"${AL_CMD ? ' disabled' : ''}>${t}</button>`;
 }
 function alSettore(s, vecchio) {
   const modo = { totale: 'Inserito', parziale: 'Inserito parziale', notte: 'Inserito notte', inserito: 'Inserito' }[s.modo];
@@ -2565,10 +2565,10 @@ function alSubZona(z) {
       : z.stato === 'esclusa' ? 'non controllata' : z.stato === 'memoria' ? (z.memoriaDalle ? `scattata ${quando(z.memoriaDalle)}, poi richiusa` : 'scattata, poi richiusa') : 'chiusa';
   return [t, z.stanza].filter(Boolean).join(' · ');
 }
-// Nel mock: Escludi su una zona aperta, Includi su una esclusa, solo a settore disinserito. Non manda niente.
+// Nel mock: Escludi su una zona aperta, Includi su una esclusa, solo a settore disinserito (centrale finta).
 const alEscludi = (z) => { const s = AL.settori.find(x => x.n === z.settore);
-  if (!AL.prova || !s || s.inserito || s.vecchio || !['aperta', 'esclusa'].includes(z.stato)) return '';
-  return `<button class="cta g" data-a="alProva" data-o="${z.stato === 'aperta' ? 'esc' : 'inc'}" data-z="${z.n}">${z.stato === 'aperta' ? 'Escludi' : 'Includi'}</button>`; };
+  if (!AL.simulata || !s || s.inserito || s.vecchio || !['aperta', 'esclusa'].includes(z.stato)) return '';
+  return `<button class="cta g" data-a="alComando" data-o="${z.stato === 'aperta' ? 'esc' : 'inc'}" data-z="${z.n}"${AL_CMD ? ' disabled' : ''}>${z.stato === 'aperta' ? 'Escludi' : 'Includi'}</button>`; };
 const alZona = (z) => { const [tag, c] = AL_ZONA[z.stato];
   return `<div class="zn ${z.stato}"><span class="zi">${I(['allarme', 'manomessa'].includes(z.stato) ? IC.warn : IC.tAllarme)}</span><span class="g"><b>${esc(z.nome)}</b><span class="s">${esc(alSubZona(z))}</span></span>${alEscludi(z)}<span class="tg ${c}">${tag}</span></div>`; };
 // Zone di cui la centrale non manda lo stato: si dice quello che sa il settore (pronto = tutte chiuse).
@@ -2617,7 +2617,7 @@ function vAllarme() {
   ${AL.zone.some(z => z.stato === 'senza_stato') ? '<p class="note">Per le zone oltre la 16 la centrale manda solo il nome: lo stato si ricava dal settore (pronto vuol dire tutte chiuse).</p>' : ''}
   ${AL.senzaNome ? `<div class="clz fz">${I(IC.minus)}${AL.senzaNome === 1 ? '1 ingresso senza nome, non usato' : `${AL.senzaNome} ingressi senza nome, non usati`}</div>` : ''}
   ${AL.problemi.length ? `<div class="panel prb"><b class="pt">Problemi della centrale</b>${AL.problemi.map(p => `<div class="pr">${I(IC.warn)}<div>${esc(p.testo)}<small>${p.dalle ? `dalle ${hm(p.dalle)} · ` : ''}segnalato dalla centrale</small></div></div>`).join('')}</div>` : ''}
-  <p class="note">${AL.prova ? 'Prova (mock): i pulsanti chiedono conferma ma non mandano nessun comando alla centrale.' : 'Sola lettura: per inserire e disinserire usa la tastiera o l\'app Bentel.'}</p></div>`;
+  <p class="note">${AL.simulata ? 'Centrale simulata (mock): i comandi non vanno all\'impianto.' : 'Sola lettura: per inserire e disinserire usa la tastiera o l\'app Bentel.'}</p></div>`;
 }
 
 // ---- Configurazione → Zone antifurto: nome e stanza di ogni zona (il nome vuoto usa quello della centrale)
@@ -2679,18 +2679,23 @@ function vAli() {
 
 Object.assign(ACT, {
   alApri(d) { AL_APRI.has(d.k) ? AL_APRI.delete(d.k) : AL_APRI.add(d.k); render(); },
-  // Solo mock: conferma e poi niente. Nessuna chiamata al server, nessun comando alla centrale.
-  alProva(d) {
-    if (!AL?.prova) return;
+  // Solo mock: conferma, poi il comando al server (/api/allarme/comando/<tipo>), che lo gira alla centrale finta e rilegge.
+  alComando(d) {
+    if (!AL?.simulata || AL_CMD) return;
     const s = AL.settori.find(x => x.n === Number(d.n)), z = AL.zone.find(x => x.n === Number(d.z));
-    const [titolo, testo, ok] = {
-      ins: [`Inserire ${s?.nome}?`, 'Il settore viene inserito.', 'Inserisci'],
-      dis: [`Disinserire ${s?.nome}?`, 'Il settore viene disinserito.', 'Disinserisci'],
-      esc: [`Escludere ${z?.nome}?`, 'La zona non viene controllata finché non la includi di nuovo.', 'Escludi'],
-      inc: [`Includere ${z?.nome}?`, 'La zona torna controllata.', 'Includi'],
+    const [titolo, testo, ok, tipo, fatto] = {
+      ins: [`Inserire ${s?.nome}?`, 'Il settore viene inserito.', 'Inserisci', 'inserisci', `${s?.nome} inserito`],
+      dis: [`Disinserire ${s?.nome}?`, 'Il settore viene disinserito.', 'Disinserisci', 'disinserisci', `${s?.nome} disinserito`],
+      esc: [`Escludere ${z?.nome}?`, 'La zona non viene controllata finché non la includi di nuovo.', 'Escludi', 'escludi', `${z?.nome} esclusa`],
+      inc: [`Includere ${z?.nome}?`, 'La zona torna controllata.', 'Includi', 'includi', `${z?.nome} inclusa`],
     }[d.o] || [];
     if (!titolo || (!s && !z)) return;
-    conferma(testo, () => toast('Prova: nessun comando inviato', 'warn', 'Nel mock i pulsanti dell\'allarme non parlano con la centrale'), { titolo, ok });
+    conferma(testo, async () => {
+      if (AL_CMD) return; AL_CMD = true; render();
+      try { AL = await api('/api/allarme/comando/' + tipo, 'POST', z ? { zona: z.n } : { settore: s.n }); toast(fatto, 'ok', 'Centrale simulata: nessun comando all\'impianto'); }
+      catch (e) { toast(e.message, 'err'); await caricaAllarme(); }
+      AL_CMD = false; render();
+    }, { titolo, ok });
   },
   alConf() { TAB = 'sistema'; SUB = { k: 'ali' }; S.ak = null; scrollTo(0, 0); caricaAllarme(); render(); },
   alZone() { TAB = 'ambienti'; SUB = { k: 'alz', da: null }; scrollTo(0, 0); caricaZoneAllarme(); render(); },

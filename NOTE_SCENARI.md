@@ -33,6 +33,7 @@ Un solo flag nell'editor della fase, con tre soglie. Esempio riscaldamento, prog
 - Controllo per unità ogni 5 minuti; si scrive solo se il valore differisce.
 - Variante **"si spegne"**: invece del setpoint di mantenimento, al target l'unità si spegne e si riaccende al ritorno (la temperatura di mantenimento non serve).
 - Tutto è per singola unità: ognuna usa la temperatura della propria stanza, le altre non cambiano.
+- **Cambio di fase:** il ciclo continua. Un'unità in mantenimento ci resta, con le soglie della fase nuova: se era spenta in attesa del ritorno, riparte solo quando la stanza torna davvero giù, non insieme alle altre all'inizio della fase. Vale anche quando il fotovoltaico fa cambiare fase. Se la fase nuova non ha il mantenimento, l'unità parte con la fase nuova come prima. Prima di dicembre 2026 lo stato si azzerava e al cambio di fase ogni stanza sotto il target del mantenimento ripartiva subito: picchi da 8–10 kW alle 11 e alle 14.
 
 Raffreddamento: stessa logica con segni invertiti (programma 24 → target 23,5 · mantenimento 26,0 · ritorno 25,5).
 Due tipi di valori:
@@ -98,7 +99,7 @@ Regole (funzioni `codaDifferita` e `avanzaDifferita` in `src/engine/logic.js`):
 4. **Gruppo dopo:** parte quando sono passati `minuti` dalla partenza del gruppo prima, oppure prima se tutte le stanze del gruppo prima sono **salite di 1°** (raffreddamento: **scese di 1°**) o hanno raggiunto il target. Un'unità senza lettura non conta come arrivata (resta il timer); un'unità spenta a mano conta come arrivata. Al massimo un gruppo per ciclo.
 5. **Unità in attesa:** il programma non le accende e non le comanda. Se qualcuno la accende durante l'attesa, esce dalla coda e passa subito alla fase.
 6. **Con «Evita sbrinamento»:** un'unità in attesa non ha stato, quindi quando parte i gradini si valutano con la stanza di quel momento.
-7. **Cambio di fase:** la coda si azzera e, se la fase nuova ha l'opzione, si ricalcola. La coda è nella run, quindi sopravvive al riavvio del server.
+7. **Cambio di fase:** la coda si azzera e, se la fase nuova ha l'opzione, si ricalcola. Fuori dalla coda le unità che restano in mantenimento (vedi «Mantieni temperatura»). La coda è nella run, quindi sopravvive al riavvio del server.
 
 Registro: una riga quando si crea la coda e una per ogni gruppo che parte (`parte il gruppo 2 di 3 (…) · stanze del gruppo 1 salite di 1°`, oppure `· passati 30 minuti`). Nel dettaglio dello scenario il banner della fase mostra «Prossimo gruppo entro 18 min» e le unità in attesa il chip «In attesa · gruppo 2»; in Stato il banner dello scenario ha il chip «N in attesa»; le fasi con l'opzione hanno il chip «Partenza differita · 3 ogni 30 min».
 
@@ -109,7 +110,7 @@ Scheda «Collega a fotovoltaico» in «Opzionale» dell'editor della fase, la pr
 - **Soglia 0**: la fase vale sempre. Lo stesso **senza collegamento** (fotovoltaico spento in Configurazione o credenziali mancanti), più un avviso.
 - **Dato che non arriva** (più vecchio di 15 minuti, Huawei irraggiungibile, limite di chiamate): l'impianto resta com'è e lo stato non cambia. Se manca dall'inizio della fase, nessun comando finché arriva.
 - **Sotto soglia, «Spegni impianto»**: spegne le unità dello scenario una volta, ritentando quelle in errore. Un'unità accesa a mano dopo resta com'è fino al **cambio di fase** (`fv.mano`).
-- **Sotto soglia, «Mantieni fase precedente»**: esegue le impostazioni della fase prima, senza la sua partenza differita. Se la fase prima è «Spegni impianto», spegne. Se è la prima fase della giornata, non manda comandi: resta quello che l'impianto sta già facendo.
+- **Sotto soglia, «Mantieni fase precedente»**: esegue le impostazioni della fase prima, con la sua partenza differita: le unità che devono partire lo fanno a gruppi, non tutte insieme. Se la fase prima è «Spegni impianto», spegne. Se è la prima fase della giornata, non manda comandi: resta quello che l'impianto sta già facendo.
 - **Ripresa** dopo uno spegnimento: le unità ripartono **a gruppi**, con la partenza differita della fase se c'è, altrimenti 3 unità ogni 10 minuti (`FV.ripresa`). Le unità «a mano» restano fuori.
 - **Stato** nella run (`r.fv`: attiva, contro, dal, dato, kw, spento, mano, ripresa), salvata nel kv `run:<id>`. Il conto dei 15 minuti sopravvive al riavvio. Si azzera al cambio di fase.
 - **Lettura**: `energia.perProgramma()` legge l'ultimo dato salvato dal giro del fotovoltaico. Nessuna chiamata in più al cloud.

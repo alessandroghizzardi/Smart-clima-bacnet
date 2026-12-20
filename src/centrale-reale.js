@@ -1,6 +1,7 @@
 // Centrale Bentel Absoluta vera: una sessione breve con allarme/leggi.py (libreria ITv2), SOLA LETTURA.
-// I comandi (inserisci, disinserisci, escludi, includi) hanno già la firma giusta ma NON sono implementati: rispondono
-// subito «non_implementato» senza aprire connessioni né avviare processi. Nessun comando arriva alla centrale.
+// I comandi (inserisci, disinserisci, escludi, includi) hanno già la firma giusta ma sono FINTI: non aprono connessioni
+// né avviano processi, cambiano solo lo stato «di prova» qui sotto, che l'app mostra sopra la lettura vera (segnato
+// «prova»). Nessun comando arriva alla centrale. Lo stato di prova si perde al riavvio.
 // Il PIN passa da stdin, mai tra gli argomenti del processo. Risposta: { ok: true, … } o { ok: false, errore }.
 const { spawn } = require('child_process');
 const path = require('path');
@@ -24,5 +25,11 @@ function leggi({ host, porta, pin, nomi }) {
     p.stdin.end(JSON.stringify({ host, porta, pin, nomi: !!nomi }));
   });
 }
-const nonImplementato = async () => ({ ok: false, errore: 'non_implementato' });
-module.exports = { leggi, inserisci: nonImplementato, disinserisci: nonImplementato, escludi: nonImplementato, includi: nonImplementato };
+// Stato di prova: settore -> inserito sì/no, zona -> esclusa sì/no. Solo in memoria.
+const prova = { settori: {}, zone: {} };
+const finto = (fai) => async () => { fai(); return { ok: true, prova: true }; };
+const inserisci = (acc, { settore }) => finto(() => { prova.settori[settore] = true; })();
+const disinserisci = (acc, { settore }) => finto(() => { prova.settori[settore] = false; })();
+const escludi = (acc, { zona }) => finto(() => { prova.zone[zona] = true; })();
+const includi = (acc, { zona }) => finto(() => { prova.zone[zona] = false; })();
+module.exports = { leggi, inserisci, disinserisci, escludi, includi, prova };
